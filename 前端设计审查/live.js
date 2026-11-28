@@ -163,12 +163,27 @@ function viewContext(controller, routeArgs, section) {
   const selected = workspace;
   const session = identity;
   const active = () => !controller.signal.aborted;
+  const pendingReads = new Map();
+  function api(url, options) {
+    const scoped = { signal: controller.signal, workspaceId: selected?.id, ...options };
+    if (options) {
+      if (options.method && options.method !== 'GET') pendingReads.clear();
+      return request(url, scoped);
+    }
+    const pending = pendingReads.get(url);
+    if (pending) return pending;
+    const read = request(url, scoped).finally(() => {
+      if (pendingReads.get(url) === read) pendingReads.delete(url);
+    });
+    pendingReads.set(url, read);
+    return read;
+  }
   const ctx = {
     args: routeArgs, section, workspaces: session?.workspaces ?? [], workspace: selected, account: session?.account, active, signal: controller.signal,
     navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => id !== 'admin' || canOpenAdmin(selected)).map(([id,[label]])=>[label,id])),
     manager: selected?.role === 'owner' || selected?.role === 'admin',
     enterprise: selected?.kind === 'enterprise',
-    api: (url, options) => request(url, { signal: controller.signal, workspaceId: selected?.id, ...options }),
+    api,
     all: url => getAll(ctx, url),
     html: body => {
       if (!active()) return;

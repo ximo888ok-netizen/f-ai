@@ -173,11 +173,10 @@ function ledgerSample(kind) {
   }[kind];
 }
 
-test('shop directory, all ledger modules, report filters, imports and downloads use the real server',
-  { ...options, timeout: 420000 }, async t => {
+test('shop directory and summary ledger modules use the real server', options, async t => {
   const fixture = await createStudioFixture(t);
-  const { page, open, act, api, read } = fixture;
-  const { form, link, button, visible, submit, download } = controls(fixture);
+  const { page, open, act, read } = fixture;
+  const { visible, submit } = controls(fixture);
   await open('commerce', page.locator('#scene-operations-shops-tab'));
   await act('经营页切换到店铺管理', page.locator('#scene-operations-shops-tab'));
   const shop = await (await submit('shop-add', { platform: 'pinduoduo', name: '台账验收店铺' },
@@ -194,13 +193,29 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
   assert.equal((await read(desk)).items.find(item => item.id === shop.id).enabled, true);
   await act('经营页切换到运营台账', page.locator('#scene-operations-books-tab'));
   const book = await (await submit('book', { name: '浏览器实测台账' }, { method: 'POST', path: baseBooks, status: 200 })).json();
-  const bookPath = baseBooks + '/' + book.id;
-  const bookRoute = 'commerce/' + book.id;
   await page.getByRole('heading', { name: book.name, exact: true }).waitFor();
 
   await exerciseLedgerModules(fixture, book, summaryModules);
+});
 
+test('ledger overdue filters, pagination, day week month reports and CSV use the real server', options, async t => {
+  const fixture = await createStudioFixture(t);
+  const { page, open, act, api } = fixture;
+  const { form, link, button, submit, download } = controls(fixture);
+  const book = await api('POST', baseBooks, { name: '运营报表与分页验收台账' });
+  const bookPath = baseBooks + '/' + book.id;
+  const bookRoute = 'commerce/' + book.id;
   const orderPath = bookPath + '/records/orders';
+  const paidOrder = { ...ledgerSample('orders'), paidMinor: 1250 };
+  await api('POST', orderPath + '/import', { items: [
+    { reference: 'orders-main', details: paidOrder },
+    { reference: 'orders-main-import', details: paidOrder },
+    { reference: 'PAST-ORDER', details: { title: '已逾期订单', day: '2000-01-01', status: '待发货', units: 1, shipBy: '2000-01-02' } },
+  ] });
+  await api('PUT', bookPath + '/records/tickets', { reference: 'tickets-main', revision: 0, details: ledgerSample('tickets') });
+  await api('PUT', bookPath + '/records/traffic', { reference: 'traffic-main', revision: 0, details: { ...ledgerSample('traffic'), views: 9 } });
+  await open(bookRoute, page.getByRole('heading', { name: book.name, exact: true }));
+
   const overdueTickets = await act('从总览打开逾期工单', page.locator('a[href*="/tickets/list/overdueOn"]'),
     { method: 'GET', path: bookPath + '/records/tickets' });
   const dates = new URL(overdueTickets.url()).searchParams;
@@ -224,7 +239,17 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
   await act('订单页返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
   await act('查看订单经营日报', link('查看订单经营日报'), { method: 'GET', path: bookPath + '/analytics' });
   await submit('filter-records', { from: '2026-11-12', to: '2026-11-12' }, { method: 'GET', path: bookPath + '/analytics' });
+  const sharedReads = new Map(['/v1/credits/wallet', '/v1/plugins', '/v1/notifications?limit=1'].map(url => [url, 0]));
+  const countSharedRead = request => {
+    const url = new URL(request.url());
+    const key = url.pathname + url.search;
+    if (request.method() === 'GET' && sharedReads.has(key)) sharedReads.set(key, sharedReads.get(key) + 1);
+  };
+  page.on('request', countSharedRead);
   await act('打开日周月报表', link('日周月报表与导出'), { method: 'GET', path: bookPath + '/report' });
+  await page.getByRole('heading', { name: '台账经营报表', exact: true }).waitFor();
+  page.off('request', countSharedRead);
+  for (const [url, count] of sharedReads) assert.equal(count, 1, url + ' requests while opening the ledger report');
   for (const period of ['day', 'week', 'month']) {
     const report = await submit('report-range', { from: '2026-11-12', to: '2026-11-12', period }, { method: 'GET', path: bookPath + '/report' });
     assert.equal(new URL(report.url()).searchParams.get('period'), period);
