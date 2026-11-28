@@ -1,6 +1,7 @@
 import { bindReadiness } from './merchant-readiness.js';
+import { auditActions } from './admin-workspace.js';
 import { action, date, field, form, h, input, item, list, notice, panel, path, select } from './live-ui.js';
-import { badge, logs, rowActions, sectionTitle } from './merchant-ui.js';
+import { badge, filterActions, logs, rowActions, sectionTitle } from './merchant-ui.js';
 
 function releaseControl(feature) {
   const releases = feature.releases.map(release => [release.version, release.version === 'builtin' ? '部署内置版本' : release.version]);
@@ -87,17 +88,19 @@ export async function auditPage(ctx) {
   const { auditFilters, auditCursor } = ctx.state;
   if (auditFilters.action) query.set('action', auditFilters.action);
   if (auditFilters.targetId) query.set('targetId', auditFilters.targetId);
-  if (auditFilters.from) query.set('from', auditFilters.from);
+  if (auditFilters.from) query.set('from', new Date(auditFilters.from + 'T00:00:00').toISOString());
   if (auditCursor) {
     query.set('beforeAt', auditCursor.occurredAt);
     query.set('beforeId', auditCursor.id);
   }
   const result = await ctx.api('/v1/merchant/audit-events?' + query);
   const filter = '<form class="merchant-filter" data-form="audit-filter">' +
-    field('操作类型', input('action', 'maxlength="64" value="' + h(auditFilters.action) + '"')) +
+    field('操作类型', input('action', 'list="merchant-audit-actions" maxlength="64" value="' + h(auditFilters.action) + '"')) +
+    '<datalist id="merchant-audit-actions">' + Object.entries(auditActions).map(([id,label]) =>
+      '<option value="' + h(id) + '">' + h(label) + '</option>').join('') + '</datalist>' +
     field('对象 ID', input('targetId', 'maxlength="128" value="' + h(auditFilters.targetId) + '"')) +
-    field('开始日期', input('from', 'type="date" value="' + h(auditFilters.from?.slice(0, 10)) + '"')) +
-    '<button class="smallbtn">查询</button></form>';
+    field('开始日期', input('from', 'type="date" value="' + h(auditFilters.from) + '"')) +
+    filterActions('查询','clear-audit',Object.values(auditFilters).some(Boolean)) + '</form>';
   ctx.html(sectionTitle('管理操作记录', '核对本企业成员、项目、功能和连接的变更。') + filter + action('导出筛选记录','audit-export') + logs(result.items,
     rowActions(auditCursor ? action('返回最新', 'audit-reset') : '', result.hasMore ? action('下一页', 'audit-next') : '')));
   ctx.click('audit-export',async()=>{
@@ -117,10 +120,11 @@ export async function auditPage(ctx) {
   });
   ctx.form('audit-filter', data => {
     ctx.state.auditFilters = { action: data.get('action').trim(), targetId: data.get('targetId').trim(),
-      from: data.get('from') ? new Date(data.get('from') + 'T00:00:00').toISOString() : '' };
+      from: data.get('from') };
     ctx.state.auditCursor = null;
     ctx.reload();
   });
+  ctx.click('clear-audit', () => { ctx.state.auditFilters = {}; ctx.state.auditCursor = null; ctx.reload(); });
   ctx.click('audit-next', () => { ctx.state.auditCursor = result.items.at(-1); ctx.reload(); });
   ctx.click('audit-reset', () => { ctx.state.auditCursor = null; ctx.reload(); });
 }

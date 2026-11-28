@@ -235,15 +235,15 @@ export function modelRows(data, filters) {
     '没有匹配的模型通道。'
   );
 }
-export function modelsView(data, filters, createControl = '') {
+export function modelsView(data, filters) {
   return panel(
     '模型通道',
     '<div class="adm-toolbar">' +
       options('类型', 'kind', data.native ? nativeModelKinds : modelKinds, filters.kind) +
       '</div><div data-filter-results>' +
-      modelRows(data, filters) + (!data.models.length ? createControl : '') +
+      modelRows(data, filters) +
       '</div>',
-    data.native ? (data.models.length && createControl ? createControl : empty('已启用的模型可供工作区成员按权限选择。'))
+    data.native ? empty('已启用的模型可供工作区成员按权限选择。')
       : control('model', '新增模型', '', 'primary')
   );
 }

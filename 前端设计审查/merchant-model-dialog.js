@@ -31,13 +31,19 @@ export function openMerchantModelDialog(ctx, kinds, trigger) {
     field('API 基础地址', input('baseUrl', 'type="url" maxlength="2048" spellcheck="false" autocapitalize="none" aria-describedby="merchant-url-help"')) +
     '<small id="merchant-url-help">填写服务商提供的基础地址，包含接口所需的版本路径。</small>' +
     field('API 密钥', input('apiKey', 'type="password" maxlength="8192" autocomplete="new-password" spellcheck="false" autocapitalize="none"')) +
-    '<div data-protocol-options></div><p class="live-error" role="alert" hidden></p></div>' +
-    '<footer class="adm-dlg-foot"><button class="adm-btn" type="button" data-dismiss>取消</button>' +
-    '<button class="adm-btn primary" type="submit">保存模型</button></footer></form>';
+    '<div data-protocol-options></div><p class="live-error" id="merchant-model-error" role="alert" hidden></p></div>' +
+    '<footer class="adm-dlg-foot"><button class="adm-btn primary" type="submit">保存模型</button>' +
+    '<button class="adm-btn" type="button" data-dismiss>取消</button></footer></form>';
   const form = dialog.querySelector('form');
   const fields = form.elements;
   const error = form.querySelector('[role=alert]');
   const save = form.querySelector('[type=submit]');
+  fields.id.addEventListener('input', () => {
+    if (!fields.id.hasAttribute('aria-invalid')) return;
+    fields.id.removeAttribute('aria-invalid');
+    fields.id.setAttribute('aria-describedby','merchant-alias-help');
+    error.hidden = true;
+  });
   const protocols = () => kinds.find(kind => kind.id === fields.kind.value).protocols;
   function showOptions() {
     const protocol = protocols().find(item => item.id === fields.protocol.value);
@@ -86,13 +92,19 @@ export function openMerchantModelDialog(ctx, kinds, trigger) {
       if (ctx.active()) {
         error.textContent = modelError(cause);
         error.hidden = false;
-        error.scrollIntoView({ block:'nearest' });
+        if (cause.status === 409) {
+          fields.id.setAttribute('aria-invalid','true');
+          fields.id.setAttribute('aria-describedby','merchant-alias-help merchant-model-error');
+        } else {
+          error.scrollIntoView({ block:'nearest' });
+        }
       }
     } finally {
       pending = false;
       form.removeAttribute('aria-busy');
       for (const control of fields) control.disabled = false;
       save.textContent = '保存模型';
+      if (ctx.active() && dialog.open && fields.id.hasAttribute('aria-invalid')) fields.id.focus();
     }
   };
   document.body.append(dialog);

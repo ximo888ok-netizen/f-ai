@@ -1,7 +1,7 @@
 const base = '/v1/admin/workspace';
 const modelPath = id => '/v1/merchant/connections/model/' + encodeURIComponent(id);
 
-const events = {
+export const auditActions = {
   'model.created': '添加企业模型',
   'credits.reallocated': '分配或收回积分',
   'credits.limit-changed': '调整成员任务额度',
@@ -12,7 +12,13 @@ const events = {
   'member.role-changed': '调整成员角色',
   'member.state-changed': '调整成员状态',
   'connection.checked': '检查连接',
-  'connection.state-changed': '调整连接状态'
+  'connection.state-changed': '调整连接状态',
+  'feature.policy-changed': '更新企业功能设置',
+  'project.created': '创建项目',
+  'project.updated': '更新项目',
+  'project.access-granted': '授予项目访问权限',
+  'project.access-revoked': '撤销项目访问权限',
+  'feedback.replied': '回复成员反馈'
 };
 
 async function models(ctx) {
@@ -33,7 +39,7 @@ export async function workspaceData(ctx, tab) {
       totals: { ...summary.totals, models: channels.filter(model => model.enabled).length },
       audit: history.items.map(event => ({
         at: event.occurredAt, actor: event.actorName,
-        message: events[event.action] ?? event.action
+        message: auditActions[event.action] ?? event.action
       }))
     };
   }

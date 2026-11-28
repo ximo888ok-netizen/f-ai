@@ -16,7 +16,7 @@ export async function feedbackPage(ctx) {
     '</article>').join('');
   ctx.html(sectionTitle('意见反馈', '成员主动发给本企业的反馈。', action('重新读取','refresh-feedback')) +
     panel('反馈记录', '<label>处理状态' + select('feedbackState',[['pending','待回复'],['replied','已回复'],['all','全部']],state) +
-    '</label>' + (records || notice('暂无符合条件的反馈。')) +
+    '</label>' + (records || notice(state === 'pending' ? '暂无待回复的反馈。' : state === 'replied' ? '暂无已回复的反馈。' : '还没有成员发给商家的反馈。')) +
     rowActions(offset ? action('上一页','feedback-prev') : '', hasMore ? action('下一页','feedback-next') : '')));
   const filter = document.querySelector('#merchantContent [name=feedbackState]');
   filter.onchange = () => { ctx.state.feedbackState=filter.value; ctx.state.feedbackOffset=0; ctx.reload(); };

@@ -42,6 +42,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
     const audit = page.locator('[data-form=audit-filter]');
     await audit.locator('[name=action]').fill('test.pagination');
     await audit.locator('[name=targetId]').fill('merchant-pagination-target');
+    await audit.locator('[name=from]').fill('2025-04-03');
     const auditPath = '/v1/merchant/audit-events';
     const auditSubmit = audit.getByRole('button', { name: '查询' });
     const previousForm = await audit.elementHandle();
@@ -49,6 +50,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
     assert.equal(new URL(firstAudit.url()).searchParams.get('action'), 'test.pagination');
     assert.equal((await firstAudit.json()).hasMore, true);
     await previousForm.waitForElementState('hidden');
+    assert.equal(await audit.locator('[name=from]').inputValue(),'2025-04-03');
     const nextAudit = await act('按游标查看下一页审计', page.locator('[data-audit-next]'), { method: 'GET', path: auditPath });
     assert.ok(new URL(nextAudit.url()).searchParams.has('beforeId'));
     assert.equal((await nextAudit.json()).items.length, 1);
@@ -66,20 +68,30 @@ test('merchant directory controls page records, switch enterprises and handle pe
         const response = await act(name + (offset ? '翻到下一页' : '返回上一页'), control, { method: 'GET', path });
         assert.equal(new URL(response.url()).searchParams.get('offset'), String(offset));
         rows = (await response.json()).items;
-        assert.equal(rows.length, count);
+        assert.equal(rows.length, offset ? count : count + 1);
+        const heading = {'/v1/members':'企业成员','/v1/invitations':'邀请记录','/v1/projects':'项目清单'}[path];
+        const panel = page.locator('section.live-panel').filter({has:page.getByRole('heading', {name:heading, exact:true})});
+        await page.waitForFunction(({attr,offset}) => !document.querySelector('[data-' + attr + '="' + offset + '"]'), {attr,offset});
+        const visibleRows = panel.locator(attr === 'page' ? 'tbody tr' : '.live-item');
+        await visibleRows.nth(count - 1).waitFor();
+        assert.equal(await visibleRows.count(),count);
       }
       return rows;
     }
     const members = page.locator('[data-form=filters]');
     const filterInput = members.locator('[name=q]');
-    const filterButton = members.getByRole('button', { name: '筛选' });
+    const filterButton = members.getByRole('button', { name: '筛选', exact:true });
     await filterInput.fill('分页成员 25');
     const filtered = await act('应用成员分页前的筛选', filterButton, { method: 'GET', path: '/v1/members' });
     assert.equal((await filtered.json()).items.length, 1);
     await page.locator('#merchantContent [data-page="25"]').waitFor({ state: 'hidden' });
-    await filterInput.fill('');
-    const reset = await act('清除成员筛选并载入完整清单', filterButton, { method: 'GET', path: '/v1/members' });
-    assert.equal((await reset.json()).items.length, 25);
+    await filterInput.fill('分页成员');
+    const exact = await act('筛选正好一页的成员', filterButton, { method: 'GET', path: '/v1/members' });
+    assert.equal((await exact.json()).items.length,25);
+    await page.locator('#merchantContent tbody tr').nth(24).waitFor();
+    assert.equal(await page.locator('#merchantContent [data-page="25"]').count(),0);
+    const reset = await act('清除成员筛选并载入完整清单', page.locator('[data-member-reset]'), { method: 'GET', path: '/v1/members' });
+    assert.equal((await reset.json()).items.length, 26);
     await pagination('成员记录', 'page', '/v1/members');
     await pagination('邀请记录', 'invite-page', '/v1/invitations');
 
@@ -90,7 +102,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
         return new URL(result.url()).pathname === '/v1/invitations' && request.headers()['x-workspace-id'] === company;
       }), enterprise.selectOption(company)]);
       assert.equal(response.status(), 200);
-      assert.equal((await response.json()).items.length, company === secondWorkspace ? 0 : 25);
+      assert.equal((await response.json()).items.length, company === secondWorkspace ? 0 : 26);
       assert.equal(await enterprise.inputValue(), company);
       t.diagnostic('UI action: 切换商家后台企业并核对相应邀请清单 → GET /v1/invitations 200');
     }

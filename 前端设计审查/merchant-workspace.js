@@ -6,8 +6,8 @@ import { action, retryKey } from './live-ui.js';
 import { openMerchantModelDialog } from './merchant-model-dialog.js';
 import { sectionTitle } from './merchant-ui.js';
 
-function show(ctx, title, body, refresh = true) {
-  ctx.html(sectionTitle(title, ctx.workspace.name, refresh ? action('重新读取', 'workspace-refresh') : '') +
+function show(ctx, title, body, tools = action('重新读取', 'workspace-refresh')) {
+  ctx.html(sectionTitle(title, ctx.workspace.name, tools) +
     '<div class="admin-shell">' + body + '</div>');
   ctx.click('workspace-refresh', () => ctx.reload());
 }
@@ -15,7 +15,7 @@ function show(ctx, title, body, refresh = true) {
 export async function overviewPage(ctx) {
   const data = await workspaceData(ctx, 'overview');
   if (!ctx.active()) return;
-  show(ctx, '工作区总览', overviewView(data), false);
+  show(ctx, '工作区总览', overviewView(data), '');
   ctx.click('admin-action', () => ctx.reload());
 }
 
@@ -40,11 +40,12 @@ export async function modelsPage(ctx) {
   const kinds = options?.kinds?.filter(kind => kind.protocols?.length) ?? [];
   const unavailable = options?.ready === false ? '服务端尚未启用模型凭据存储，请联系服务管理员。'
     : !options?.ready || !kinds.length ? '无法读取模型类型与协议，请重新读取。' : '';
-  const createControl = owner ? '<div class="merchant-model-action"><button class="adm-btn primary" type="button" data-add-model' +
-    (unavailable ? ' disabled aria-describedby="model-setup-note"' : '') + '>添加模型</button>' +
-    (unavailable ? '<p class="adm-muted" id="model-setup-note" role="status">' + unavailable + '</p>' : '') + '</div>' : '';
+  const createControl = owner ? '<button class="adm-btn primary" type="button" data-add-model' +
+    (unavailable ? ' disabled aria-describedby="model-setup-note"' : '') + '>添加模型</button>' : '';
+  const setupNote = owner && unavailable ? '<p class="adm-muted" id="model-setup-note" role="status">' + unavailable + '</p>' : '';
   function draw() {
-    show(ctx, '模型管理', modelsView(data, {kind:ctx.state.modelKind ?? ''}, createControl));
+    show(ctx, '模型管理', setupNote + modelsView(data, {kind:ctx.state.modelKind ?? ''}),
+      createControl + action('重新读取','workspace-refresh'));
     ctx.click('add-model', (_, button) => openMerchantModelDialog(ctx, kinds, button));
     const filter = document.querySelector('#merchantContent [data-filter=kind]');
     filter.onchange = () => {

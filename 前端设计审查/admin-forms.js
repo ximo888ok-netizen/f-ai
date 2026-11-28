@@ -191,6 +191,8 @@ export function openAdminDialog(ctx, action, id, data, save) {
   dialog.className = 'ui-dialog admin-dialog';
   dialog.setAttribute('aria-labelledby', 'admin-dialog-title');
   const previous = document.activeElement;
+  const cancelButton = '<button type="button" class="adm-btn" data-dismiss>取消</button>';
+  const confirmButton = '<button type="submit" class="adm-btn primary">确认</button>';
   dialog.innerHTML =
     '<form><div class="adm-dlg-head"><h3 id="admin-dialog-title">' +
     h(fields[action]) +
@@ -198,7 +200,7 @@ export function openAdminDialog(ctx, action, id, data, save) {
     '<button type="button" class="adm-btn" data-dismiss aria-label="关闭">×</button></div><div class="adm-dlg-body">' +
     formContent(action, id, data, ctx) +
     '<p class="live-error" role="alert" hidden></p></div><div class="adm-dlg-foot">' +
-    '<button type="button" class="adm-btn" data-dismiss>取消</button><button type="submit" class="adm-btn primary">确认</button></div></form>';
+    (document.body.classList.contains('merchant-app') ? confirmButton + cancelButton : cancelButton + confirmButton) + '</div></form>';
   const form = dialog.querySelector('form'),
     error = dialog.querySelector('[role=alert]'),
     submit = form.querySelector('[type=submit]');

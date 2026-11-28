@@ -1,5 +1,5 @@
 import { h } from './live-ui.js';
-import { sectionTitle } from './merchant-ui.js';
+import { formShortcut, sectionTitle } from './merchant-ui.js';
 import { bindShopPane, shopPane } from './desk-shops.js';
 
 // Each destination opens with the signed-in operator’s workspace and permissions.
@@ -32,7 +32,8 @@ export const workbenchAreas = [
 
 export async function workbenchPage(ctx) {
   ctx.html(sectionTitle('前台功能', ctx.workspace.name) +
-    '<label class="merchant-surface-search">查找前台功能<input type="search" placeholder="例如：视频、客服、积分" data-surface-search></label>' +
+    '<div class="merchant-directory-search"><label class="merchant-surface-search">查找前台功能<input type="search" placeholder="例如：视频、客服、积分" data-surface-search></label>' +
+    '<button type="button" class="smallbtn" data-clear-search hidden>清除搜索</button></div>' +
     '<div class="merchant-surfaces">' + workbenchAreas.map(([name, route, action, pages]) =>
       '<section class="card live-panel" data-surface-group><div class="merchant-surface-title"><h2>' + h(name) + '</h2><a class="smallbtn" href="#' + route + '">' +
       h(action) + '</a></div><nav class="live-row" aria-label="' + h(name) + '">' +
@@ -40,8 +41,10 @@ export async function workbenchPage(ctx) {
       '</nav></section>').join('') + '</div><p data-empty-search role="status" hidden>未找到匹配的前台功能。</p>');
   const root = document.querySelector('#merchantContent');
   const search = root.querySelector('[data-surface-search]');
+  const reset = root.querySelector('[data-clear-search]');
   search.addEventListener('input', () => {
     const term = search.value.trim().toLocaleLowerCase();
+    reset.hidden = !search.value;
     const groups = [...root.querySelectorAll('[data-surface-group]')];
     for (const group of groups) {
       const wholeGroup = group.querySelector('.merchant-surface-title').textContent.toLocaleLowerCase().includes(term);
@@ -51,11 +54,13 @@ export async function workbenchPage(ctx) {
     }
     root.querySelector('[data-empty-search]').hidden = groups.some(group => !group.hidden);
   });
+  reset.onclick = () => { search.value = ''; search.dispatchEvent(new Event('input')); search.focus(); };
 }
 
 export async function shopsPage(ctx) {
   const directory = await ctx.api('/v1/desk-shops');
   if (!ctx.active()) return;
-  ctx.html(sectionTitle('店铺管理', '与客服、运营工作台共用本企业的店铺档案。') + shopPane(ctx, directory, 'commerce'));
+  ctx.html(sectionTitle('店铺管理', '与客服、运营工作台共用本企业的店铺档案。',ctx.workspace.role === 'owner' ? formShortcut('新建店铺','shop-add') : '') +
+    '<div class="scene-desk merchant-shop-surface" data-scene-kind="operations">' + shopPane(ctx, directory, 'commerce') + '</div>');
   bindShopPane(ctx, directory);
 }

@@ -8,12 +8,13 @@ import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
 import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js';
-import { roleNames, sectionTitle } from './merchant-ui.js';
+import { bindFormShortcuts, labelScrollableTables, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
 
 const main = document.querySelector('#merchantContent');
 bindRecordSearch(main);
+bindFormShortcuts(main);
 const menu = document.querySelector('.merchant-menu');
 const nav = document.querySelector('#nav');
 bindNavigationSearch(nav);
@@ -85,6 +86,7 @@ let state = freshState();
 let session = sessionStorage.getItem(sessionKey);
 let workspaceId = sessionStorage.getItem(workspaceKey);
 let activeRender;
+let renderedLocation;
 let messageTimer;
 const connectAppearance = bindStudioAppearance(error => flash(report(error)));
 
@@ -136,6 +138,7 @@ function makeContext(controller, workspace, args, account) {
       if (element.dataset.pending || !active()) return;
       element.dataset.pending = 'true';
       element.setAttribute('aria-busy', 'true');
+      if (element.matches('form')) element.querySelector('[data-merchant-form-error]')?.remove();
       const controls = element.matches('button') ? [element] : [...element.querySelectorAll('button:not(:disabled)')];
       controls.forEach(control => { control.disabled = true; });
       try {
@@ -143,6 +146,10 @@ function makeContext(controller, workspace, args, account) {
       } catch (error) {
         if (active() && error.name !== 'AbortError') {
           if (error.status === 401 && workspace) { remember(null); reload(); }
+          else if (element.matches('form') && element.isConnected) {
+            showFormError(element,report(error));
+            return;
+          }
           flash(report(error));
         }
       } finally {
@@ -167,6 +174,7 @@ function makeContext(controller, workspace, args, account) {
     html(content) {
       if (!active()) return;
       main.innerHTML = content;
+      labelScrollableTables(main);
       if (typeof StudioGlass !== 'undefined') StudioGlass.schedule();
     },
     form(name, callback) { on('[data-form="' + name + '"]', 'submit', element => callback(new FormData(element))); },
@@ -212,8 +220,10 @@ async function render() {
   sharedLinks.disconnect();
   if (['products','commerce','customer'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
-  if (!session) return login(anonymous);
+  if (!session) { main.removeAttribute('aria-busy'); renderedLocation = undefined; return login(anonymous); }
+  main.setAttribute('aria-busy', 'true');
   main.innerHTML = '<p role="status">正在读取后台数据…</p>';
+  let authorized = false;
   try {
     const { workspaces, account } = await anonymous.api('/v1/auth/me');
     if (!anonymous.active()) return;
@@ -230,18 +240,35 @@ async function render() {
     const ctx = makeContext(controller, workspace, args, account);
     await ctx.api('/v1/merchant/context');
     if (!ctx.active()) return;
+    authorized = true;
     workspaceId = workspace.id;
     sessionStorage.setItem(workspaceKey, workspace.id);
     connectAppearance(session, workspace.id, account.id);
     updateMenu(eligible, workspace, page);
     listenWorkspaceUpdates(ctx, true);
     await pages[page][1](ctx);
+    if (!ctx.active()) return;
+    if (renderedLocation && renderedLocation !== location.hash) {
+      window.scrollTo({top:0, behavior:'instant'});
+      const heading = main.querySelector('h1');
+      if (heading && document.activeElement === document.body) {
+        heading.tabIndex = -1;
+        heading.focus({preventScroll:true});
+      }
+    }
+    renderedLocation = location.hash;
   } catch (error) {
     if (controller.signal.aborted) return;
     if (error.status === 401) { remember(null); login(anonymous); return; }
-    if (error.status === 403 || error.status === 404) menu.hidden = true;
-    anonymous.html(sectionTitle('后台读取失败', report(error)) + '<button class="smallbtn" data-retry>重新读取</button>');
+    if (!authorized) menu.hidden = true;
+    const missing = authorized && args.length && (error.status === 403 || error.status === 404);
+    const back = authorized && args.length ? '<a class="smallbtn" href="#' + page + '">返回' + h(pages[page][0]) + '</a>' : '';
+    anonymous.html(sectionTitle(missing ? '记录不可用' : '后台读取失败',
+      missing ? '记录可能已移除，或当前账号的访问权限已变更。' : report(error),
+      back + '<button type="button" class="smallbtn" data-retry>重新读取</button>'));
     anonymous.click('retry', () => anonymous.reload());
+  } finally {
+    if (!controller.signal.aborted) main.removeAttribute('aria-busy');
   }
 }
 

@@ -11,7 +11,6 @@
   <link rel="stylesheet" href="/studio/themes.css">
   <link rel="stylesheet" href="/studio/components.css">
   <link rel="stylesheet" href="/studio/live.css">
-  <link rel="stylesheet" href="/studio/merchant.css">
   <link rel="stylesheet" href="/studio/live-depth.css">
   <link rel="stylesheet" href="/studio/live-spatial.css">
   <link rel="stylesheet" href="/studio/live-light.css">
@@ -26,23 +25,25 @@
   <link rel="stylesheet" href="/studio/studio-optics.css">
   <link rel="stylesheet" href="/studio/studio-admin.css">
   <link rel="stylesheet" href="/studio/scene-desk.css">
+  <link rel="stylesheet" href="/studio/merchant.css">
 </head>
-<body>
+<body class="merchant-app">
   <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
   <svg class="optical-defs" aria-hidden="true" focusable="false"><defs id="glassFilters"></defs></svg>
   <a class="skip" href="#merchantContent">跳到内容</a>
   <header class="merchant-head topline">
-    <a class="merchant-brand" href="/merchant">寰球 AI <span>商家后台</span></a>
-    <div class="topActions">
+    <div class="merchant-brand-group">
+      <a class="merchant-brand" href="/merchant">寰球 AI <span>商家后台</span></a>
       <a class="plain smallbtn" href="/#home">返回工作台</a>
+    </div>
+    <div class="topActions">
       <div class="glass-presets" role="group" aria-label="玻璃主题"></div>
       <button class="appearanceButton" data-theme-open aria-haspopup="dialog"><i aria-hidden="true"></i><span>材质</span></button>
     </div>
   </header>
   <div class="merchant-layout">
     <aside class="card merchant-menu" hidden>
-      <label for="merchantWorkspace">企业工作区</label>
-      <select id="merchantWorkspace"></select>
+      <label class="merchant-workspace-field" for="merchantWorkspace">企业工作区<select id="merchantWorkspace"></select></label>
       <p id="merchantRole" class="live-muted"></p>
       <label class="merchant-mobile-page">后台页面<select id="merchantPage"></select></label>
       <nav id="nav" aria-label="后台导航"></nav>

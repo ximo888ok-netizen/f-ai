@@ -1,7 +1,7 @@
 import { action, field, form, h, input, link, list, notice, panel, path, select } from './live-ui.js';
 import { availableGuidance, guidanceStatus } from './library-collections.js';
 import { libraryDefinition, libraryFields, libraryKinds } from './library-forms.js';
-import { badge, rowActions, sectionTitle, table } from './merchant-ui.js';
+import { badge, filterActions, rowActions, sectionTitle, table } from './merchant-ui.js';
 
 const root = '/v1/library';
 const kinds = Object.entries(libraryKinds);
@@ -22,6 +22,7 @@ export async function libraryPage(ctx) {
     return editEntry(ctx, entries, entry, usable);
   }
   const query = ctx.state.libraryFilters ?? {q:'',kind:'',state:''};
+  const applied = Boolean(query.q || query.kind || query.state);
   const rows = entries.filter(entry => (!query.kind || entry.kind === query.kind) &&
     (!query.state || guidanceStatus(entry, usable.has(entry.id)) === query.state) &&
     (!query.q || (entry.name + ' ' + entry.description).toLocaleLowerCase().includes(query.q.toLocaleLowerCase())));
@@ -29,16 +30,17 @@ export async function libraryPage(ctx) {
     field('搜索名称或说明', input('q', 'type="search" maxlength="100" value="' + h(query.q) + '"')) +
     field('类型', select('kind', [['','全部类型'], ...kinds], query.kind)) +
     field('可用状态', select('state', [['','全部状态'], ...['已启用','已停用','关联条目已停用'].map(state => [state,state])], query.state)) +
-    '<button class="smallbtn">筛选</button></form>';
+    filterActions('筛选','library-reset',applied) + '</form>';
   ctx.html(sectionTitle('专家与技能', '启用的定义可在企业工作台中引用。', rowActions(...kinds.map(([type,label]) =>
     link('新建' + label, 'library/new/' + type)))) +
     panel('企业能力清单', filters + table('企业能力清单', ['名称','类型','来源','可用状态','操作'], rows, entry => [
       h(entry.name), h(libraryKinds[entry.kind]), entry.builtin ? '系统内置' : '企业自建', badge(guidanceStatus(entry, usable.has(entry.id))), link('管理', entryRoute(entry.id)),
-    ])));
+    ], applied ? '没有符合筛选条件的专家、专家团或技能。' : '企业能力清单为空。')));
   ctx.form('library-filter', data => {
     ctx.state.libraryFilters = {q:data.get('q').trim(),kind:data.get('kind'),state:data.get('state')};
     ctx.reload();
   });
+  ctx.click('library-reset', () => { ctx.state.libraryFilters = {}; ctx.reload(); });
 }
 
 function editEntry(ctx, entries, entry, usable) {

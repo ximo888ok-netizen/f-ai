@@ -1,6 +1,6 @@
 import { cardTitle } from './live-task-fields.js';
 import { action, date, field, h, input, notice, panel, select } from './live-ui.js';
-import { sectionTitle, table } from './merchant-ui.js';
+import { filterActions, sectionTitle, table } from './merchant-ui.js';
 
 const states = { queued: '排队中', running: '执行中', succeeded: '成功', failed: '失败', cancelled: '已取消',
   opening: '接通中', active: '通话中', closing: '正在结束', closed: '已结束' };
@@ -16,7 +16,7 @@ function filtersForm(filters, plugins) {
     field('功能分类', select('pluginId', [['', '全部分类'], ...plugins.map(p => [p.id, p.name])], filters.pluginId)) +
     field('模型标识', control('modelId', 'maxlength="256"')) +
     field('提交日期起', control('start', 'type="date"')) + field('提交日期止', control('end', 'type="date"')) +
-    '<button class="smallbtn">筛选</button>' + action('清除筛选', 'activity-reset') + '</form>';
+    filterActions('筛选','activity-reset',Object.values(filters).some(Boolean)) + '</form>';
 }
 
 function dayBoundary(value, nextDay = false) {
