@@ -228,7 +228,7 @@ test('settings password control reauthenticates the active browser after changin
   await security.locator('[name=currentPassword]').fill(password);
   await security.locator('[name=newPassword]').fill(newPassword);
   await security.locator('[name=confirmation]').fill(newPassword);
-  assert.equal((await action(page, '[data-form=change-password] [type=submit]', '/v1/auth/change-password')).status(), 204);
+  assert.equal((await action(page, '[data-form=change-password] button', '/v1/auth/change-password')).status(), 204);
   await login.waitFor();
   const oldSession = await app.inject({ url: '/v1/auth/me', headers: { authorization: 'Bearer ' + seeded.json().token } });
   assert.equal(oldSession.statusCode, 401);

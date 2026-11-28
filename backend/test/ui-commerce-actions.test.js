@@ -125,9 +125,15 @@ test('product categories, catalog transfers, ROI and asset controls persist and 
     { method: 'POST', path: assets, status: 201 })).json();
   await visible(image.name);
   const assetRow = page.locator('.live-item').filter({ hasText: image.name });
-  await page.locator('[data-record-query]').fill('未登记的素材');
-  assert.equal(await assetRow.isVisible(), false);
-  await page.locator('[data-record-query]').fill(image.name);
+  const filterAssets = async query => {
+    const filtered = await submit('asset-search', { query }, { method: 'GET', path: assets });
+    assert.equal(new URL(filtered.url()).searchParams.get('query'), query);
+    return (await filtered.json()).items;
+  };
+  assert.deepEqual(await filterAssets('未登记的素材'), []);
+  await assetRow.waitFor({ state: 'hidden' });
+  assert.ok((await filterAssets(image.name)).some(({ id }) => id === uploaded.id));
+  await assetRow.waitFor();
   assert.deepEqual(await download('素材列表下载', assetRow.getByRole('button', { name: '下载', exact: true }),
     { method: 'GET', path: assets + '/' + uploaded.id + '/content' }), image.buffer);
   await act('打开素材文件详情', assetRow.getByRole('link', { name: '文件详情', exact: true }),
@@ -242,7 +248,7 @@ for (let index = 0; index < remainingModules.length; index += 3) {
     const book = await api('POST', baseBooks, { name: '台账模块验收 ' + modules[0] });
     if (modules.some(kind => ledgerSample(kind).orderRef)) {
       await api('PUT', baseBooks + '/' + book.id + '/records/orders',
-        { reference: 'orders-main', revision: 0, details: ledgerSample('orders') });
+        { reference: 'orders-main', revision: 0, details: { ...ledgerSample('orders'), paidMinor: 1250 } });
     }
     await open('commerce/' + book.id, page.getByRole('heading', { name: book.name, exact: true }));
     await exerciseLedgerModules(fixture, book, modules);
