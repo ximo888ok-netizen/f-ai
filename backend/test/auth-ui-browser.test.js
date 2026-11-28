@@ -28,10 +28,18 @@ async function fillDetails(page, email, phone, username) {
 
 async function sendCode(page, channel) {
   const selector = '[data-send-code="' + channel + '"]';
-  await page.locator('[data-verification] [data-captcha-image]:visible').waitFor();
+  const image = page.locator('[data-verification] [data-captcha-image]:visible');
+  await image.waitFor();
   await page.waitForFunction(target => document.querySelector(target)?.disabled === false, selector);
+  const previous = await image.getAttribute('src');
   await page.locator('[data-verification] [name=captchaAnswer]').fill(fixtureCaptchaAnswer);
-  return action(page, selector, '/v1/auth/verification-codes');
+  const response = await action(page, selector, '/v1/auth/verification-codes');
+  await page.waitForFunction(src => {
+    const image = document.querySelector('[data-verification] [data-captcha-image]');
+    const refresh = document.querySelector('[data-verification] [data-refresh-captcha]');
+    return image && !image.hidden && image.getAttribute('src') !== src && !refresh?.disabled;
+  }, previous);
+  return response;
 }
 
 async function browserSetup(t, configured) {
@@ -194,9 +202,36 @@ test('forgot-password browser flow verifies both contacts and returns to a worki
   const login = page.locator('[data-auth-mode=login]');
   await login.locator('[name=identifier]').fill(registered.username);
   await login.locator('[name=password]').fill(newPassword);
+  await login.locator('[data-captcha-image]:visible').waitFor();
   await login.locator('[name=captchaAnswer]').fill(fixtureCaptchaAnswer);
   assert.equal((await action(page, '[data-auth-mode=login] [type=submit]', '/v1/auth/login')).status(), 200);
   await login.waitFor({ state: 'hidden' });
+});
+
+test('settings password control reauthenticates the active browser after changing the password', {
+  skip: !playwrightPath, timeout: 120000,
+}, async t => {
+  const {page, app, origin} = await browserSetup(t, true);
+  const details = await registrationPayload(app, { email: 'change-browser@example.test', password, type: 'personal' });
+  const seeded = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: details });
+  assert.equal(seeded.statusCode, 201, seeded.body);
+  await page.goto(origin + '/#settings');
+  const login = page.locator('[data-auth-mode=login]');
+  await login.locator('[name=identifier]').fill(details.username);
+  await login.locator('[name=password]').fill(password);
+  await login.locator('[data-captcha-image]:visible').waitFor();
+  await login.locator('[name=captchaAnswer]').fill(fixtureCaptchaAnswer);
+  assert.equal((await action(page, '[data-auth-mode=login] [type=submit]', '/v1/auth/login')).status(), 200);
+  await page.getByRole('link', { name: '修改密码', exact: true }).click();
+  const security = page.locator('[data-form=change-password]');
+  const newPassword = 'replacement-in-settings';
+  await security.locator('[name=currentPassword]').fill(password);
+  await security.locator('[name=newPassword]').fill(newPassword);
+  await security.locator('[name=confirmation]').fill(newPassword);
+  assert.equal((await action(page, '[data-form=change-password] [type=submit]', '/v1/auth/change-password')).status(), 204);
+  await login.waitFor();
+  const oldSession = await app.inject({ url: '/v1/auth/me', headers: { authorization: 'Bearer ' + seeded.json().token } });
+  assert.equal(oldSession.statusCode, 401);
 });
 
 test('reference login uses the local comparison images and keeps the live password and CAPTCHA form', {

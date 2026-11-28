@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,6 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { postgres, row } from '../src/db.js';
 import { buildAuthTestApp, captchaPayload, deliveredCode } from '../test-support/identity-fixture.js';
-import { randomUUID } from 'node:crypto';
 
 test('a fresh deployment can initialize one local owner and ledger without exposed passwords or fake verification', { timeout: 90000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'fai-first-account-'));
@@ -49,6 +49,11 @@ test('a fresh deployment can initialize one local owner and ledger without expos
     assert.equal(login.statusCode, 200, login.body);
     assert.deepEqual(login.json().workspaces, [{ id: workspaceId, name: 'Fresh workspace', kind: 'enterprise', role: 'owner' }]);
     assert.equal(login.json().account.id, accountId);
+    const wallet = await app.inject({ url: '/v1/credits/wallet', headers: {
+      authorization: 'Bearer ' + login.json().token, 'x-workspace-id': workspaceId,
+    } });
+    assert.equal(wallet.statusCode, 200, wallet.body);
+    assert.deepEqual(wallet.json(), { balance: 40, available: 40, reserved: 0 });
     const flowId = randomUUID(), purpose = 'recovery';
     for (const [channel, target] of [['sms', phone], ['email', email]]) {
       const sent = await app.inject({ method: 'POST', url: '/v1/auth/verification-codes',

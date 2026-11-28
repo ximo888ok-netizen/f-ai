@@ -232,7 +232,7 @@ export function startWorker(dependencies, logger) {
     const tasks = scoped.maintenanceOnly ? schedule : schedule.then(() => workOnce(scoped));
     const results = await Promise.allSettled(scoped.feishu ? [tasks,dispatchFeishuReply(scoped)] : [tasks]);
     for (const result of results) {
-      if (result.status === 'rejected') logger.error('Background work could not be processed');
+      if (result.status === 'rejected') logger.error({errorCode: result.reason?.code}, 'Background work could not be processed');
     }
   },500);
   if (dependencies.tasksOnly) return stopTasks;

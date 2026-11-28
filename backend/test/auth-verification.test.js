@@ -179,6 +179,11 @@ test('account transports require dedicated credentials and positive acknowledgem
     AUTH_SMS_SIGN_NAME: 'Approved', AUTH_SMS_TEMPLATE_ID: '1234' };
   const seen = [];
   let accepted = true;
+  assert.throws(() => createAuthDelivery({ AUTH_TERMS_URL: 'http://www.example.test/terms' }), /AUTH_TERMS_URL/);
+  const policies = createAuthDelivery({ AUTH_TERMS_URL: 'https://www.example.test/terms',
+    AUTH_PRIVACY_URL: 'https://www.example.test/privacy' });
+  assert.equal(policies.termsUrl, 'https://www.example.test/terms');
+  assert.equal(policies.privacyUrl, 'https://www.example.test/privacy');
   const delivery = createAuthDelivery(env, async (url, init) => {
     const body = JSON.parse(init.body);
     seen.push({ url, init, body });

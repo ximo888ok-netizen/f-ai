@@ -212,16 +212,19 @@ export function registerAuth(app, db, verification) {
   route(app, 'POST', '/v1/auth/reset-password', {
     auth: false, tags, config: authLimit, summary: 'Reset a password using two verified contacts',
     body: object({ ...proofFields, password: passwordSchema }),
+    response: { 204: { type: 'null', description: 'No content' } },
   }, async (request, reply) => {
     if (request.headers[studioSessionHeader]) requireStudioTransport(request);
     const { email, phone, password } = request.body;
-    await verifyContactCodes(db, { ...request.body, purpose: 'recovery' }, async tx => {
+    const changed = await verifyContactCodes(db, { ...request.body, purpose: 'recovery' }, async tx => {
       const account = await row(tx, `SELECT id FROM accounts WHERE email=$1 AND phone=$2
         AND email_verified_at IS NOT NULL AND phone_verified_at IS NOT NULL FOR UPDATE`,
       [canonicalEmail(email), canonicalPhone(phone)]);
-      if (!account) throw new ApiError(400, 'PASSWORD_RECOVERY_UNAVAILABLE', 'No recoverable account was found for the verified contacts');
+      if (!account) return false;
       await changeStoredPassword(tx, account.id, password);
+      return true;
     });
+    if (!changed) throw new ApiError(400, 'PASSWORD_RECOVERY_UNAVAILABLE', 'No recoverable account was found for the verified contacts');
     if (studioRequest(request)) reply.header('set-cookie', cookieHeader(request, '', 0));
     reply.code(204).send();
   });
@@ -229,6 +232,7 @@ export function registerAuth(app, db, verification) {
   route(app, 'POST', '/v1/auth/change-password', {
     tenant: false, tags, config: authLimit, summary: 'Change your password and revoke existing sessions',
     body: object({ currentPassword: passwordSchema, newPassword: passwordSchema }),
+    response: { 204: { type: 'null', description: 'No content' } },
   }, async (request, reply) => {
     const { currentPassword, newPassword } = request.body;
     if (currentPassword === newPassword) throw invalid('Use a different new password');

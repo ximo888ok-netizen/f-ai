@@ -152,7 +152,8 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (form.dataset.submitting || verification?.busy()) return;
-      const invalid = [...form.elements].find(field => field.willValidate && !field.validity.valid);
+      const invalid = [...form.elements].find(field =>
+        (login || field.name !== 'captchaAnswer') && field.willValidate && !field.validity.valid);
       if (invalid) {
         const label = invalid.labels?.[0]?.textContent || '该字段';
         let message = invalid.validationMessage;

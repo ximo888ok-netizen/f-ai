@@ -160,6 +160,24 @@ test('password recovery uses both bound contacts and revokes sessions without co
   assert.equal((await call('auth/login', await login(username, newPassword), 200)).account.id, session.account.id);
 });
 
+test('changing password requires an active session and the current password', async () => {
+  const email = 'change@example.test', phone = '+12025550192', username = 'change-test';
+  const session = await call('auth/register', { email, phone, username, password, type: 'personal', ...await codes(email, phone) }, 201);
+  const another = await call('auth/login', await login(username), 200);
+  const endpoint = 'auth/change-password';
+  const payload = { currentPassword: password, newPassword: 'changed-test-password' };
+  const headers = { authorization: 'Bearer ' + session.token };
+  await call(endpoint, payload, 401);
+  const wrong = await call(endpoint, { ...payload, currentPassword: 'incorrect-password' }, 403, headers);
+  assert.equal(wrong.error.code, 'INVALID_CURRENT_PASSWORD');
+  await call('auth/me', null, 200, headers);
+  await call(endpoint, payload, 204, headers);
+  await call('auth/me', null, 401, headers);
+  await call('auth/me', null, 401, { authorization: 'Bearer ' + another.token });
+  await call('auth/login', await login(username), 401);
+  assert.equal((await call('auth/login', await login(username, payload.newPassword), 200)).account.id, session.account.id);
+});
+
 test('upgrade requires the old password, consumes both codes and preserves identity, sessions and invitations', async () => {
   const { email, id, priorToken, workspaceId, invitation, invitationWorkspace } = legacy;
   const phone = '+12025550181';

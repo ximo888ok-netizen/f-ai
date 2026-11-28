@@ -157,6 +157,15 @@ try {
   const migrations = (await readdir(join(application, 'migrations'))).filter(file => file.endsWith('.sql')).sort();
   for (const db of ['control', 'tenant']) assert.deepEqual(sql(db, 'SELECT name FROM migrations ORDER BY name').split(/\r?\n/), migrations);
 
+  const firstOwner = { username: 'deployment-owner', email: 'first-owner@example.test', password: randomBytes(24).toString('hex') };
+  const initialized = spawnSync(node, ['src/bootstrap-account.js', '--username', firstOwner.username,
+    '--email', firstOwner.email, '--workspace', 'First Workspace QA', '--credits', '25'], {
+    cwd: application, env: databaseEnv, input: firstOwner.password + '\n', encoding: 'utf8', windowsHide: true, timeout: 30000,
+  });
+  assert.equal(initialized.status, 0, 'Create first account in the extracted deployment');
+  assert.ok(!(initialized.stdout + initialized.stderr).includes(firstOwner.password));
+  const createdOwner = JSON.parse(initialized.stdout);
+
   let origin = await startService();
   const anonymous = client(origin);
   const workbench = await anonymous('GET', '/', 200);
@@ -172,6 +181,13 @@ try {
   assert.equal(createHash('sha256').update(guide).digest('hex'),help.sha256);
   assert.match(guide.toString(),/商品草稿与运营台账/);
   const proofs = (action, details) => identityPayload(node, application, databaseEnv, action, details);
+  const initialOwner = await anonymous('POST', '/v1/auth/login', 200,
+    { ...proofs('login', firstOwner), identifier: firstOwner.username });
+  assert.equal(initialOwner.account.id, createdOwner.accountId);
+  const initialWallet = await client(origin, initialOwner, createdOwner.workspaceId)('GET', '/v1/credits/wallet', 200);
+  assert.equal(initialWallet.available, 25);
+  console.log(JSON.stringify({ firstAccountBootstrap: 'passed', initialCredits: initialWallet.available }));
+
   const login = { email: 'deployment@example.test', password: randomBytes(24).toString('hex') };
   const registered = await anonymous('POST', '/v1/auth/register', 201, proofs('register', { ...login, displayName: 'QA', type: 'enterprise', workspaceName: 'Deployment QA' }));
   const workspace = registered.workspaces[0].id;

@@ -2,7 +2,7 @@
 
 ### GitHub Actions 交付
 
-后端分支的 Backend full regression 工作流在 GitHub 托管运行器执行。两组全量测试及源码部署验收通过后，Windows x64 作业校验三个发行输入的 SHA-256，从同一提交构建离线包，解包后启动服务，复验带 AAC 音轨的视频导出、套图配置、帮助文档、目录权限、数据库切换和备份恢复。通过后可从该次运行的 Artifacts 下载以完整提交号命名的包，保留 30 天。包内含后端归档及两份摘要。运行摘要记录归档和清单的 SHA-256。
+Backend full regression 工作流在 GitHub 托管运行器执行。PGlite、PostgreSQL 全量回归及源码部署验收通过后，Windows x64 作业校验三个发行输入的 SHA-256，从同一提交构建离线包，解包后启动服务，复验首个账号与初始积分、带 AAC 音轨的视频导出、套图配置、帮助文档、目录权限、数据库切换和备份恢复。通过后可从该次运行的 Artifacts 下载以完整提交号命名的包，保留 30 天。包内含后端归档及两份摘要。运行摘要记录归档和清单的 SHA-256。
 
 运维人员可在目标机用服务账号运行 `npm run --silent ops:directories`，离线环境使用包内 Node 执行 `src/directory-diagnostics.js`。命令对迁移、帮助、已配置的凭证目录做读取检查，在临时目录和已配置的桌面状态目录以独占方式创建探针、写入、读回并清理。全部满足要求时退出 0。管理接口 `GET /v1/diagnostics` 的 `directories` 使用相同检查，返回目录用途和结果码。Windows 实际写权限由文件操作验证。
 
@@ -27,6 +27,8 @@
 在联网准备机预热本锁文件的 npm 缓存后，从后端目录运行 `npm run release:offline -- <全新交付目录绝对路径>`。构建读取当前 Git 提交中的后端、SDK 和工作台公开运行文件。设置 `FAI_NODE_DIST` 为 Node.js 24 Windows x64 发行目录、`FAI_PG_DIST_ARCHIVE` 为含 pgsql 目录的 EDB Windows x64 二进制 ZIP、`VIDEO_FFMPEG_PATH` 为 LGPL 共享版 ffmpeg.exe 的绝对路径、`FAI_QA_NPM_CACHE` 为 npm 缓存。构建使用锁文件离线安装生产依赖，输出压缩包与 SHA-256。包内 release.json 记录源码提交、依赖版本和许可、运行工具来源、版本及每个原生文件的摘要。
 
 将压缩包传到目标机后，用可信交付记录中的 SHA-256 核验，再对新目录运行 `tar -xf <压缩包> -C <空目录>`。包内 `runtime/postgres/bin` 提供 initdb、pg_ctl、psql 和归档工具。在私有数据目录用 `initdb -D <新库目录> -U <管理员> -A scram-sha-256 -W` 初始化，再用 `pg_ctl -D <库目录> -l <日志文件> -w start` 启动实例。创建应用数据库并配置受保护的 DATABASE_URL，将 FAI_PG_BIN 指向包内 PostgreSQL bin 目录，媒体工具路径指向 runtime/media，编码器与构建匹配。在包内 backend 目录运行 `../runtime/node.exe src/admin.js migrate` 和 `../runtime/node.exe src/server.js`。包内服务从随包文件读取提交编号，无需目标机安装 Node 或运行 npm。
+
+空身份库可直接创建首个账号。在包内 `backend` 目录运行 `../runtime/node.exe src/bootstrap-account.js --username <用户名> --email <邮箱> --workspace <企业名称> --credits <整数>`，按终端提示设置密码。登录使用用户名、密码和图形验证码。对外开放注册前配置 [短信和邮件](AUTH.md)。
 
 构建机可用独立验收脚本复验完整包。设置 `FAI_QA_OFFLINE_ARCHIVE` 和可信的 `FAI_QA_OFFLINE_SHA256`，运行 `npm run accept:deployment`。脚本在空目录验证摘要和候选提交，用包内运行时初始化临时 PostgreSQL、启动 HTTP 并恢复两库。正式目标机另按相同流程记录验收。
 
