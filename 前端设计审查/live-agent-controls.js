@@ -1,4 +1,5 @@
-import { h } from './live-ui.js';
+import { h, modelLabel } from './live-ui.js';
+import { onModelAdded } from './workspace-updates.js';
 import { studioIcon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
 import { describeError } from './studio-errors.js';
@@ -32,24 +33,27 @@ export function bindAgentControls(view, ctx, callbacks) {
   }
   function choose(model) {
     selected = model;
-    trigger.textContent = model?.model ?? '暂无可用模型';
-    trigger.title = model ? [model.model, model.id !== model.model && model.id].filter(Boolean).join(' · ') : '查看对话模型';
+    trigger.textContent = model?.name || model?.model || '暂无可用模型';
+    trigger.title = model ? modelLabel(model) : '查看对话模型';
     for (const item of options.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.modelId === (model?.id ?? '')));
     refresh();
   }
-  const ready = Promise.all([ctx.api('/v1/models?capabilityId=model.chat'), ctx.api('/v1/plugins')]).then(([{items}, catalog]) => {
+  function showModels(items, catalog) {
     if (!ctx.active()) return;
     const available = catalog.models.enabled && catalog.models.capabilities.some(c => c.id === 'model.chat' && c.available);
     models = available ? items.filter(m => m.kind === 'text' && m.capabilities.includes('model.chat')) : [];
     if (available && !models.length) {
       models = [{id:null, model:'工作区网关'}];
     }
-    options.innerHTML = models.map(m => '<button type="button" data-model-id="' + h(m.id ?? '') + '"><span>' + h(m.model) + '</span>' +
+    options.innerHTML = models.map(m => '<button type="button" title="' + h(modelLabel(m)) + '" data-model-id="' + h(m.id ?? '') + '"><span>' + h(m.name || m.model) + '</span>' +
       (m.id && m.id !== m.model ? '<small>' + h(m.id) + '</small>' : '') + '</button>').join('');
     note.textContent = models.length ? '' : '当前工作区尚未启用对话模型。';
-    choose(models[0]);
+    choose(models.find(m => m.id === selected?.id) ?? models[0]);
     position();
-  }).catch(error => {
+  }
+  onModelAdded(ctx, showModels, () => busy);
+  const ready = Promise.all([ctx.api('/v1/models?capabilityId=model.chat'), ctx.api('/v1/plugins')])
+    .then(([{items}, catalog]) => showModels(items,catalog)).catch(error => {
     if (!ctx.active()) return;
     choose(undefined);
     trigger.textContent = '模型加载失败';

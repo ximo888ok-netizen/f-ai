@@ -17,11 +17,11 @@ export function modelBaseUrl(raw) {
 
 // Polling and idempotent gateways can repeat a transport failure. A native
 // creation request with an ambiguous outcome must not be submitted twice.
-async function openUpstream(url,{headers,body,repeatable,timeout}) {
+async function openUpstream(url,{headers,body,repeatable,timeout,fetcher=fetch}) {
   let response;
   try {
     const multipart = body instanceof FormData;
-    response = await fetch(url, {
+    response = await fetcher(url, {
       method: body === undefined ? 'GET' : 'POST',
       headers: body === undefined || multipart ? headers : { ...headers, 'content-type': 'application/json' },
       body: multipart ? body : JSON.stringify(body),
@@ -38,8 +38,8 @@ async function openUpstream(url,{headers,body,repeatable,timeout}) {
   return response;
 }
 
-export async function requestProviderStream(url,{headers,body,timeout=90000}) {
-  const response=await openUpstream(url,{headers:{...headers,accept:'text/event-stream'},body,timeout,repeatable:false});
+export async function requestProviderStream(url,{headers,body,timeout=90000,fetcher}) {
+  const response=await openUpstream(url,{headers:{...headers,accept:'text/event-stream'},body,timeout,repeatable:false,fetcher});
   if (!response.body || !/^text\/event-stream(?:\s*;|\s*$)/i.test(response.headers.get('content-type') ?? '')) {
     await response.body?.cancel();
     throw new ProviderError('INVALID_PROVIDER_RESULT');
@@ -47,8 +47,8 @@ export async function requestProviderStream(url,{headers,body,timeout=90000}) {
   return response.body;
 }
 
-export async function requestUpstream(url,{headers,body,repeatable=false,maxBytes=512*1024,timeout=45000,binary=false}) {
-  const response=await openUpstream(url,{headers,body,repeatable,timeout});
+export async function requestUpstream(url,{headers,body,repeatable=false,maxBytes=512*1024,timeout=45000,binary=false,fetcher}) {
+  const response=await openUpstream(url,{headers,body,repeatable,timeout,fetcher});
   try {
     const chunks = [];
     let size = 0;

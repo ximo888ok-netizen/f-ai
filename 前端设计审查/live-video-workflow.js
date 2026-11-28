@@ -1,4 +1,5 @@
-import { h, link, path } from './live-ui.js';
+import { h, link, modelLabel, path } from './live-ui.js';
+import { onModelAdded } from './workspace-updates.js';
 import { describeError } from './studio-errors.js';
 
 export const frameVideoCapabilityId = 'video.from-image';
@@ -19,6 +20,21 @@ export function updateVideoProgress(root, phase) {
     else step.removeAttribute('aria-current');
     step.toggleAttribute('data-done', index < phase);
   }
+}
+
+export function bindFrameModelAdditions(ctx, select, apply, locked) {
+  onModelAdded(ctx, (items, catalog) => {
+    const models = items.filter(m => m.capabilities.includes(frameVideoCapabilityId));
+    const plugin = catalog.items.find(p => p.id === 'video');
+    const capability = plugin?.capabilities.find(c => c.id === frameVideoCapabilityId);
+    const available = plugin?.enabled && capability?.available;
+    const previous = select.value;
+    select.replaceChildren(...(models.length ? models.map(m => new Option(modelLabel(m),m.id))
+      : [new Option(available ? '工作区网关' : '未配置可用模型','')]));
+    select.disabled = !models.length;
+    if (models.some(m => m.id === previous)) select.value = previous;
+    apply({models, capability, available, planner:catalog.models.capabilities.find(c => c.id === 'model.chat')});
+  }, locked);
 }
 
 function externalVideoUrl(value) {

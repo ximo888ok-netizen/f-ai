@@ -2,6 +2,7 @@ const base = '/v1/admin/workspace';
 const modelPath = id => '/v1/merchant/connections/model/' + encodeURIComponent(id);
 
 const events = {
+  'model.created': '添加企业模型',
   'credits.reallocated': '分配或收回积分',
   'credits.limit-changed': '调整成员任务额度',
   'invitation.created': '创建邀请',

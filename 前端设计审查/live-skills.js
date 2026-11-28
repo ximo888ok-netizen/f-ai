@@ -1,4 +1,4 @@
-import { action, field, form, grid, heading, item, link, list, notice, panel, path, result, retryKey, select, textarea, toast } from './live.js';
+import { action, field, form, grid, heading, item, link, list, notice, panel, path, result, retryKey, modelLabel, select, textarea, toast } from './live.js';
 
 import { libraryFields, libraryDefinition, skillActions, skillActionOf } from './library-forms.js';
 import { libraryDirectory } from './library-directory.js';
@@ -31,7 +31,7 @@ async function runFields(ctx,kind) {
   }
   const {items:models}=await ctx.api('/v1/models?capabilityId=model.chat');
   if (!models.length) return notice('当前部署没有可执行模型技能的对话模型。');
-  return form('skill-run',field('对话模型',select('modelId',models.map(model=>[model.id,model.id]))) +
+  return form('skill-run',field('对话模型',select('modelId',models.map(model=>[model.id,modelLabel(model)]))) +
     field('发送给模型的内容',textarea('content','required maxlength="8000"')),'提交模型技能');
 }
 

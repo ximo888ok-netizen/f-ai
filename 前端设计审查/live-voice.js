@@ -1,4 +1,4 @@
-import { action, field, form, input, link, notice, panel, retryKey, select } from './live.js';
+import { action, field, form, input, link, modelLabel, notice, panel, retryKey, select } from './live.js';
 import { uploadMedia } from './live-workspace.js';
 
 const recordLimitMs = 60000;
@@ -23,7 +23,7 @@ export async function voiceQuestion(ctx, { title, links, enabled, capability }) 
     .find(type => window.MediaRecorder?.isTypeSupported(type));
   const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && mimeType);
   const settings = stages.map(([name, label, id]) => field(label, select(name,
-    models.filter(model => model.capabilities.includes(id)).map(model => [model.id, model.id + ' · ' + model.model]),
+    models.filter(model => model.capabilities.includes(id)).map(model => [model.id, modelLabel(model)]),
     undefined, 'required'))).join('');
   ctx.html(title + links + panel('录音与模型',
     form('voice-question',

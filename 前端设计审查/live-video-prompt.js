@@ -1,5 +1,6 @@
 import { waitForModelTask } from './live-agent-model.js';
 import { bindPopover } from './live-popover.js';
+import { onModelAdded } from './workspace-updates.js';
 import { describeError } from './studio-errors.js';
 import { link, path, retryKey } from './live-ui.js';
 import { bindVideoMedia } from './live-video-prompt-media.js';
@@ -72,7 +73,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
     plan.hidden = !readyPlan;
     find('[data-video-count]').textContent = prompt.value.length + ' / ' + limits.promptMax;
     control('input').textContent = videoInputs[type].label;
-    control('model').textContent = modelId ?? (isAvailable() ? '工作区网关' : '视频模型');
+    control('model').textContent = activeModel()?.name || modelId || (isAvailable() ? '工作区网关' : '视频模型');
     control('ratio').textContent = [input.ratio, input.resolution].filter(Boolean).join(' · ') || '画幅与清晰度';
     control('length').textContent = input.duration ? input.duration + ' 秒' : '视频时长';
     control('audio').textContent = input.audio === undefined ? '声音' : input.audio ? '有声' : '无声';
@@ -190,9 +191,18 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
   });
 
   fields.skill.value = videoSkills[0][0];
-  for (const radio of choices('inputType')) {
-    radio.disabled = !isAvailable(radio.value);
-    if (radio.disabled) radio.nextElementSibling.querySelector('strong').append(' · 未配置');
+  function updateInputModes() {
+    for (const radio of choices('inputType')) {
+      radio.disabled = !isAvailable(radio.value);
+      radio.nextElementSibling.querySelector('strong').textContent = videoInputs[radio.value].label + (radio.disabled ? ' · 未配置' : '');
+    }
+    setInputType(isAvailable(type) ? type : Object.keys(videoInputs).find(isAvailable) ?? 'text');
   }
-  setInputType(Object.keys(videoInputs).find(isAvailable) ?? 'text');
+  updateInputModes();
+  onModelAdded(ctx, (items, catalog) => {
+    directory.items = items;
+    plugin = catalog.items.find(p => p.id === 'video');
+    planner = catalog.models.capabilities.find(c => c.id === 'model.chat');
+    updateInputModes();
+  }, () => busy);
 }

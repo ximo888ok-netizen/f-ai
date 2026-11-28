@@ -1,6 +1,7 @@
 import { renderImageTool, bindImageTool } from './live-image-studio.js';
 import { bindTextDelivery, textDelivery } from './live-text-delivery.js';
 import { taskIntake } from './live-task-intake.js';
+import { bindTaskModelPicker, taskModelFields } from './task-model-picker.js';
 import { editContext, restoreInputs, editSummary, journalPanel, bindJournal } from './live-task-edit.js';
 import { cardTitle, platforms, schemaFields, parametersFrom } from './live-task-fields.js';
 import { capabilityList, creationStart, displayStatus, getCatalog, library, manager } from './live-catalog.js';
@@ -73,10 +74,7 @@ async function create(ctx, args = ctx.args) {
     return;
   }
   let fields = field('执行方式', select('mode', capability.modes.map(mode => [mode, mode === 'chat' ? '对话' : '分步工作流']), chat ? 'chat' : 'workflow', 'required'));
-  const defaultStream = chat && models.items.find(model => model.streamText);
-  if (models.items.length) fields += field('模型', select('modelId',
-    [['', '服务端自动选择'], ...models.items.map(model => [model.id, model.id + ' · ' + model.model])], defaultStream?.id));
-  if (defaultStream) fields += '<label class="live-check">' + input('stream', 'type="checkbox" checked') + '流式显示回复</label>';
+  fields += taskModelFields(models.items,chat);
   if (projects.length) fields += field('关联项目', select('projectId', [['', '未关联'], ...projects.map(project => [project.id, project.name])]));
   if (products.length) fields += field('从商品档案带入信息', select('productRecord',
     [['', '手动填写'], ...products.map(product => [product.id, product.sku + ' · ' + product.name])]));
@@ -93,7 +91,8 @@ async function create(ctx, args = ctx.args) {
   const description = '本次任务 ' + capability.cost + ' 积分 · 当前可用 ' + wallet.available + ' 积分';
   const preflight = ['image.try-on', 'image.replace-product', 'video.try-on', 'video.replace-product'].includes(capability.id)
     ? notice('请先在素材详情保存源文件预检。工具需要授权素材时，也需登记授权凭证。') + link('打开素材库预检', 'assets') : '';
-  const taskFields = preflight + form('task', fields, capability.requiresConfirmation ? '生成变更预览' : chat ? '发送消息' : '提交任务');
+  const submitLabel = capability.requiresConfirmation ? '生成变更预览' : chat ? '发送消息' : '提交任务';
+  const taskFields = preflight + form('task', fields, submitLabel);
   if (plugin.id === 'image') {
     renderImageTool(ctx, capability, description, editSummary(edit), taskFields);
   } else {
@@ -111,27 +110,16 @@ async function create(ctx, args = ctx.args) {
     const product = products.find(entry => entry.id === node.value);
     if (product) document.querySelector('[name="params.product"]').value = [product.name, product.sku, product.description].join('\n').slice(0, 4000);
   });
-  if (defaultStream) ctx.on('[name=modelId]', 'change', node => {
-    const toggle = node.form.elements.stream;
-    const canStream = models.items.some(model => model.id === node.value && model.streamText);
-    if (toggle.disabled && canStream) toggle.checked = true;
-    if (!canStream) toggle.checked = false;
-    toggle.disabled = !canStream;
-  });
-  if (!capability.available) {
-    const submit=taskForm.querySelector('button[type=submit],button:not([type])');
-    submit.disabled=true;submit.textContent='需要已接入的服务';
-    taskForm.addEventListener('submit',event=>event.preventDefault());
-    return;
-  }
+  const modelAvailable = bindTaskModelPicker(ctx, taskForm, models.items, plugin.id, capability, submitLabel);
   const scope = ctx.workspace.id + ':' + ctx.account.id + ':' + capability.id;
   ctx.submit('task', async (data, node) => {
+    if (!modelAvailable()) return;
     const parameters = parametersFrom(capability.parameters, 'params.', data, shops);
     if(edit?.follow){
       const messages=parameters.messages;
       parameters.messages=[...messages.filter(m=>m.role==='system'),...edit.history,messages.at(-1)];
     }
-    if (defaultStream && data.has('stream')) parameters.stream = true;
+    if (chat && data.has('stream')) parameters.stream = true;
     const payload = { capabilityId: capability.id, mode: data.get('mode'), parameters };
     if (edit && !data.get('runAt')) payload.parentId=edit.id;
     if (data.get('modelId')) payload.modelId = data.get('modelId');

@@ -1,4 +1,4 @@
-import { h, link, select } from './live-ui.js';
+import { h, link, modelLabel, select } from './live-ui.js';
 import { videoSettingsMarkup } from './live-video-settings.js';
 
 export const quickVideoLimit = 9;
@@ -26,7 +26,7 @@ function outputSettings() {
 }
 
 export function videoCreationForm(models, available, { title, description, submit }) {
-  const modelOptions = models.length ? models.map(model => [model.id, model.id === model.model ? model.id : model.id + ' · ' + model.model]) :
+  const modelOptions = models.length ? models.map(model => [model.id, modelLabel(model)]) :
     [['', available ? '工作区网关' : '未配置可用模型']];
   return '<form class="card quick-image-form video-quick-form" aria-label="' + h(title) + '">' +
     '<div class="quick-image-config"><h3>' + h(title) + '</h3>' + sources() + description + outputSettings() +

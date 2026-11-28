@@ -10,7 +10,7 @@ test('the workbench sends the chosen image model and uses its saved asset as the
 }, async t => {
   const env = { FAI_MEDIA_MODELS: 'qwen-image-3.0,MiniMax-H3-Image,wan3.0-video,MiniMax-H3',
     FAI_DASHSCOPE_WORKSPACE: 'ws-test', FAI_DASHSCOPE_KEY: 'fixture', FAI_MINIMAX_KEY: 'fixture' };
-  const { page, open, act, read } = await createStudioFixture(t, {
+  const { page, origin, open, act, read } = await createStudioFixture(t, {
     configureProviders: providers => installModels(providers, modelDefinitions(env), env),
   });
   const sample = createCanvas(512, 512).toBuffer('image/png').toString('base64');
@@ -27,7 +27,8 @@ test('the workbench sends the chosen image model and uses its saved asset as the
   });
 
   const image = page.locator('[data-image-mode="advanced"]');
-  await open('desk/image/advanced', image);
+  await page.goto(origin + '/#desk/image/advanced', {waitUntil:'commit'});
+  await image.waitFor({timeout:30000});
   await image.getByLabel('生图模型').selectOption('minimax-h3-image');
   await image.locator('[name=prompt]').fill('用自然光拍摄一个陶瓷杯。');
   const submit = { method: 'POST', path: '/v1/tasks', status: 202 };

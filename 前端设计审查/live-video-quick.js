@@ -5,7 +5,7 @@ import { videoLimits, videoPlanSettings, videoTaskInput } from './live-video-pro
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
 import { bindVideoQuickMedia } from './live-video-quick-media.js';
 import { videoQuickView } from './live-video-quick-view.js';
-import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, updateVideoProgress,
+import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
   videoTaskLink as taskLink, videoTaskPending as pending } from './live-video-workflow.js';
 
 function scriptInput(input, maxLength) {
@@ -19,7 +19,7 @@ function scriptInput(input, maxLength) {
 }
 
 export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
-  const { capability, available, assets, models, recentIds } = await loadFrameVideo(ctx, plugin, tasks);
+  let { capability, available, models, assets, recentIds } = await loadFrameVideo(ctx, plugin, tasks);
   if (!ctx.active()) return;
   ctx.html(videoQuickView(models, available));
 
@@ -38,6 +38,10 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   const limits = () => videoLimits(model(), 'frame', capability);
   let workflow, busy = false;
 
+  bindFrameModelAdditions(ctx, fields.modelId, settings => {
+    ({models, capability, available, planner} = settings);
+    refresh();
+  }, () => busy);
   const media = bindVideoQuickMedia(ctx, root, assets, recentIds, { change: refresh, report, locked: () => busy });
   const draft = () => ({ frameKey: media.frame()?.key, modelId: fields.modelId.value, notes: fields.notes.value.trim(),
     ...readVideoSettings(fields) });

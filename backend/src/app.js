@@ -1,6 +1,7 @@
 import metadata from '../package.json' with { type: 'json' };
 import { catalog } from './catalog.js';
 import { registerMerchantConnections } from './merchant-connections.js';
+import { registerMerchantModels } from './merchant-models.js';
 import { registerMerchantMembers } from './merchant-members.js';
 import { registerMerchantActivity } from './merchant-activity.js';
 import { registerMerchantAudit } from './merchant-audit.js';
@@ -168,6 +169,7 @@ export async function buildApp({
   registerMerchantFeatures(app, workspaceDb, providers, releases);
   registerProjects(app, workspaceDb);
   registerMerchantConnections(app, workspaceDb, { providers, shops, cloudAssets, feishu, integrations });
+  registerMerchantModels(app, workspaceDb, providers);
   route(app, 'GET', '/v1/merchant/context', {
     manager: true, enterprise: true, database: 'identity', tags: ['Merchant'], summary: 'Read access to the merchant workspace',
   }, request => ({ role: request.context.role, workspaceId: request.context.workspaceId }));

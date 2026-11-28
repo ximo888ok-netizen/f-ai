@@ -45,7 +45,8 @@ async function claim(db, providers) {
       return { expired: true };
     }
     const lease = randomUUID();
-    const leaseSeconds = Math.max(120, Math.ceil((providers.get(task.provider_id)?.runTimeoutMs ?? 0) / 1000) + 15);
+    const timeout = task.input.providerRunTimeoutMs ?? providers.get(task.provider_id)?.runTimeoutMs ?? 0;
+    const leaseSeconds = Math.max(120, Math.ceil(timeout / 1000) + 15);
     const claimed = await row(connection, [
       "UPDATE tasks SET state = 'running', attempts = attempts + CASE WHEN provider_job_id IS NULL THEN 1 ELSE 0 END, updated_at = now(),",
       "lease_id = $2, lease_until = now() + $3::integer * interval '1 second' WHERE id = $1 RETURNING *",
@@ -112,11 +113,12 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
   if (task.expired) return true;
   const capability = catalog.get(task.capability_id);
   // A provider job already accepted upstream can still be polled to settle its result.
-  const available = task.provider_job_id ? providers : await modelProviders(db, task.workspace_id, providers);
-  const provider = taskProvider(available, task.provider_id);
+  let provider;
   let result;
   let failure;
   try {
+    const available = await modelProviders(db, task.workspace_id, providers, {includeDisabled:Boolean(task.provider_job_id)});
+    provider = taskProvider(available, task.provider_id);
     if (!capability || !provider?.supports(capability)) throw new ProviderError('CAPABILITY_UNAVAILABLE');
     if (task.input.capabilitySignature && !matchesTaskContract(capability.id, task.input.capabilitySignature, capabilitySignature(capability))) {
       throw new ProviderError('CAPABILITY_CONFIGURATION_CHANGED');

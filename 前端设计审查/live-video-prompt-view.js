@@ -28,7 +28,8 @@ function toolbar() {
 
 export function videoModelOptions(models, available) {
   if (!models.length) return notice(available ? '使用工作区配置的视频网关。' : '当前输入类型没有可用的视频模型。');
-  return models.map(model => option('videoModel', model.id, model.id, model.model === model.id ? '' : model.model)).join('');
+  return models.map(model => option('videoModel', model.id, model.name || model.id,
+    model.name ? [model.id, model.model !== model.id && model.model].filter(Boolean).join(' · ') : model.model === model.id ? '' : model.model)).join('');
 }
 
 function references(tasks, states) {

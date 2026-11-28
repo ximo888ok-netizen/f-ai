@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { catalog, modelAlias } from './catalog.js';
 import { invalid, object, route as httpRoute, text } from './http.js';
 import { modelBaseUrl, requestProviderStream, requestUpstream } from './model-http.js';
+import { merchantModelTransport } from './merchant-model-transport.js';
 import { supportsTextStream, streamText } from './model-stream.js';
 import { generateImage, supportsImageQuality } from './model-image.js';
 import { pollMapped, runMapped, validateMappedMedia, validateMapping } from './model-mapping.js';
@@ -12,7 +13,7 @@ import { utilityCapabilities, runUtility } from './model-utilities.js';
 import { pollVideo, startVideo, videoInputLimits } from './model-video.js';
 import { configuredVideoOptions, validateVideoOptions, videoInputModes } from './video-options.js';
 
-const protocols = {
+export const protocols = {
   'openai-embeddings': 'embedding', 'cohere-rerank': 'rerank', 'openai-transcription': 'transcription', 'openai-speech': 'speech',
   'chat-completions': 'text', responses: 'text', 'anthropic-messages': 'text', 'gemini-content': 'text',
   'cohere-chat': 'text', 'ollama-chat': 'text', 'openai-images': 'image', 'gemini-image': 'image',
@@ -22,6 +23,7 @@ const protocols = {
 };
 const idPattern=modelAlias.pattern;
 export const modelIdSchema=modelAlias;
+export const supportsModelCheck = protocol => ['chat-completions', 'responses', 'openai-images'].includes(protocol);
 
 function validateParameters(config, capability, params) {
   if (config.kind === 'rerank' && params.topN > params.documents.length) throw invalid('topN exceeds the document count');
@@ -91,6 +93,18 @@ function headersFor(config, key) {
 }
 
 export function installModels(providers, definitions, env = process.env) {
+  return registerDefinitions(providers, definitions, env);
+}
+
+export function createMerchantModelAdapter(definition, apiKey, trustedOrigins = process.env.FAI_MERCHANT_MODEL_TRUSTED_ORIGINS) {
+  if (!Object.hasOwn(protocols, definition.protocol)) throw new Error('Unknown merchant model protocol');
+  if (definition.keyEnv !== undefined) throw new Error('Merchant models require a workspace credential');
+  const transport = merchantModelTransport(definition.baseUrl, trustedOrigins);
+  const providers = registerDefinitions(new Map(), [{ ...definition, enabled: true }], {}, { ...transport, apiKey });
+  return providers.get('model:' + definition.id);
+}
+
+function registerDefinitions(providers, definitions, env, merchant) {
   if (!Array.isArray(definitions)) throw new Error('Model configuration must be an array');
   for (const entry of definitions) {
     if (entry?.enabled === false) continue;
@@ -101,9 +115,9 @@ export function installModels(providers, definitions, env = process.env) {
     else if (!Object.hasOwn(protocols, entry.protocol)) throw new Error('Unknown model protocol');
     if (entry.apiKeyHeader && (entry.protocol !== 'chat-completions' || entry.apiKeyHeader !== 'api-key')) throw new Error('Unsupported model key header');
     const kind = entry.protocol === 'json-http' ? entry.mapping.kind : protocols[entry.protocol];
-    const { base, loopback } = modelBaseUrl(entry.baseUrl);
+    const { base, loopback, fetcher } = merchant ?? modelBaseUrl(entry.baseUrl);
     if (entry.keyEnv !== undefined && (typeof entry.keyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(entry.keyEnv))) throw new Error('Invalid model keyEnv');
-    const key = entry.keyEnv && env[entry.keyEnv];
+    const key = merchant ? merchant.apiKey : entry.keyEnv && env[entry.keyEnv];
     if (!key && (!loopback || entry.keyEnv)) throw new Error('Missing credentials for model ' + entry.id);
     const supported = allowed(entry.protocol, kind);
     if (entry.protocol === 'json-http' && !entry.capabilities) throw new Error('Specify the supported capabilities for a mapped model');
@@ -127,10 +141,10 @@ export function installModels(providers, definitions, env = process.env) {
     const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,base), {
       body, headers: { ...headers, ...extra }, repeatable: body === undefined,
       maxBytes: binary ? 10 * 1024 * 1024 : ['image', 'embedding'].includes(kind) ? 15 * 1024 * 1024 : 512 * 1024,
-      binary,timeout:timeout ?? (body===undefined?30000:90000),
+      binary,timeout:timeout ?? (body===undefined?30000:90000),fetcher,
     });
     if (entry.checkModels !== undefined && typeof entry.checkModels !== 'boolean') throw new Error('checkModels must be a boolean');
-    if (entry.checkModels && !['chat-completions', 'responses', 'openai-images'].includes(entry.protocol)) {
+    if (entry.checkModels && !supportsModelCheck(entry.protocol)) {
       throw new Error('checkModels requires a compatible GET /models endpoint');
     }
     const longImageRequest = ['qwen-image', 'seedream-image', 'minimax-h3-image'].includes(config.protocol);
@@ -161,7 +175,7 @@ export function installModels(providers, definitions, env = process.env) {
     }
     if (streaming) adapter.streamText=async (payload,writeChunk)=>{
       const [path,body]=textRequest(config,payload.parameters.messages);
-      const content=await requestProviderStream(new URL(path,base),{headers,body:{...body,stream:true}});
+      const content=await requestProviderStream(new URL(path,base),{headers,body:{...body,stream:true},fetcher});
       return streamText(config,content,writeChunk);
     };
     if (config.protocol === 'json-http' && entry.mapping.poll) adapter.poll = id => pollMapped(config, id, call);

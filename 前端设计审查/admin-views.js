@@ -176,6 +176,10 @@ export function subscriptionsView(data) {
   );
 }
 const nativeModelKinds = { llm: '对话 / 文本', image: '图像', video: '视频', embedding: '向量', rerank: '重排序', speech: '语音合成', transcription: '语音转写' };
+const configurationErrors = {
+  MODEL_ALIAS_CONFLICT: '模型别名与部署配置冲突，请联系服务管理员。',
+  MODEL_CONFIGURATION_UNAVAILABLE: '服务无法读取该模型配置，请联系服务管理员。',
+};
 function modelDetails(model) {
   const specs = Object.entries(model.videoOptions ?? {}).map(([mode, spec]) => {
     const seconds = spec.durations;
@@ -184,8 +188,9 @@ function modelDetails(model) {
     return '<li>' + h([videoInputs[mode]?.label ?? mode, spec.ratios.join(' / '), spec.resolutions.join(' / '),
       durations && durations + ' 秒', spec.audio && '可配置声音'].filter(Boolean).join(' · ')) + '</li>';
   });
-  return '<details><summary>模型能力与参数</summary><p>协议 ' + h(model.protocol ?? '未声明') +
-    '</p><p>部署能力 ' + h(model.capabilities?.join('、') || '未声明') +
+  return '<details><summary>模型能力与参数</summary><p>来源 ' + (model.source === 'merchant' ? '商户添加' : '服务部署') +
+    '</p><p>协议 ' + h(model.protocol ?? '未声明') +
+    '</p><p>支持的能力 ' + h(model.capabilities?.join('、') || '未声明') +
     '</p><p>当前账号可用能力 ' + h(model.visibleCapabilities.join('、') || '无') + '</p>' +
     (specs.length ? '<ul>' + specs.join('') + '</ul>' : '') + '</details>';
 }
@@ -198,12 +203,13 @@ export function modelRows(data, filters) {
           h(m.model || m.id) + '</div>' + modelDetails(m),
         h(nativeModelKinds[m.modelKind === 'text' ? 'llm' : m.modelKind] ?? m.modelKind),
         (data.owner ? toggle('model-status', m.id, m.enabled, '启用模型 ' + m.id, !m.enabled && !m.canEnable) + ' ' : '') +
-          badge(m.enabled ? '已启用' : '已断开') + (data.owner && !m.enabled && !m.canEnable ? empty('启用前请测试连通性。') : ''),
+          badge(m.enabled ? '已启用' : '已断开') + (m.configurationError ? empty(configurationErrors[m.configurationError] || '模型配置不可用。')
+            : data.owner && !m.enabled && !m.canEnable ? empty('启用前请测试连通性。') : ''),
         badge(m.visibleCapabilities.length ? '工作台可选' : '工作台不可选'),
         badge(m.canCheck ? { reachable: '连通', failed: '失败', unverified: '未验证' }[m.checkState] : '未配置探测') +
           (m.checkedAt ? '<div class="adm-muted">' + h(date(m.checkedAt)) + '</div>' : ''),
         data.owner && m.canCheck ? control('model-test', '测试连通性', m.id) : '—'
-      ]), '没有匹配的已配置模型通道。');
+      ]), data.models.length ? '没有匹配的已配置模型通道。' : '当前工作区尚未配置模型。');
   }
   const models = data.models.filter((m) => !filters.kind || m.kind === filters.kind);
   return table(
@@ -229,15 +235,15 @@ export function modelRows(data, filters) {
     '没有匹配的模型通道。'
   );
 }
-export function modelsView(data, filters) {
+export function modelsView(data, filters, createControl = '') {
   return panel(
     '模型通道',
     '<div class="adm-toolbar">' +
       options('类型', 'kind', data.native ? nativeModelKinds : modelKinds, filters.kind) +
       '</div><div data-filter-results>' +
-      modelRows(data, filters) +
+      modelRows(data, filters) + (!data.models.length ? createControl : '') +
       '</div>',
-    data.native ? empty('模型地址、密钥和协议由服务部署配置管理。启停会同步到工作台的模型选择。')
+    data.native ? (data.models.length && createControl ? createControl : empty('已启用的模型可供工作区成员按权限选择。'))
       : control('model', '新增模型', '', 'primary')
   );
 }

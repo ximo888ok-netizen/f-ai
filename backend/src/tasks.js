@@ -134,6 +134,7 @@ export async function submitInTransaction(connection, providers, shops, context,
     storedInput.modelSignature = provider.signature;
     storedInput.modelId = provider.info.id;
   }
+  if (provider.runTimeoutMs) storedInput.providerRunTimeoutMs = provider.runTimeoutMs;
   await accessibleProject(connection, context, projectId, true, true);
   if (capability.pluginId === 'operations' && context.role === 'member') {
     throw new ApiError(403, 'FORBIDDEN', 'Workspace owner or administrator required for shop operations');

@@ -6,7 +6,7 @@ import { readVideoSettings, updateVideoSettings } from './live-video-settings.js
 import { bindVideoQuickMedia } from './live-video-quick-media.js';
 import { directorDirections, directorFacts, directorPlanInput } from './live-video-director-plan.js';
 import { directorStage, directorSteps, videoDirectorView } from './live-video-director-view.js';
-import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, updateVideoProgress,
+import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
   videoTaskLink, videoTaskPending } from './live-video-workflow.js';
 
 const requestLabels = { insights: '挖掘商品信息', directions: '生成创作方向', script: '生成脚本', video: '确认脚本并生成' };
@@ -19,7 +19,7 @@ function nextRequest(phase, run) {
 }
 
 export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, storyboardRoute) {
-  const { capability, available, assets, models, recentIds } = await loadFrameVideo(ctx, plugin, tasks);
+  let { capability, available, models, assets, recentIds } = await loadFrameVideo(ctx, plugin, tasks);
   if (!ctx.active()) return;
   ctx.html(videoDirectorView(models, available, storyboardRoute));
   const root = document.querySelector('[data-video-director]');
@@ -41,6 +41,10 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
   const stageNotice = text => { find('[data-director-status]').textContent = text; };
   const report = text => (phase === 'setup' ? leftNotice : stageNotice)(text);
 
+  bindFrameModelAdditions(ctx, fields.modelId, settings => {
+    ({models, capability, available, planner} = settings);
+    sync();
+  }, () => busy);
   const media = bindVideoQuickMedia(ctx, root, assets, recentIds, { source: '智能导演', change: sync, report, locked: () => phase !== 'setup' });
 
   function validation(kind, waiting) {

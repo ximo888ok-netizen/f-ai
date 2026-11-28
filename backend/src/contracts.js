@@ -17,6 +17,8 @@ const none = { type: 'null', description: 'No content' };
 const modelInfo = shape({ id: string, model: string, protocol: string, kind: string,
   capabilities: items(string), streamText: bool, imageQuality: bool });
 modelInfo.properties.videoLimits = shape({ minSeconds: count, frameRatioFromImage: bool });
+modelInfo.properties.name = string;
+modelInfo.properties.source = string;
 const videoModeOptions = shape({ ratios: items(string), resolutions: items(string), durations: items(count), audio: bool });
 modelInfo.properties.videoOptions = { type: 'object', properties: { text: videoModeOptions, frame: videoModeOptions, reference: videoModeOptions } };
 const fileAttachment = {type:'string',description:'Attachment disposition for the binary download'};
@@ -45,6 +47,8 @@ const connectionInfo = shape({ ...connectionState.properties, name: string, canC
 connectionInfo.properties.platform = string;
 connectionInfo.properties.model = string;
 connectionInfo.properties.modelKind = string;
+connectionInfo.properties.source = string;
+connectionInfo.properties.configurationError = string;
 for (const key of ['protocol','capabilities','videoOptions']) connectionInfo.properties[key] = modelInfo.properties[key];
 const project = shape({ id: uuid, name: string, archivedAt: nullable(date), createdAt: date });
 const base = shape({ id: uuid, name: string, createdAt: date });

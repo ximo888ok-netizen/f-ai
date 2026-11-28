@@ -23,6 +23,7 @@ export const result = value => '<pre class="live-result">' + h(typeof value === 
 export const date = value => value ? new Date(value).toLocaleString('zh-CN') : '—';
 export const path = value => encodeURIComponent(value);
 export const uid = () => crypto.randomUUID();
+export const modelLabel = model => [...new Set([model.name, model.model, model.id].filter(Boolean))].join(' · ');
 export function retryKey() {
   let previous;
   let id;

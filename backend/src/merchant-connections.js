@@ -1,6 +1,7 @@
 import { row, rows } from './db.js';
 import { ApiError, bool, choice, integer, notFound, object, route, text } from './http.js';
 import { audit } from './merchant-audit.js';
+import { withMerchantModels } from './merchant-models.js';
 
 const kinds = choice('model', 'shop', 'feishu', 'webdav');
 const params = object({ kind: kinds, id: { ...text(100), pattern: '^[A-Za-z0-9_-]+$' } });
@@ -17,8 +18,8 @@ function provisioned({ providers, shops, cloudAssets, feishu, integrations }, wo
   const items = [];
   for (const provider of providers.values()) {
     if (provider.info && (!provider.availableIn || provider.availableIn(workspaceId))) {
-      const { id, name, model, kind: modelKind, protocol, capabilities, videoOptions } = provider.info;
-      items.push({ kind: 'model', id, name: name ?? id, model, modelKind, protocol, capabilities, videoOptions,
+      const { id, name, model, kind: modelKind, protocol, capabilities, videoOptions, source } = provider.info;
+      items.push({ kind: 'model', id, name: name ?? id, model, modelKind, protocol, capabilities, videoOptions, source,
         check: typeof provider.check === 'function' ? provider.check.bind(provider) : undefined });
     }
   }
@@ -54,16 +55,19 @@ export async function requireConnection(db, workspace, kind, id) {
   }
 }
 
-export async function modelProviders(db, workspace, providers) {
-  const disabled = await rows(db, "SELECT connector_id AS id FROM merchant_connections WHERE workspace_id=$1 AND kind='model' AND NOT enabled", [workspace]);
+export async function modelProviders(db, workspace, providers, {includeDisabled=false} = {}) {
+  const combined = await withMerchantModels(db,workspace,providers);
+  const disabled = includeDisabled ? [] : await rows(db, "SELECT connector_id AS id FROM merchant_connections WHERE workspace_id=$1 AND kind='model' AND NOT enabled", [workspace]);
   const unavailable = new Set(disabled.map(item => 'model:' + item.id));
-  return new Map([...providers].filter(([id,p]) => !unavailable.has(id) && (!p.availableIn || p.availableIn(workspace))));
+  return new Map([...combined].filter(([id,p]) => !unavailable.has(id) && (!p.availableIn || p.availableIn(workspace))));
 }
 
-function selectConnection(config, request) {
+async function selectConnection(db, config, request) {
   if (request.context.role !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Workspace owner required');
   const { kind, id } = request.params;
-  const target = provisioned(config, request.context.workspaceId).find(item => item.kind === kind && item.id === id);
+  const workspace = request.context.workspaceId;
+  const directory = kind === 'model' ? {...config, providers:await withMerchantModels(db,workspace,config.providers)} : config;
+  const target = provisioned(directory,workspace).find(item => item.kind === kind && item.id === id);
   if (!target) throw notFound('Provisioned connection');
   return target;
 }
@@ -79,17 +83,20 @@ export function registerMerchantConnections(app, db, config) {
   route(app, 'GET', base, { ...options, summary: 'Read approved workspace integrations' }, async request => {
     const workspace = request.context.workspaceId;
     const settings = new Map((await connectionStates(db, workspace)).map(state => [state.kind + ':' + state.id, state]));
-    return { items: provisioned(config, workspace).map(({ check, ...item }) => {
+    const unavailable = [];
+    const providers = await withMerchantModels(db,workspace,config.providers,unavailable);
+    return { items: [...provisioned({...config,providers},workspace), ...unavailable].map(({ check, ...item }) => {
       const state = settings.get(item.kind + ':' + item.id);
-      return { ...item, enabled: true, revision: 0, checkState: 'unverified', checkedAt: null, ...state,
-        canCheck: typeof check === 'function', canEnable: canEnable(check, state) };
+      return { ...item, revision: 0, checkState: 'unverified', checkedAt: null, ...state,
+        enabled: !item.configurationError && (state?.enabled ?? true),
+        canCheck: typeof check === 'function', canEnable: !item.configurationError && canEnable(check, state) };
     }) };
   });
   route(app, 'POST', base + '/:kind/:id/check', {
     ...options, params, summary: 'Check configured connector authentication without modifying external data',
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
   }, async request => {
-    const target = selectConnection(config, request);
+    const target = await selectConnection(db, config, request);
     if (!target.check) throw new ApiError(409, 'CONNECTION_CHECK_UNAVAILABLE', 'This integration has no read-only probe');
     const workspace = request.context.workspaceId;
     const started = await db.transaction(tx => lockState(tx, workspace, target));
@@ -108,8 +115,8 @@ export function registerMerchantConnections(app, db, config) {
   route(app, 'PUT', base + '/:kind/:id', {
     ...options, params, body: object({ enabled: bool, revision: integer(0, 2147483646) }),
     summary: 'Connect or disconnect an operator-provisioned integration',
-  }, request => {
-    const target = selectConnection(config, request);
+  }, async request => {
+    const target = await selectConnection(db, config, request);
     const workspace = request.context.workspaceId;
     return db.transaction(async tx => {
       const current = await lockState(tx, workspace, target);

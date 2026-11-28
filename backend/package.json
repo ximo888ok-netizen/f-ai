@@ -37,7 +37,8 @@
     "fastify": "^5.12.8",
     "image-size": "2.1.0",
     "pg": "^8.23.1",
-    "sax": "1.6.1"
+    "sax": "1.6.1",
+    "undici": "7.30.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17"

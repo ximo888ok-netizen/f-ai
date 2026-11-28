@@ -3,6 +3,7 @@ import { openAdminDialog } from './admin-forms.js';
 import { overviewView } from './admin-layout.js';
 import { creditsView, memberLimitsView, modelsView } from './admin-views.js';
 import { action, retryKey } from './live-ui.js';
+import { openMerchantModelDialog } from './merchant-model-dialog.js';
 import { sectionTitle } from './merchant-ui.js';
 
 function show(ctx, title, body, refresh = true) {
@@ -32,10 +33,19 @@ export async function creditsPage(ctx) {
 }
 
 export async function modelsPage(ctx) {
-  const data = await workspaceData(ctx, 'models');
+  const owner = ctx.workspace.role === 'owner';
+  const [data, options] = await Promise.all([workspaceData(ctx, 'models'), owner
+    ? ctx.api('/v1/merchant/models/options').catch(() => null) : null]);
   if (!ctx.active()) return;
+  const kinds = options?.kinds?.filter(kind => kind.protocols?.length) ?? [];
+  const unavailable = options?.ready === false ? '服务端尚未启用模型凭据存储，请联系服务管理员。'
+    : !options?.ready || !kinds.length ? '无法读取模型类型与协议，请重新读取。' : '';
+  const createControl = owner ? '<div class="merchant-model-action"><button class="adm-btn primary" type="button" data-add-model' +
+    (unavailable ? ' disabled aria-describedby="model-setup-note"' : '') + '>添加模型</button>' +
+    (unavailable ? '<p class="adm-muted" id="model-setup-note" role="status">' + unavailable + '</p>' : '') + '</div>' : '';
   function draw() {
-    show(ctx, '模型管理', modelsView(data, {kind:ctx.state.modelKind ?? ''}));
+    show(ctx, '模型管理', modelsView(data, {kind:ctx.state.modelKind ?? ''}, createControl));
+    ctx.click('add-model', (_, button) => openMerchantModelDialog(ctx, kinds, button));
     const filter = document.querySelector('#merchantContent [data-filter=kind]');
     filter.onchange = () => {
       ctx.state.modelKind = filter.value;

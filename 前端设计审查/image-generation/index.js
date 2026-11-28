@@ -4,7 +4,8 @@ import { bindImagePlanner } from './agent.js';
 import { advancedPromptField, bindPromptFavorites } from './prompt-favorites.js';
 import { advancedRecipes, imageStyles, imageTypes, languages, platforms, quickChoices, quickPrompt, quickRecipes, regions, sizePresets } from './options.js';
 import { describeError } from '../studio-errors.js';
-import { field, generationModeTabs, h, select } from '../live-ui.js';
+import { field, generationModeTabs, h, modelLabel, select } from '../live-ui.js';
+import { onModelAdded } from '../workspace-updates.js';
 
 const options = values => values.map(value => [value, value]);
 const group = (label, contents) => '<fieldset><legend>' + h(label) + '</legend>' + contents + '</fieldset>';
@@ -55,7 +56,7 @@ export function imageGenerationForm(wallet, capability, mode, planning, models) 
   const status = !capability?.available ? '当前工作区未配置可用的商品主图生成服务。'
     : agent && !planning?.available ? '当前工作区未配置可用的 Agent 策划模型。'
       : advanced ? '请输入完整提示词。' : '请选择至少一张商品图。';
-  const modelOptions = models.length ? models.map(m => [m.id, m.model === m.id ? m.id : m.model + ' · ' + m.id])
+  const modelOptions = models.length ? models.map(m => [m.id, modelLabel(m)])
     : [['', capability?.available ? '工作区网关' : '暂无可用模型']];
 
   return '<div class="quick-image-layout"><form class="card quick-image-form" data-image-mode="' + h(mode) +
@@ -108,6 +109,18 @@ export function bindImageGeneration(ctx, capability, wallet, planning, models) {
   let resultsCurrent = false;
   const selectedModel = () => models.find(m => m.id === modelSelect.value);
   let busy = false;
+  onModelAdded(ctx, (items, catalog) => {
+    const prior = modelSelect.value;
+    capability = catalog.items.find(p => p.id === 'image')?.capabilities.find(c => c.id === 'image.main-image');
+    planning = catalog.models.capabilities.find(c => c.id === 'model.chat');
+    models = items.filter(m => m.capabilities.includes('image.main-image'));
+    const choices = models.length ? models.map(m => new Option(modelLabel(m),m.id))
+      : [new Option(capability?.available ? '工作区网关' : '暂无可用模型','')];
+    modelSelect.replaceChildren(...choices);
+    if (models.some(m => m.id === prior)) modelSelect.value = prior;
+    if (modelSelect.value !== prior) edited(); else sync();
+    if (capability?.available && (!agent || planning?.available) && status.textContent.startsWith('当前工作区未配置')) status.textContent = '';
+  }, () => busy);
   const files = bindQuickFiles(ctx, form, () => {
     const preview = stage.querySelector('[data-quick-source]');
     const url = files.firstPreview();

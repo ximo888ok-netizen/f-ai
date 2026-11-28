@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import test from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { migrate, row } from '../src/db.js';
+import { installModels } from '../src/models.js';
+import { createProviders } from '../src/providers.js';
+import { cutoverWorkspace } from '../src/workspace-cutover.js';
+import { buildAuthTestApp, registrationPayload } from '../test-support/identity-fixture.js';
+
+test('merchant models are owned, encrypted, workspace-scoped and survive restart and cutover', async t => {
+  const db = new PGlite();
+  const dedicated = new PGlite();
+  const encryptionKey = randomBytes(32).toString('base64');
+  const originalKey = process.env.FAI_MERCHANT_MODEL_KEY;
+  const providers = createProviders();
+  const options = { db, providers, dedicatedDatabases: new Map([['merchant', dedicated]]) };
+  let app;
+  t.after(async () => {
+    if (originalKey === undefined) delete process.env.FAI_MERCHANT_MODEL_KEY;
+    else process.env.FAI_MERCHANT_MODEL_KEY = originalKey;
+    await app?.close();
+    await dedicated.close();
+    await db.close();
+  });
+  await migrate(db);
+  await migrate(dedicated);
+  app = await buildAuthTestApp(options);
+  const endpoint = '/v1/merchant/models';
+  const definition = { id:'team-model', name:'团队聊天', protocol:'chat-completions', model:'vendor/model-v2',
+    baseUrl:'https://model.example.com/v1', apiKey:randomBytes(24).toString('hex'), streamText:true };
+  async function send(method, url, headers, status, payload) {
+    const response = await app.inject({ method, url, headers, payload });
+    assert(!response.body.includes(definition.apiKey));
+    assert.equal(response.statusCode, status, method + ' ' + url + ' ' + response.body);
+    return response.json();
+  }
+  async function register(name, type) {
+    const email = name + '@example.test';
+    const payload = await registrationPayload(app, { email, displayName:name, type, workspaceName:name, password:'workspace-model-test' });
+    const { token, workspaces } = await send('POST', '/v1/auth/register', {}, 201, payload);
+    return { authorization:'Bearer ' + token, 'x-workspace-id':workspaces[0].id };
+  }
+  const owner = await register('model-owner', 'enterprise');
+  const other = await register('other-owner', 'enterprise');
+  const personal = await register('administrator', 'personal');
+  const workspace = owner['x-workspace-id'];
+  const invite = await send('POST', '/v1/invitations', owner, 201, { email:'administrator@example.test', role:'admin' });
+  await send('POST', '/v1/invitations/accept', personal, 200, { token:invite.token });
+  const admin = { ...personal, 'x-workspace-id':workspace };
+  const save = (session, status, payload = definition) => send('POST', endpoint, session, status, payload);
+  const models = async session => (await send('GET', '/v1/models', session, 200)).items;
+
+  delete process.env.FAI_MERCHANT_MODEL_KEY;
+  assert.equal((await send('GET', endpoint + '/options', owner, 200)).ready, false);
+  await save(owner, 503);
+  process.env.FAI_MERCHANT_MODEL_KEY = 'invalid';
+  assert.equal((await send('GET', endpoint + '/options', owner, 200)).ready, false);
+  process.env.FAI_MERCHANT_MODEL_KEY = encryptionKey;
+  const catalog = await send('GET', endpoint + '/options', owner, 200);
+  assert.equal(catalog.ready, true);
+  const chat = catalog.kinds.find(kind => kind.id === 'text').protocols.find(protocol => protocol.id === 'chat-completions');
+  assert.equal(chat.streamText, true);
+  assert.equal(chat.checkModels, true);
+  assert(!catalog.kinds.some(kind => kind.protocols.some(protocol => protocol.id === 'json-http')));
+  await save(personal, 403);
+  await save(admin, 403);
+  await save({ ...other, 'x-workspace-id':workspace }, 404);
+  await save(owner, 400, { ...definition, keyEnv:'FAI_MERCHANT_MODEL_KEY' });
+  await save(owner, 400, { ...definition, protocol:'json-http', mapping:{} });
+  await save(owner, 400, { ...definition, protocol:'openai-images', streamText:true });
+  await save(owner, 400, { ...definition, baseUrl:'https://user:password@example.com/' });
+  await save(owner, 400, { ...definition, apiKey:' ' });
+  installModels(providers, [{ id:'deployed', model:'platform', protocol:'chat-completions', baseUrl:'http://localhost/v1' }]);
+  await save(owner, 409, { ...definition, id:'deployed' });
+  const created = await save({ ...owner, 'x-workspace-id':workspace.toUpperCase() }, 201);
+  assert.deepEqual(created, { id:definition.id, name:definition.name, model:definition.model, protocol:definition.protocol, source:'merchant' });
+  assert.deepEqual(await save(owner, 200), created);
+  await save(owner, 409, { ...definition, apiKey:randomBytes(24).toString('hex') });
+  assert.equal((await models(admin)).find(item => item.id === definition.id).model, definition.model);
+  assert(!(await models(other)).some(item => item.id === definition.id));
+  const stored = await row(db, 'SELECT * FROM merchant_models WHERE workspace_id=$1 AND id=$2', [workspace, definition.id]);
+  assert(stored.sealed_key);
+  assert(!JSON.stringify(stored).includes(definition.apiKey));
+  const history = (await send('GET', '/v1/merchant/audit-events', owner, 200)).items.filter(event => event.action === 'model.created');
+  assert.equal(history.length, 1);
+  assert(!JSON.stringify(history).includes(definition.baseUrl));
+  await save(other, 201, { ...definition, model:'other-upstream' });
+  assert.equal((await models(other)).find(item => item.id === definition.id).model, 'other-upstream');
+  const duplicate = { ...definition, id:'parallel-model' };
+  const concurrent = await Promise.all([0, 1].map(() => app.inject({ method:'POST', url:endpoint, headers:owner, payload:duplicate })));
+  assert.deepEqual(concurrent.map(res => res.statusCode).sort(), [200, 201]);
+  assert.deepEqual(concurrent[0].json(), concurrent[1].json());
+  const auditCount = await row(db, `SELECT count(*)::integer AS count FROM merchant_events
+    WHERE workspace_id=$1 AND action='model.created' AND target_id='model:parallel-model'`, [workspace]);
+  assert.equal(auditCount.count, 1);
+  const statePath = '/v1/merchant/connections/model/' + definition.id;
+  const disabled = await send('PUT', statePath, owner, 200, { enabled:false, revision:0 });
+  await save(owner, 200);
+  assert(!(await models(owner)).some(item => item.id === definition.id));
+  await send('PUT', statePath, owner, 200, { enabled:true, revision:disabled.revision });
+
+  await app.close();
+  const restartedProviders = new Map(providers);
+  installModels(restartedProviders, [{ id:'parallel-model', model:'replacement', protocol:'chat-completions', baseUrl:'http://localhost/v1' }]);
+  app = await buildAuthTestApp({ ...options, providers:restartedProviders });
+  assert.equal((await models(owner)).find(item => item.id === definition.id).model, definition.model);
+  assert(!(await models(owner)).some(item => item.id === 'parallel-model'));
+  const conflicting = (await send('GET', '/v1/merchant/connections', owner, 200)).items.find(item => item.id === 'parallel-model');
+  assert.equal(conflicting.configurationError, 'MODEL_ALIAS_CONFLICT');
+  assert.equal(conflicting.canEnable, false);
+  assert.equal((await models(other)).find(item => item.id === 'parallel-model').model, 'replacement');
+  await cutoverWorkspace(db, dedicated, workspace, 'merchant');
+  assert.equal((await models(owner)).find(item => item.id === definition.id).model, definition.model);
+  assert.equal(await row(db, 'SELECT id FROM merchant_models WHERE workspace_id=$1', [workspace]), undefined);
+  await db.query('UPDATE merchant_models SET sealed_key=$1 WHERE workspace_id=$2', [stored.sealed_key, other['x-workspace-id']]);
+  assert(!(await models(other)).some(item => item.id === definition.id));
+  assert((await models(other)).some(item => item.id === 'deployed'));
+  const directory = await send('GET', '/v1/merchant/connections', other, 200);
+  assert.equal(directory.items.find(item => item.id === definition.id).configurationError, 'MODEL_CONFIGURATION_UNAVAILABLE');
+});

@@ -1,6 +1,6 @@
 import { assetPreview } from '../live-asset-preview.js';
 import { downloadFile } from '../live-files.js';
-import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, retryKey, select, textarea } from '../live-ui.js';
+import { action, date, field, form, grid, h, heading, input, item, link, list, modelLabel, notice, panel, path, retryKey, select, textarea } from '../live-ui.js';
 import { imageGenerationTabs } from './index.js';
 
 const endpoint = '/v1/media/images/product-plans';
@@ -38,7 +38,7 @@ function planEditor(ctx, plan, url, models, wallet, available) {
       field('标题', input('imageTitle', 'required maxlength="160" value="' + h(image.title) + '"')) +
       field('画面方案', textarea('direction', 'required maxlength="1200"', image.direction)) + '</fieldset>').join('');
   const confirmation = available ? form('image-plan-confirm',
-    field('生图模型', select('modelId', [['', '按工作区配置选择'], ...models.map(model => [model.id, model.id + ' · ' + model.model])])),
+    field('生图模型', select('modelId', [['', '按工作区配置选择'], ...models.map(model => [model.id, modelLabel(model)])])),
     '确认并生成 · ' + plan.estimatedCredits + ' 积分') : notice('当前工作区没有可用的主图生成能力。');
   ctx.html(heading(plan.source.productName, plan.source.requirements) + link('返回方案列表', route) +
     grid(panel('逐张设计', form('image-plan-edit', fields, '保存修改')),
