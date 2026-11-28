@@ -96,6 +96,18 @@ export function installModels(providers, definitions, env = process.env) {
   return registerDefinitions(providers, definitions, env);
 }
 
+export const supportedProtocols = protocols;
+
+export function createModelAdapter(definition, { key, workspaceId } = {}) {
+  const providers = registerDefinitions(new Map(), [definition], {}, null, key);
+  const adapter = providers.get('model:' + definition.id);
+  if (workspaceId) {
+    adapter.runtimeWorkspaceId = workspaceId.toLowerCase();
+    adapter.availableIn = id => id.toLowerCase() === adapter.runtimeWorkspaceId;
+  }
+  return adapter;
+}
+
 export function createMerchantModelAdapter(definition, apiKey, trustedOrigins = process.env.FAI_MERCHANT_MODEL_TRUSTED_ORIGINS) {
   if (!Object.hasOwn(protocols, definition.protocol)) throw new Error('Unknown merchant model protocol');
   if (definition.keyEnv !== undefined) throw new Error('Merchant models require a workspace credential');
@@ -104,7 +116,7 @@ export function createMerchantModelAdapter(definition, apiKey, trustedOrigins = 
   return providers.get('model:' + definition.id);
 }
 
-function registerDefinitions(providers, definitions, env, merchant) {
+function registerDefinitions(providers, definitions, env, merchant, runtimeKey) {
   if (!Array.isArray(definitions)) throw new Error('Model configuration must be an array');
   for (const entry of definitions) {
     if (entry?.enabled === false) continue;
@@ -117,7 +129,7 @@ function registerDefinitions(providers, definitions, env, merchant) {
     const kind = entry.protocol === 'json-http' ? entry.mapping.kind : protocols[entry.protocol];
     const { base, loopback, fetcher } = merchant ?? modelBaseUrl(entry.baseUrl);
     if (entry.keyEnv !== undefined && (typeof entry.keyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(entry.keyEnv))) throw new Error('Invalid model keyEnv');
-    const key = merchant ? merchant.apiKey : entry.keyEnv && env[entry.keyEnv];
+    const key = merchant ? merchant.apiKey : (runtimeKey ?? (entry.keyEnv && env[entry.keyEnv]));
     if (!key && (!loopback || entry.keyEnv)) throw new Error('Missing credentials for model ' + entry.id);
     const supported = allowed(entry.protocol, kind);
     if (entry.protocol === 'json-http' && !entry.capabilities) throw new Error('Specify the supported capabilities for a mapped model');

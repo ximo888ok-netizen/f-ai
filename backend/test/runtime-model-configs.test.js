@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { PGlite } from '@electric-sql/pglite';
+import { buildAuthTestApp, registrationPayload } from '../test-support/identity-fixture.js';
+import { migrate } from '../src/db.js';
+import { createProviders } from '../src/providers.js';
+
+async function registerUser(app, email = 'owner@example.com') {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/v1/auth/register',
+    payload: await registrationPayload(app, { email, password: 'Password123!', displayName: 'Owner', type: 'personal' }),
+  });
+  assert.equal(res.statusCode, 201, res.body);
+  const body = res.json();
+  return {
+    headers: { authorization: 'Bearer ' + body.token, 'x-workspace-id': body.workspaces[0].id },
+    workspaceId: body.workspaces[0].id,
+  };
+}
+
+test('runtime model and web search configs persist encrypted and hot-reload across restart', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'fai-vault-test-'));
+  const db = new PGlite();
+  await migrate(db);
+  try {
+    const providers = createProviders();
+    const app = await buildAuthTestApp({ db, providers, stateDir });
+    const { headers } = await registerUser(app);
+
+    const initial = await app.inject({ method: 'GET', url: '/v1/settings/model-configs', headers });
+    assert.equal(initial.statusCode, 200);
+    assert.deepEqual(initial.json().readiness, { text: false, image: false, video: false, webSearch: false });
+
+    // Save text model and verify hot-reload in /v1/models without restart
+    const putText = await app.inject({
+      method: 'PUT',
+      url: '/v1/settings/model-configs/deepseek-chat',
+      headers,
+      payload: {
+        protocol: 'chat-completions',
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-chat',
+        apiKey: 'sk-secret-value-9876',
+        streamText: true,
+        enabled: true,
+      },
+    });
+    assert.equal(putText.statusCode, 200, putText.body);
+    const textBody = putText.json();
+    assert.equal(textBody.item.hasKey, true);
+    assert.equal(textBody.item.keyHint, 'sk-****9876');
+    assert.equal(textBody.readiness.text, true);
+    assert.equal(putText.body.includes('sk-secret-value-9876'), false);
+
+    const models = await app.inject({ method: 'GET', url: '/v1/models', headers });
+    assert.equal(models.statusCode, 200);
+    assert.ok(models.json().items.some(m => m.id === 'deepseek-chat' && m.streamText === true));
+
+    // Save Exa web search key and verify /v1/search/web becomes available immediately
+    const putSearch = await app.inject({
+      method: 'PUT',
+      url: '/v1/settings/model-configs/exa-web-search',
+      headers,
+      payload: {
+        protocol: 'exa-search',
+        baseUrl: 'https://api.exa.ai',
+        model: 'exa',
+        apiKey: 'exa-live-key-4321',
+        enabled: true,
+      },
+    });
+    assert.equal(putSearch.statusCode, 200, putSearch.body);
+    assert.equal(putSearch.json().readiness.webSearch, true);
+
+    const searchStatus = await app.inject({ method: 'GET', url: '/v1/search/web', headers });
+    assert.equal(searchStatus.statusCode, 200);
+    assert.equal(searchStatus.json().available, true);
+
+    await app.close();
+
+    // Simulate desktop restart with fresh providers Map + same db & stateDir
+    const providers2 = createProviders();
+    const app2 = await buildAuthTestApp({ db, providers: providers2, stateDir });
+    const afterRestart = await app2.inject({ method: 'GET', url: '/v1/settings/model-configs', headers });
+    assert.equal(afterRestart.statusCode, 200);
+    assert.equal(afterRestart.json().readiness.text, true);
+    assert.equal(afterRestart.json().readiness.webSearch, true);
+
+    // Delete config and verify immediate unload
+    const del = await app2.inject({ method: 'DELETE', url: '/v1/settings/model-configs/deepseek-chat', headers });
+    assert.equal(del.statusCode, 204);
+    const modelsAfterDel = await app2.inject({ method: 'GET', url: '/v1/models', headers });
+    assert.equal(modelsAfterDel.json().items.some(m => m.id === 'deepseek-chat'), false);
+
+    await app2.close();
+  } finally {
+    await db.close();
+    await rm(stateDir, { recursive: true, force: true });
+  }
+});

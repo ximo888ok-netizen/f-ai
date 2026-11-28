@@ -41,17 +41,19 @@ export function createExaSearch(apiKey, request = requestUpstream) {
 }
 
 export function registerWebSearch(app, search) {
+  const resolveSearch = request => (typeof search?.resolve === 'function' ? search.resolve(request.context.workspaceId) : search);
   route(app, 'GET', root, { tags, summary:'Check if web search is configured',
-    response:{200:object({available:bool})} }, async () => ({ available:Boolean(search) }));
+    response:{200:object({available:bool})} }, async request => ({ available:Boolean(resolveSearch(request)) }));
   route(app, 'POST', root, { tags, summary:'Search the public web from an explicit query',
     config: { rateLimit: { max:20, timeWindow:60000 } },
     body:object({query:text(400),limit:integer(1,10)},['query']),
     response:{200:object({items:array(result,10)})} }, async request => {
     const query = request.body.query.trim();
     if (!query) throw invalid('Enter a search query');
-    if (!search) throw new ApiError(503,'SEARCH_NOT_CONFIGURED','Web search has no configured provider');
+    const active = resolveSearch(request);
+    if (!active) throw new ApiError(503,'SEARCH_NOT_CONFIGURED','Web search has no configured provider');
     try {
-      return {items:await search(query,request.body.limit ?? 5)};
+      return {items:await active(query,request.body.limit ?? 5)};
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;
       throw new ApiError(error.retryable ? 503 : 502,'SEARCH_PROVIDER_ERROR','The search provider could not complete this request');

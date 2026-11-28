@@ -64,6 +64,7 @@ import { registerCopywritingDrafts } from './copywriting-drafts.js';
 import { platformOperator, platformOperators, registerPlatformControls } from './platform-controls.js';
 import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
+import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
 
 export async function buildApp({
   integrations = {}, integrationRunner, mediaRuntime, shopAuth = taobaoSettings(), shopTokenExchange,
@@ -71,7 +72,7 @@ export async function buildApp({
   dedicatedDatabases = new Map(), packagedStudio = false, trustProxy = [], publicOpenApi = true,
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
   videoDelivery = null, customerAnswer = null, loopbackOnly = false,
-  platformOperatorIds = platformOperators(),
+  platformOperatorIds = platformOperators(), stateDir = null,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
   const app = Fastify({
@@ -208,7 +209,10 @@ export async function buildApp({
   registerSkillRuns(app,workspaceDb,providers,shops);
   registerRightsNotices(app,workspaceDb);
   registerWorkspaceDiagnostics(app, workspaceDb, requiredMigrations);
-  registerWebSearch(app, webSearch);
+  const webSearchRegistry = createWebSearchRegistry(webSearch);
+  const modelVault = stateDir ? await createModelVault({ stateDir }) : null;
+  if (modelVault) await loadRuntimeModelConfigs(db, providers, modelVault, webSearchRegistry);
+  registerWebSearch(app, webSearchRegistry);
   registerAssets(app, workspaceDb);
   registerImageStudio(app,workspaceDb);
   const retryProductImageTask = registerProductImagePlans(app, workspaceDb, providers, shops);
@@ -227,6 +231,7 @@ export async function buildApp({
   registerMediaSkills(app,workspaceDb,providers,mediaDirectory);
   registerModels(app, providers, workspaceDb);
   registerRealtimeVoice(app, workspaceDb, realtimeVoice);
+  if (modelVault) registerRuntimeModels(app, workspaceDb, providers, modelVault, webSearchRegistry);
   registerTasks(app, workspaceDb, providers, shops, retryProductImageTask);
   registerSchedules(app, workspaceDb, providers);
   return app;

@@ -27,7 +27,7 @@ try {
   const dependencies = { db, providers: installModels(createProviders(), modelDefinitions()), shops: new Map(),
     realtimeVoice: createRealtimeBindings(), sms: createSmsBindings() };
   app = await buildApp({ ...dependencies, integrations: loadIntegrations(), videoDelivery: createVideoDelivery(),
-    loopbackOnly: true });
+    loopbackOnly: true, stateDir });
   const location = await app.listen({ host: '127.0.0.1', port });
   const stopWorker = startWorker(dependencies, app.log);
   let closing = false;

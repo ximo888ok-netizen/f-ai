@@ -1,0 +1,396 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { row, rows } from './db.js';
+import { ApiError, bool, choice, invalid, notFound, object, route, text } from './http.js';
+import { modelBaseUrl, ProviderError, requestUpstream } from './model-http.js';
+import { createModelAdapter, modelIdSchema, supportedProtocols } from './models.js';
+import { supportsTextStream } from './model-stream.js';
+import { createExaSearch } from './web-search.js';
+
+const tags = ['Runtime models'];
+const root = '/v1/settings/model-configs';
+const searchProtocol = 'exa-search';
+const validProtocols = [...Object.keys(supportedProtocols), searchProtocol];
+
+export const modelPresets = [
+  { id: 'deepseek-chat', label: 'DeepSeek 文本对话（OpenAI 兼容）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', streamText: true },
+  { id: 'openai-chat', label: 'OpenAI / 兼容中转站 文本对话', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', streamText: true },
+  { id: 'qwen-chat', label: '通义千问 文本对话（百炼兼容模式）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', streamText: true },
+  { id: 'gemini-chat', label: 'Google Gemini 文本对话', kind: 'text', protocol: 'gemini-content', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash', streamText: true },
+  { id: 'claude-chat', label: 'Anthropic Claude 文本对话', kind: 'text', protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-20250514', streamText: true },
+  { id: 'ollama-local', label: '本地 Ollama 对话（免密钥）', kind: 'text', protocol: 'ollama-chat', baseUrl: 'http://127.0.0.1:11434/api', model: 'qwen2.5:7b', streamText: false },
+  { id: 'openai-image', label: 'OpenAI / 兼容接口 图片生成', kind: 'image', protocol: 'openai-images', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-1', streamText: false },
+  { id: 'gemini-image', label: 'Google Gemini 图片生成', kind: 'image', protocol: 'gemini-image', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash-image', streamText: false },
+  { id: 'seedream-image', label: '火山方舟 豆包 Seedream 图片生成', kind: 'image', protocol: 'seedream-image', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seedream-5-5-261028', streamText: false },
+  { id: 'minimax-image', label: 'MiniMax H3 图片生成', kind: 'image', protocol: 'minimax-h3-image', baseUrl: 'https://api.minimax.cn/v1', model: 'MiniMax-H3-Image', streamText: false },
+  { id: 'seedance-video', label: '火山方舟 豆包 Seedance 视频生成', kind: 'video', protocol: 'ark-video', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-seedance-2-5-260628', streamText: false },
+  { id: 'minimax-video', label: 'MiniMax H3 视频生成', kind: 'video', protocol: 'minimax-h3-video', baseUrl: 'https://api.minimax.cn/v2', model: 'MiniMax-H3', streamText: false },
+  { id: 'kling-video', label: '可灵 Kling 视频生成', kind: 'video', protocol: 'kling-video', baseUrl: 'https://api-beijing.klingai.com', model: 'kling-4.0', streamText: false },
+  { id: 'runway-video', label: 'Runway 视频生成', kind: 'video', protocol: 'runway-video', baseUrl: 'https://api.dev.runwayml.com/v1', model: 'gen4_turbo', streamText: false },
+  { id: 'exa-web-search', label: 'Exa 联网检索', kind: 'search', protocol: searchProtocol, baseUrl: 'https://api.exa.ai', model: 'exa', streamText: false },
+];
+
+export async function createModelVault({ stateDir, secretHex = process.env.FAI_MODEL_SECRET_KEY } = {}) {
+  let key;
+  if (secretHex) {
+    if (!/^[0-9a-f]{64}$/i.test(secretHex)) throw new Error('FAI_MODEL_SECRET_KEY must be a 64-character hex string');
+    key = Buffer.from(secretHex, 'hex');
+  } else if (stateDir) {
+    await mkdir(stateDir, { recursive: true });
+    const file = join(stateDir, 'model-vault.key');
+    try {
+      const existing = (await readFile(file, 'utf8')).trim();
+      if (!/^[0-9a-f]{64}$/i.test(existing)) throw new Error('Corrupted desktop model vault key');
+      key = Buffer.from(existing, 'hex');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      key = randomBytes(32);
+      await writeFile(file, key.toString('hex') + '\n', { mode: 0o600, flag: 'wx' }).catch(async err => {
+        if (err.code !== 'EEXIST') throw err;
+        const retry = (await readFile(file, 'utf8')).trim();
+        key = Buffer.from(retry, 'hex');
+      });
+    }
+  } else {
+    key = randomBytes(32);
+  }
+  return {
+    seal(scope, plaintext) {
+      const iv = randomBytes(12);
+      const cipher = createCipheriv('aes-256-gcm', key, iv);
+      cipher.setAAD(Buffer.from(scope));
+      return Buffer.concat([iv, cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64');
+    },
+    open(scope, value) {
+      const data = Buffer.from(value, 'base64');
+      const decipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+      decipher.setAAD(Buffer.from(scope));
+      decipher.setAuthTag(data.subarray(-16));
+      return Buffer.concat([decipher.update(data.subarray(12, -16)), decipher.final()]).toString('utf8');
+    },
+  };
+}
+
+export function createWebSearchRegistry(defaultSearch = null) {
+  const byWorkspace = new Map();
+  return {
+    set(workspaceId, searchFn) {
+      const key = workspaceId.toLowerCase();
+      if (searchFn) byWorkspace.set(key, searchFn);
+      else byWorkspace.delete(key);
+    },
+    resolve(workspaceId) {
+      return (workspaceId && byWorkspace.get(workspaceId.toLowerCase())) || defaultSearch || null;
+    },
+  };
+}
+
+function maskKey(value) {
+  if (!value) return '';
+  if (value.length <= 8) return '****';
+  return value.slice(0, 3) + '****' + value.slice(-4);
+}
+
+function scopeFor(workspaceId, id) {
+  return workspaceId.toLowerCase() + '/' + id;
+}
+
+function kindFor(protocol) {
+  return protocol === searchProtocol ? 'search' : supportedProtocols[protocol];
+}
+
+function applyRuntimeRow(providers, webSearchRegistry, vault, record) {
+  const workspaceId = record.workspace_id.toLowerCase();
+  const key = record.api_key_cipher ? vault.open(scopeFor(workspaceId, record.id), record.api_key_cipher) : '';
+  if (record.protocol === searchProtocol) {
+    webSearchRegistry?.set(workspaceId, record.enabled && key ? createExaSearch(key) : null);
+    return;
+  }
+  const providerKey = 'model:' + record.id;
+  const existing = providers.get(providerKey);
+  if (existing && existing.runtimeWorkspaceId !== workspaceId) return;
+  if (!record.enabled) {
+    if (existing?.runtimeWorkspaceId === workspaceId) providers.delete(providerKey);
+    return;
+  }
+  const adapter = createModelAdapter({
+    id: record.id,
+    protocol: record.protocol,
+    model: record.model,
+    baseUrl: record.base_url,
+    streamText: Boolean(record.stream_text),
+    apiKeyHeader: record.api_key_header || undefined,
+  }, { key, workspaceId, runtime: true });
+  providers.set(providerKey, adapter);
+}
+
+export async function loadRuntimeModelConfigs(db, providers, vault, webSearchRegistry) {
+  const records = await rows(db, `SELECT workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint,
+    stream_text, api_key_header, enabled, updated_at FROM workspace_model_configs ORDER BY updated_at ASC, id ASC`);
+  let loaded = 0;
+  for (const record of records) {
+    try {
+      applyRuntimeRow(providers, webSearchRegistry, vault, record);
+      if (record.enabled) loaded++;
+    } catch {
+      // Skip records whose vault key changed (e.g. restored without key file) instead of crashing boot.
+    }
+  }
+  return loaded;
+}
+
+function formatRecord(r) {
+  return {
+    id: r.id,
+    protocol: r.protocol,
+    kind: kindFor(r.protocol),
+    model: r.model,
+    baseUrl: r.base_url,
+    hasKey: Boolean(r.api_key_cipher),
+    keyHint: r.key_hint || '',
+    streamText: Boolean(r.stream_text),
+    apiKeyHeader: r.api_key_header ?? null,
+    enabled: Boolean(r.enabled),
+    updatedAt: r.updated_at,
+  };
+}
+
+function computeReadiness(providers, webSearchRegistry, workspaceId) {
+  const kinds = new Set();
+  for (const provider of providers.values()) {
+    if (provider.info && (!provider.availableIn || provider.availableIn(workspaceId))) {
+      kinds.add(provider.info.kind);
+    }
+  }
+  return {
+    text: kinds.has('text'),
+    image: kinds.has('image'),
+    video: kinds.has('video'),
+    webSearch: Boolean(webSearchRegistry?.resolve(workspaceId)),
+  };
+}
+
+async function probeConfig(record, key) {
+  if (record.protocol === searchProtocol) {
+    if (!key) throw invalid('请先填写 Exa API Key');
+    const search = createExaSearch(key);
+    await search('test', 1);
+    return { ok: true, mode: 'search', message: 'Exa 联网检索连通正常' };
+  }
+  const adapter = createModelAdapter({
+    id: record.id,
+    protocol: record.protocol,
+    model: record.model,
+    baseUrl: record.base_url,
+    streamText: false,
+    apiKeyHeader: record.api_key_header || undefined,
+  }, { key, runtime: true });
+  const { base } = modelBaseUrl(record.base_url);
+  if (['chat-completions', 'responses', 'openai-images'].includes(record.protocol)) {
+    const authHeader = record.api_key_header === 'api-key'
+      ? (key ? { 'api-key': key } : {})
+      : (key ? { authorization: 'Bearer ' + key } : {});
+    try {
+      const listing = await requestUpstream(new URL('models', base), { headers: authHeader, repeatable: true, timeout: 10000 });
+      const listed = Array.isArray(listing?.data) && listing.data.some(item => item?.id === record.model);
+      return {
+        ok: true,
+        mode: 'models',
+        message: listed
+          ? '鉴权通过，且接口模型列表中包含 ' + record.model
+          : '接口鉴权通过（未在 /models 列表显式匹配到 ' + record.model + '，如为中转站或自定义部署可直接使用）',
+      };
+    } catch (error) {
+      if (adapter.info.kind !== 'text') throw error;
+    }
+  }
+  if (adapter.info.kind === 'text') {
+    await adapter.run(null, {
+      capabilityId: 'model.chat',
+      mode: 'chat',
+      parameters: { messages: [{ role: 'user', content: 'hi' }] },
+      assets: [],
+    }, { timeout: 15000 });
+    return { ok: true, mode: 'chat', message: '文本模型对话探测成功' };
+  }
+  // For image/video protocols without a free /models endpoint, verify TLS + host reachability without burning generation credits.
+  try {
+    const response = await fetch(base, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(8000) });
+    await response.body?.cancel();
+    return { ok: true, mode: 'endpoint', message: '服务端点可达（HTTP ' + response.status + '），提交实际生图/生视频任务时将校验模型配额' };
+  } catch {
+    throw new ProviderError('PROVIDER_UNREACHABLE', true);
+  }
+}
+
+export function registerRuntimeModels(app, db, providers, vault, webSearchRegistry) {
+  const options = { manager: true, tags };
+
+  route(app, 'GET', root, {
+    ...options,
+    summary: 'List workspace runtime model API configurations and closed-loop readiness',
+  }, async request => {
+    const { workspaceId } = request.context;
+    const records = await rows(db, `SELECT workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint,
+      stream_text, api_key_header, enabled, updated_at FROM workspace_model_configs
+      WHERE workspace_id = $1 ORDER BY updated_at DESC, id ASC`, [workspaceId]);
+    const builtin = [];
+    for (const provider of providers.values()) {
+      if (provider.info && !provider.runtimeWorkspaceId && (!provider.availableIn || provider.availableIn(workspaceId))) {
+        builtin.push({
+          id: provider.info.id,
+          protocol: provider.info.protocol,
+          kind: provider.info.kind,
+          model: provider.info.model,
+        });
+      }
+    }
+    return {
+      items: records.map(formatRecord),
+      builtin,
+      readiness: computeReadiness(providers, webSearchRegistry, workspaceId),
+      presets: modelPresets,
+    };
+  });
+
+  route(app, 'PUT', root + '/:id', {
+    ...options,
+    accountRateLimit: 30,
+    summary: 'Save and hot-reload a workspace model or search API configuration',
+    params: object({ id: modelIdSchema }),
+    body: object({
+      protocol: choice(...validProtocols),
+      model: text(256),
+      baseUrl: text(500),
+      apiKey: text(512, 0),
+      streamText: bool,
+      apiKeyHeader: choice('', 'api-key'),
+      enabled: bool,
+    }, ['protocol', 'model', 'baseUrl']),
+  }, async request => {
+    const { workspaceId } = request.context;
+    const { id } = request.params;
+    const { protocol, model, baseUrl, apiKey, streamText = false, apiKeyHeader = '', enabled = true } = request.body;
+    const cleanModel = model.trim();
+    const cleanUrl = baseUrl.trim();
+    if (!cleanModel) throw invalid('模型名称不能为空');
+
+    let parsed;
+    try { parsed = modelBaseUrl(cleanUrl); }
+    catch { throw invalid('API 地址必须为合法的 HTTPS 地址（或本机 localhost / 127.0.0.1 HTTP 地址），不能包含查询参数或内嵌账号密码'); }
+
+    if (apiKeyHeader && (protocol !== 'chat-completions' || apiKeyHeader !== 'api-key')) {
+      throw invalid('仅 OpenAI 兼容对话协议支持 api-key 请求头');
+    }
+    const effectiveStream = protocol !== searchProtocol && supportsTextStream(protocol) ? Boolean(streamText) : false;
+
+    if (protocol !== searchProtocol) {
+      const existingProvider = providers.get('model:' + id);
+      if (existingProvider && existingProvider.runtimeWorkspaceId !== workspaceId.toLowerCase()) {
+        throw new ApiError(409, 'MODEL_ALIAS_CONFLICT', '该模型别名已被部署内置配置或其他工作区占用，请更换别名');
+      }
+    }
+
+    const prior = await row(db, `SELECT api_key_cipher, key_hint FROM workspace_model_configs
+      WHERE workspace_id = $1 AND id = $2`, [workspaceId, id]);
+    const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : '';
+    let keyPlain = trimmedKey;
+    let keyCipher = prior?.api_key_cipher ?? null;
+    let keyHint = prior?.key_hint ?? '';
+
+    if (trimmedKey) {
+      keyCipher = vault.seal(scopeFor(workspaceId, id), trimmedKey);
+      keyHint = maskKey(trimmedKey);
+    } else if (prior?.api_key_cipher) {
+      try { keyPlain = vault.open(scopeFor(workspaceId, id), prior.api_key_cipher); }
+      catch { throw invalid('原密钥已失效，请重新填写 API Key'); }
+    }
+
+    if (!keyPlain && (protocol === searchProtocol || !parsed.loopback)) {
+      throw invalid('远程 HTTPS 接口必须填写 API Key（仅本机 Ollama 等回环地址可留空）');
+    }
+
+    if (protocol !== searchProtocol) {
+      try {
+        createModelAdapter({
+          id, protocol, model: cleanModel, baseUrl: cleanUrl,
+          streamText: effectiveStream, apiKeyHeader: apiKeyHeader || undefined,
+        }, { key: keyPlain, workspaceId, runtime: true });
+      } catch (error) {
+        throw invalid(error.message || '模型参数校验未通过');
+      }
+    }
+
+    const saved = await row(db, `INSERT INTO workspace_model_configs
+      (workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+      ON CONFLICT (workspace_id, id) DO UPDATE SET
+        protocol = EXCLUDED.protocol, model = EXCLUDED.model, base_url = EXCLUDED.base_url,
+        api_key_cipher = EXCLUDED.api_key_cipher, key_hint = EXCLUDED.key_hint,
+        stream_text = EXCLUDED.stream_text, api_key_header = EXCLUDED.api_key_header,
+        enabled = EXCLUDED.enabled, updated_at = now()
+      RETURNING workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at`,
+    [workspaceId, id, protocol, cleanModel, cleanUrl, keyCipher, keyHint, effectiveStream, apiKeyHeader || null, enabled]);
+
+    applyRuntimeRow(providers, webSearchRegistry, vault, saved);
+    return {
+      item: formatRecord(saved),
+      readiness: computeReadiness(providers, webSearchRegistry, workspaceId),
+    };
+  });
+
+  route(app, 'DELETE', root + '/:id', {
+    ...options,
+    summary: 'Delete a saved workspace model API configuration and unload it immediately',
+    params: object({ id: modelIdSchema }),
+  }, async (request, reply) => {
+    const { workspaceId } = request.context;
+    const { id } = request.params;
+    const removed = await row(db, `DELETE FROM workspace_model_configs
+      WHERE workspace_id = $1 AND id = $2 RETURNING protocol`, [workspaceId, id]);
+    if (!removed) throw notFound('Model configuration');
+    if (removed.protocol === searchProtocol) {
+      webSearchRegistry?.set(workspaceId, null);
+    } else {
+      const existing = providers.get('model:' + id);
+      if (existing?.runtimeWorkspaceId === workspaceId.toLowerCase()) providers.delete('model:' + id);
+    }
+    reply.code(204).send();
+  });
+
+  route(app, 'POST', root + '/:id/test', {
+    ...options,
+    accountRateLimit: 20,
+    summary: 'Test connectivity and credentials for a saved workspace model configuration',
+    params: object({ id: modelIdSchema }),
+  }, async request => {
+    const { workspaceId } = request.context;
+    const { id } = request.params;
+    const record = await row(db, `SELECT workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint,
+      stream_text, api_key_header, enabled FROM workspace_model_configs WHERE workspace_id = $1 AND id = $2`, [workspaceId, id]);
+    if (!record) throw notFound('Model configuration');
+    let key = '';
+    if (record.api_key_cipher) {
+      try { key = vault.open(scopeFor(workspaceId, id), record.api_key_cipher); }
+      catch { throw new ApiError(409, 'MODEL_KEY_UNREADABLE', '本地加密密钥已变更，请重新输入并保存 API Key'); }
+    }
+    try {
+      return await probeConfig(record, key);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (error instanceof ProviderError) {
+        return {
+          ok: false,
+          code: error.code,
+          message: error.code === 'PROVIDER_REJECTED'
+            ? '上游接口拒绝请求，请核对 API Key、模型名称与余额权限'
+            : error.code === 'PROVIDER_UNREACHABLE'
+              ? '无法连接该 API 地址，请检查网络、代理或 Base URL 拼写'
+              : '上游返回异常（' + error.code + '）',
+        };
+      }
+      return { ok: false, code: 'PROBE_FAILED', message: error.message || '连通性测试失败' };
+    }
+  });
+}
