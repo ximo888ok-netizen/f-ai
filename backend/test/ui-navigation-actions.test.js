@@ -186,10 +186,9 @@ test('directory feature switches, cancellation, shell search, theme, motion, abo
   await inspector.locator('[data-more-appearance]').click();
   await settings.locator('.themeClose').click();
   const track=page.locator('.head-themes .dm-track');
-  const rect=await track.boundingBox();
-  for(const [fraction,material] of [[0.17,'dark'],[0.5,'gray'],[0.83,'white']]){
+  for(const [label,material] of [['雾灰玻璃','gray'],['银白玻璃','white'],['黑曜玻璃','dark']]){
     const [saved]=await Promise.all([page.waitForResponse(r=>r.request().method()==='PATCH' && r.url().endsWith('/v1/settings')),
-      track.click({position:{x:Math.round(rect.width*fraction),y:Math.round(rect.height/2)}})]);
+      track.getByRole('radio',{name:label,exact:true}).click()]);
     assert.equal(saved.status(),200);
     assert.equal(await page.locator('html').getAttribute('data-material'),material);
   }

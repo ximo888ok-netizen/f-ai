@@ -2,12 +2,12 @@ import { registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { createStudioFixture, setStudioCookie } from '../test-support/ui-actions.js';
 
 test('knowledge navigation switches authorized spaces, presents documents and attaches the selected library to a new task', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000,
 }, async t => {
-  const { page, app, open } = await createStudioFixture(t);
+  const { page, app, origin, open } = await createStudioFixture(t);
   async function call(method, url, expected, payload, session, workspace = session?.workspaces[0].id) {
     const headers = session ? { authorization: 'Bearer '+session.token, 'x-workspace-id': workspace } : {};
     const res = await app.inject({method,url,headers,payload});
@@ -32,10 +32,8 @@ test('knowledge navigation switches authorized spaces, presents documents and at
   ]) await call('POST',root+'/'+base.id+'/documents',201,{name:title,category,content},owner);
 
   await open('resources', '.kb-center');
-  await page.evaluate(({token,workspace})=>{
-    sessionStorage.setItem('fai.live.session',token);
-    sessionStorage.setItem('fai.live.workspace',workspace);
-  },{token:personal.token,workspace:personal.workspaces[0].id});
+  await setStudioCookie(page.context(), origin, personal.token);
+  await page.evaluate(workspace => sessionStorage.setItem('fai.live.workspace', workspace), personal.workspaces[0].id);
   await page.reload();
   await page.getByRole('heading',{name:own.name,exact:true}).waitFor();
   const center=page.locator('.kb-center');

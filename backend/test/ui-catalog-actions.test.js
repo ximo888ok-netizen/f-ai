@@ -56,7 +56,13 @@ test('submit each non-shop catalog task form to the real queue, worker, wallet a
     // fresh lifecycle instead of inadvertently submitting the preceding tool.
     await page.goto('about:blank');
     const route='create/'+c.pluginId+'/'+c.id;
-    if(c.mediaSkill) {
+    if (c.mediaSkill && c.pluginId === 'image') {
+      const entry = page.locator('#imageToolsNav a[href="#' + route + '"]');
+      await open('create/image', entry);
+      await act('从图片侧栏打开 ' + c.id, entry);
+      await page.waitForURL(url => url.hash === '#' + route);
+      await form.waitFor();
+    } else if(c.mediaSkill) {
       await open(route,form);
     } else {
       await open('create/'+c.pluginId,page.locator('#main .live-catalog-grid').first());

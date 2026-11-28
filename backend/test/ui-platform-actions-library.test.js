@@ -120,6 +120,14 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   assert.ok(asset.ok());
   assert.match(asset.headers()['content-type'], /image\/webp/);
   await snap('experts-desktop');
+  const categories = root.locator('[data-lib-group]');
+  for (const category of await categories.all()) {
+    await category.click();
+    assert.equal(await category.getAttribute('aria-pressed'), 'true');
+    assert.equal(await root.locator('[data-lib-group][aria-pressed=true]').count(), 1);
+  }
+  await root.locator('[data-lib-group=all]').click();
+  assert.equal(await grid.getByRole('link').count(), entries.filter(item=>item.kind==='expert').length);
   await root.getByRole('button',{name:'浏览内容创作'}).click();
   assert.equal(await grid.getByRole('link').count(),1);
   await grid.getByRole('link',{name:/电商文案专家/}).click();

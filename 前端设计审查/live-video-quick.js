@@ -77,7 +77,9 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
       else if (hasScript && (!editor.value.trim() || editor.value.trim().length > bounds.promptMax)) issue = '成片脚本须填写 1–' + bounds.promptMax + ' 字。';
       else if (balance < videoCost + (hasScript ? 0 : planCost)) issue = '可用积分不足。';
     }
-    submit.disabled = busy || completed || Boolean(issue);
+    submit.dataset.videoBlockReason = busy ? '正在提交或读取任务，请稍候。' :
+      completed ? '视频任务已完成，可以查看成片。' : issue;
+    submit.disabled = Boolean(submit.dataset.videoBlockReason);
     if (!busy) report(issue);
     form.dispatchEvent(new Event('video-settings-change'));
   }

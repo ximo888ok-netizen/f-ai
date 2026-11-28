@@ -8,6 +8,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { migrate, postgres } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
 import { watchControls } from '../test-support/ui-control-report.js';
+import { setStudioCookie } from '../test-support/ui-actions.js';
 
 const playwrightPath = process.env.FAI_TEST_PLAYWRIGHT_PATH;
 import { studioRoutes, merchantRoutes, categories } from '../test-support/studio-routes.js';
@@ -54,10 +55,10 @@ test('Chrome renders all registered business routes and key categories against t
     const page = await browser.newPage({ reducedMotion: 'reduce' });
     await watchControls(t, page.context());
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await page.addInitScript(({ token, workspace }) => {
-      sessionStorage.setItem('fai.live.session', token);
-      sessionStorage.setItem('fai.live.workspace', workspace);
-    }, { token, workspace });
+    await setStudioCookie(page.context(), origin, token);
+    await page.addInitScript(id => {
+      sessionStorage.setItem('fai.live.workspace', id);
+    }, workspace);
     assert.deepEqual((await routesFrom(page, origin, 'live.js')).sort(), [...studioRoutes].sort());
     assert.deepEqual((await routesFrom(page, origin, 'merchant.js')).sort(), [...merchantRoutes].sort());
 

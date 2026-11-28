@@ -122,7 +122,7 @@ function formContent(action, id, data, ctx) {
         [
           ['workspace', '当前工作台服务'],
           ['demo', '本地演示'],
-          ['remote', '对接自建后端']
+          ['remote', '自建后台（外部管理 API）']
         ],
         c.mode
       ) +

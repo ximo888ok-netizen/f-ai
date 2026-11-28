@@ -1,6 +1,7 @@
 const failureLabels = {
-  CAPTCHA_INVALID: '图形验证码有误或已过期，请输入新图中的字符。',
+  CAPTCHA_INVALID: '图形验证码有误或已过期，请输入新图中的 5 位数字。',
   VERIFICATION_CODE_INVALID: '短信或邮箱验证码有误或已过期，请核对两条验证码，或重新发送。',
+  PASSWORD_RECOVERY_UNAVAILABLE: '没有找到同时绑定这两个联系方式的账号，请核对后重试。',
   USERNAME_IN_USE: '该用户名已被使用，请返回上一步更换用户名。',
   PHONE_IN_USE: '该手机号已绑定其他账号，请核对号码或返回登录。',
   EMAIL_IN_USE: '该邮箱已注册，可返回登录或选择“绑定旧账号”。',
@@ -16,23 +17,24 @@ export function authError(error, mode) {
   return failureLabels[error.code] || error.message || '请求未完成，请重试。';
 }
 
-export function bindCaptcha(form, api, signal) {
+export function bindCaptcha(form, api, signal, { login = false } = {}) {
   const button = form.querySelector('[data-refresh-captcha]');
   const image = button.querySelector('img');
   const placeholder = button.querySelector('[data-captcha-placeholder]');
   const status = form.querySelector('[data-captcha-status]');
+  const input = form.elements.captchaAnswer;
   const submit = form.querySelector('[type=submit]');
   let challenge;
   let expiry;
   function clear(label) {
     challenge = undefined;
     clearTimeout(expiry);
-    form.elements.captchaAnswer.value = '';
+    input.value = '';
     image.hidden = true;
     image.removeAttribute('src');
     placeholder.hidden = false;
     placeholder.textContent = label;
-    submit.disabled = true;
+    if (login) submit.disabled = true;
   }
   async function refresh() {
     if (button.disabled || signal.aborted) return;
@@ -49,7 +51,7 @@ export function bindCaptcha(form, api, signal) {
       image.hidden = false;
       placeholder.hidden = true;
       challenge = result.id;
-      submit.disabled = false;
+      if (login) submit.disabled = false;
       expiry = setTimeout(() => {
         clear('点击刷新');
         status.textContent = '图形验证码已过期，请刷新。';
@@ -64,14 +66,18 @@ export function bindCaptcha(form, api, signal) {
   }
   button.addEventListener('click', async () => {
     await refresh();
-    if (!signal.aborted) form.elements.captchaAnswer.focus();
+    if (!signal.aborted) input.focus();
   });
   signal.addEventListener('abort', () => clearTimeout(expiry), { once: true });
-  void refresh();
-  return { id: () => challenge, refresh };
+  if (login) void refresh();
+  return {
+    id: () => challenge, refresh, focus: () => input.focus(),
+    proof: () => challenge && /^\d{5}$/.test(input.value)
+      ? { captchaId: challenge, captchaAnswer: input.value } : undefined,
+  };
 }
 
-export function bindVerification(form, api, signal, flowId) {
+export function bindVerification(form, api, signal, flowId, captcha, purpose) {
   const channels = [...form.querySelectorAll('[data-send-code]')].map(button => {
     const channel = button.dataset.sendCode;
     const sms = channel === 'sms';
@@ -80,6 +86,7 @@ export function bindVerification(form, api, signal, flowId) {
       display: form.querySelector('[data-target="' + channel + '"]'), attempts: new Map(), target: '' };
   });
   let timer;
+  let sending = false;
   function update() {
     clearTimeout(timer);
     let coolingDown = false;
@@ -87,7 +94,7 @@ export function bindVerification(form, api, signal, flowId) {
       const attempt = attempts.get(target);
       const seconds = Math.max(0, Math.ceil(((attempt?.until || 0) - Date.now()) / 1000));
       if (seconds) coolingDown = true;
-      button.disabled = Boolean(attempt?.sending || seconds || form.dataset.submitting);
+      button.disabled = Boolean(sending || seconds || form.dataset.submitting);
       const title = attempt?.sending ? '发送中…' : seconds ? seconds + ' 秒后重发' : attempt?.delivered ? '重新发送' : '发送验证码';
       if (button.textContent !== title) button.textContent = title;
       button.setAttribute('aria-label', (title === '发送验证码' ? '发送' + name + '验证码' : name + '验证码，' + title));
@@ -97,12 +104,21 @@ export function bindVerification(form, api, signal, flowId) {
   for (const item of channels) item.button.addEventListener('click', async () => {
     const { target, channel, name } = item;
     if (item.button.disabled || !target) return;
+    const proof = captcha.proof();
+    if (!proof) {
+      item.status.textContent = '请先填写图形验证码的 5 位数字。';
+      captcha.focus();
+      return;
+    }
     const attempt = { sending: true };
     item.attempts.set(target, attempt);
+    sending = true;
     item.status.textContent = '正在发送' + name + '验证码…';
     update();
     try {
-      const result = await api('/v1/auth/verification-codes', { method: 'POST', body: { channel, target, flowId } });
+      const result = await api('/v1/auth/verification-codes', {
+        method: 'POST', body: { channel, target, flowId, purpose, ...proof },
+      });
       if (signal.aborted) return;
       attempt.until = Date.now() + result.resendAfter * 1000;
       attempt.delivered = true;
@@ -116,15 +132,17 @@ export function bindVerification(form, api, signal, flowId) {
       else attempt.message = authError(error);
     } finally {
       attempt.sending = false;
-      if (!signal.aborted && item.target === target) {
-        item.status.textContent = attempt.message;
+      if (!signal.aborted) {
+        if (item.target === target) item.status.textContent = attempt.message;
+        await captcha.refresh();
+        sending = false;
         update();
       }
     }
   });
   signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
   return {
-    update,
+    update, busy: () => sending,
     setTargets({ phone, email }) {
       for (const item of channels) {
         const target = item.channel === 'sms' ? phone : email;

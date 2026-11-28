@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { createStudioFixture, setStudioCookie } from '../test-support/ui-actions.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { installModels } from '../src/models.js';
 
@@ -353,9 +353,13 @@ test(
       dlg = dialogOf(page);
     await shell.getByRole('button', { name: '编辑连接配置' }).click();
     await dlg.getByLabel('运行模式').selectOption('remote');
-    await dlg.getByLabel('后台 Base URL').fill(origin + '/admin-fixture');
     await dlg.getByLabel('鉴权方式').selectOption('secret');
     await dlg.getByLabel('管理凭据', { exact: true }).fill('test-only-admin-secret');
+    await dlg.getByLabel('后台 Base URL').fill(origin);
+    await confirm(dlg);
+    await dlg.getByText(/此地址是当前工作台/).waitFor();
+    assert.equal(seen.length, 0, 'The separate admin credential must never be sent to this workbench');
+    await dlg.getByLabel('后台 Base URL').fill(origin + '/admin-fixture');
     await confirm(dlg);
     await dlg.waitFor({ state: 'detached' });
     await shell.getByRole('button', { name: '检查 /health' }).click();
@@ -371,6 +375,7 @@ test(
     assert.equal(patch.headers.authorization, undefined);
     assert.equal(patch.headers['x-workspace-id'], undefined);
     assert.equal(seen.find((x) => x.path.endsWith('/health')).headers['x-admin-secret'], undefined);
+    assert.ok(seen.some(x => x.path.endsWith('/v1/admin/overview') && x.method === 'GET'));
     await openTab(page, 'server');
     const downloaded = page.waitForEvent('download');
     await shell.getByRole('button', { name: '导出配置 JSON' }).click();
@@ -420,13 +425,8 @@ test(
     });
     assert.equal(identity.statusCode, 201, identity.body);
     const { token, workspaces } = identity.json();
-    await page.evaluate(
-      ({ token, workspace }) => {
-        sessionStorage.setItem('fai.live.session', token);
-        sessionStorage.setItem('fai.live.workspace', workspace);
-      },
-      { token, workspace: workspaces[0].id }
-    );
+    await setStudioCookie(page.context(), origin, token);
+    await page.evaluate(workspace => sessionStorage.setItem('fai.live.workspace', workspace), workspaces[0].id);
     await page.reload();
     await page.getByRole('alert').filter({ hasText: '仅供企业工作区' }).waitFor();
     await page.goto(origin + '/#settings');

@@ -66,9 +66,13 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
     find('[data-video-quick-cost]').textContent = '可用 ' + wallet.available + ' 积分 · 本步 ' + cost +
       ' 积分' + (phase === 'setup' ? ' · 全流程 ' + (3 * planCost + videoCost) + ' 积分' : '');
     issue = validation(kind, waiting);
+    const blockReason = busy ? '正在提交或读取任务，请稍候。' :
+      run?.completed ? '视频任务已完成，可以查看成片。' : issue;
+    submit.dataset.videoBlockReason = blockReason;
+    next.dataset.videoBlockReason = blockReason;
     submit.disabled = phase !== 'setup' || busy || Boolean(issue);
     submit.hidden = phase !== 'setup';
-    next.disabled = busy || Boolean(issue) || Boolean(run?.completed);
+    next.disabled = Boolean(blockReason);
     next.textContent = run?.completed ? '视频任务已完成' : waiting ? '查看' + (kind === 'video' ? '视频' : '当前') + '进度' :
       run?.reviseScript ? '重试生成视频' : requestLabels[kind];
     reset.disabled = busy;

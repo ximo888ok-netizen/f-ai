@@ -64,7 +64,7 @@ test('assistant starter buttons, attachment picker, crop and explicit draft conf
   await page.locator('.agent-log').getByText(/草稿已保存到当前工作区/).waitFor();
 });
 
-test('six onboarding confirmations persist individually and reset; image and video workflow control pairs',options,async t=>{
+test('six onboarding confirmations persist individually and reset',options,async t=>{
   const {page,open,act,read}=await createStudioFixture(t);
   await open('desk/operations',page.getByText(/上新操作清单/).first());
   for (const next of [1,2,3,4,5,6,0]) {
@@ -74,7 +74,11 @@ test('six onboarding confirmations persist individually and reset; image and vid
     await act('上新清单步骤 '+next,control,{method:'PATCH',path:'/v1/settings'});
     assert.equal((await read('/v1/settings')).preferences.onboardingStep,next);
   }
-  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/video','desk/video/quick','desk/video/director','desk/image/skills','desk/video/skills']) {
+});
+
+test('image and video workflow controls preserve input and explain unavailable submission',options,async t=>{
+  const { page, open } = await createStudioFixture(t);
+  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/video','desk/video/quick','desk/video/director','desk/image/skills']) {
     const panel=page.locator('[data-dual-workflow]');
     await open(route,panel);
     await panel.locator('[data-dual-mode=chat]').click();
@@ -95,8 +99,24 @@ test('six onboarding confirmations persist individually and reset; image and vid
       assert.match(await panel.locator('[data-dual-step-desc]').innerText(),new RegExp('步骤 '+(i+1)+'/'));
     }
     await panel.locator('[data-dual-prev]').click();
-    await panel.locator('[data-dual-next]').click();
-    await panel.locator('[data-dual-next]').click();
+    assert.equal(await steps.nth(2).getAttribute('aria-current'),'step');
+    const next = panel.locator('[data-dual-next]');
+    await next.click();
     assert.equal(await steps.last().getAttribute('aria-current'),'step');
+    if (route.startsWith('desk/video')) {
+      assert.equal(await next.isDisabled(), true);
+      assert.equal(await next.getAttribute('aria-describedby'), 'video-step-status');
+      const reason = route === 'desk/video' ? /当前工作区未配置可用的.*服务/ : /请添加商品图/;
+      assert.match(await panel.locator('#video-step-status').innerText(), reason, route);
+      if (route === 'desk/video') {
+        await page.locator('[popovertarget=video-model]').click();
+        await page.locator('#video-model:popover-open').getByText('当前输入类型没有可用的视频模型。').waitFor();
+        await page.keyboard.press('Escape');
+      }
+    } else {
+      await next.click();
+    }
   }
+  await open('desk/video/skills', '[data-skill-run]');
+  assert.equal(await page.locator('[data-dual-workflow]').count(), 0);
 });

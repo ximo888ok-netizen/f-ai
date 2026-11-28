@@ -1,4 +1,4 @@
-import { buildAuthTestApp as buildApp, deliveredCode, fixtureIdentity } from '../test-support/identity-fixture.js';
+import { buildAuthTestApp as buildApp, deliveredCode, fixtureCaptchaAnswer, fixtureIdentity } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -50,6 +50,8 @@ async function registerFromPage(page, app, email, password, workspaceName) {
   }
   await editor.getByRole('button',{name:'下一步'}).click();
   for(const [channel,target,field] of [['sms',identity.phone,'phoneCode'],['email',email,'emailCode']]) {
+    await editor.locator('[data-captcha-image]:visible').waitFor();
+    await editor.locator('[name=captchaAnswer]').fill(fixtureCaptchaAnswer);
     const sent=responseFor(page,'POST','/v1/auth/verification-codes');
     await editor.locator('[data-send-code='+channel+']').click();
     assert.equal((await sent).status(),200);
@@ -138,7 +140,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     const session = await registerFromPage(page, app, randomUUID()+'@example.test','browser-fixture-password','玻璃联调企业');
     const workspace = session.workspaces[0].id;
     await provisionCredits(db, workspace, session.account.id, 100, 'studio-browser-integration');
-    const headers = { authorization: 'Bearer ' + session.token, 'x-workspace-id': workspace };
+    const headers = { 'x-fai-studio-session': 'cookie', 'x-workspace-id': workspace };
     const read = async path => {
       const response = await page.request.get(origin + path, { headers });
       assert.equal(response.status(), 200, path);

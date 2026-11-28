@@ -2,8 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { isUuid } from './config.js';
 import { createTencentTemplateSender } from './tencent-sms.js';
 
+function policyUrl(value, name) {
+  if (!value?.trim()) return;
+  const invalid = () => new Error(name + ' must be an HTTPS URL without credentials or a query string');
+  let url;
+  try { url = new URL(value.trim()); }
+  catch { throw invalid(); }
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.href.length > 2048) throw invalid();
+  return url.href;
+}
+
 export function createAuthDelivery(env = process.env, request = fetch) {
-  const delivery = {};
+  const delivery = {
+    termsUrl: policyUrl(env.AUTH_TERMS_URL, 'AUTH_TERMS_URL'),
+    privacyUrl: policyUrl(env.AUTH_PRIVACY_URL, 'AUTH_PRIVACY_URL'),
+  };
   const apiKey = env.AUTH_EMAIL_RESEND_API_KEY?.trim();
   const from = env.AUTH_EMAIL_FROM?.trim();
   if (apiKey && from) {
@@ -11,8 +24,8 @@ export function createAuthDelivery(env = process.env, request = fetch) {
       const response = await request('https://api.resend.com/emails', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json' },
-        body: JSON.stringify({ from, to: [recipient], subject: 'F-AI 注册验证码',
-          text: '您的注册验证码为 ' + code + '，5 分钟内有效。如非本人操作，请忽略此邮件。' }),
+        body: JSON.stringify({ from, to: [recipient], subject: '寰球 AI 账号验证码',
+          text: '您的账号验证码为 ' + code + '，5 分钟内有效。如非本人操作，请忽略此邮件。' }),
       });
       if (!response.ok) {
         await response.body?.cancel();

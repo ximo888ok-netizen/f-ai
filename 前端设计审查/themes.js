@@ -32,11 +32,11 @@
     if (surface) { surface.dataset.scheme = root.dataset.scheme; surface.dataset.theme = palette; }
     const [name] = palettes[palette];
     document.querySelectorAll('[data-theme-open]').forEach(button => {
-      button.title = '切换主题 · ' + name + ' · ' + modes[mode];
-      button.setAttribute('aria-label', button.title);
-      if (!button.hasAttribute('data-fixed-label')) button.querySelector('span').textContent = '材质';
+      button.title = '材质设置 · ' + name + ' · ' + modes[mode];
+      const label = button.querySelector('span');
+      if (label) label.textContent = '材质设置';
     });
-    for (const button of document.querySelectorAll('[data-glass-preset]')) {
+    for (const button of document.querySelectorAll('button[data-glass-preset]')) {
       const [id, display] = presets[button.dataset.glassPreset];
       const selected = id === palette && display === root.dataset.scheme;
       button.setAttribute('aria-pressed', String(selected));
@@ -75,7 +75,7 @@
       if (!group.querySelector('[data-glass-preset]')) group.innerHTML = Object.entries(presets).map(([id, [, , label]]) =>
         '<button type="button" data-glass-preset="' + id + '" aria-label="' + label + '色玻璃"><i aria-hidden="true"></i>' + label + '</button>').join('');
       group.addEventListener('click', event => {
-        const choice = event.target.closest('[data-glass-preset]');
+        const choice = event.target.closest('button[data-glass-preset]');
         if (!choice) return;
         const [id, display] = presets[choice.dataset.glassPreset];
         setAppearance(id, display, true);

@@ -6,6 +6,7 @@ import { buildApp } from '../src/app.js';
 import { createAuthDelivery } from '../src/auth-delivery.js';
 import { consumeCaptcha, verifyContactCodes } from '../src/auth-verification.js';
 import { migrate } from '../src/db.js';
+import { captchaPayload } from '../test-support/identity-fixture.js';
 
 const db = new PGlite();
 const delivered = new Map();
@@ -32,9 +33,9 @@ before(async () => {
 });
 after(async () => { await app?.close(); await db.close(); });
 
-function send(channel, target, flow = flowId, remoteAddress = '192.0.2.1') {
+async function send(channel, target, flow = flowId, remoteAddress = '192.0.2.1') {
   return app.inject({ method: 'POST', url: '/v1/auth/verification-codes',
-    payload: { channel, target, flowId: flow }, remoteAddress });
+    payload: { channel, target, flowId: flow, ...await captchaPayload(app, remoteAddress, '08347') }, remoteAddress });
 }
 const invalid = { code: 'VERIFICATION_CODE_INVALID' };
 
@@ -59,6 +60,23 @@ test('CAPTCHA response is a one-use raster challenge and failed and expired answ
   const expired = await issue();
   await db.query("UPDATE auth_captchas SET expires_at=now()-interval '1 second' WHERE id=$1", [expired]);
   await assert.rejects(consumeCaptcha(db, expired, '08347'), bad);
+});
+
+test('contact delivery validates a fresh image challenge before contacting the configured adapter', async () => {
+  const target = 'proof@example.test', remoteAddress = '192.0.2.6';
+  const proof = await captchaPayload(app, remoteAddress, '08347');
+  const payload = { channel: 'email', target, flowId };
+  const submit = fields => app.inject({ method: 'POST', url: '/v1/auth/verification-codes', payload: fields, remoteAddress });
+  assert.equal((await submit(payload)).statusCode, 400);
+  const declined = await submit({ ...payload, ...proof, captchaAnswer: '11111' });
+  assert.equal(declined.json().error.code, 'CAPTCHA_INVALID');
+  assert.equal(delivered.has(target), false);
+  const reused = await submit({ ...payload, ...proof });
+  assert.equal(reused.json().error.code, 'CAPTCHA_INVALID');
+  assert.equal(delivered.has(target), false);
+  const sent = await submit({ ...payload, ...await captchaPayload(app, remoteAddress, '08347') });
+  assert.equal(sent.statusCode, 200, sent.body);
+  assert.match(delivered.get(target), /^\d{6}$/);
 });
 
 test('concurrent requests share recipient cooldown across flows and contact proofs commit with the account', async () => {
@@ -147,8 +165,11 @@ test('account transports require dedicated credentials and positive acknowledgem
   const empty = createAuthDelivery({ SMS_BINDINGS_JSON: '[]' }, () => assert.fail('unexpected network request'));
   const unconfigured = await buildApp({ db, authVerification: empty });
   try {
+    const status = await unconfigured.inject({ method: 'GET', url: '/v1/auth/verification-availability' });
+    assert.deepEqual(status.json(), { sms: false, email: false });
     for (const [channel, target] of [['email', email], ['sms', phone]]) {
-      const r = await unconfigured.inject({ method: 'POST', url: '/v1/auth/verification-codes', payload: { channel, target, flowId } });
+      const r = await unconfigured.inject({ method: 'POST', url: '/v1/auth/verification-codes',
+        payload: { channel, target, flowId, ...await captchaPayload(unconfigured) } });
       assert.equal(r.statusCode, 503, r.body);
       assert.equal(r.json().error.code, 'VERIFICATION_UNAVAILABLE');
     }
@@ -172,6 +193,7 @@ test('account transports require dedicated credentials and positive acknowledgem
   assert.equal(seen[0].init.headers.authorization, 'Bearer private-api-key');
   assert.deepEqual(seen[0].body.to, [email]);
   assert.equal(seen[0].body.from, env.AUTH_EMAIL_FROM);
+  assert.equal(seen[0].body.subject, '寰球 AI 账号验证码');
   assert.match(seen[0].body.text, /630219/);
   assert.equal(seen[1].url, 'https://sms.tencentcloudapi.com/');
   assert.match(seen[1].init.headers.authorization, /^TC3-HMAC-SHA256 Credential=key-id\//);

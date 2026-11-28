@@ -1,3 +1,4 @@
+import { confirmDialog } from './live-ui.js';
 import { assetDetails, searchable } from './live-record-tools.js';
 import { knowledgeCenter } from './knowledge-center.js';
 import { createBaseForm, uploadDocumentForm, saveKnowledgeDocument } from './knowledge-forms.js';
@@ -21,7 +22,7 @@ async function members(ctx) {
 
 function deleteButton(ctx, attr, endpoint, warning) {
   ctx.click(attr, async id => {
-    if (!window.confirm(warning)) return;
+    if (!await confirmDialog('确认操作', warning)) return;
     await ctx.api(endpoint(id), { method: 'DELETE' });
     ctx.reload();
   });
@@ -115,10 +116,10 @@ async function resources(ctx) {
     await ctx.api(endpoint + '/grants/' + path(data.get('memberId')), { method:'PUT' });
     ctx.reload();
   });
-  ctx.click('remove-grant',async member=>{if(confirm('撤销该成员对知识库的访问？')){await ctx.api(endpoint+'/grants/'+path(member),{method:'DELETE'});ctx.reload();}});
+  ctx.click('remove-grant',async member=>{if(await confirmDialog('确认操作', '撤销该成员对知识库的访问？')){await ctx.api(endpoint+'/grants/'+path(member),{method:'DELETE'});ctx.reload();}});
   deleteButton(ctx, 'delete-document', doc => documents + '/' + path(doc), '删除该文档及检索索引？');
   ctx.click('delete-base', async () => {
-    if (!window.confirm('删除该知识库及其中的文档？')) return;
+    if (!await confirmDialog('确认操作', '删除该知识库及其中的文档？')) return;
     await ctx.api(endpoint, { method: 'DELETE' });
     ctx.go('resources');
   });
@@ -155,36 +156,51 @@ export async function uploadMedia(ctx, data) {
 }
 
 async function assets(ctx) {
-  if (ctx.args[0]) return assetDetails(ctx,ctx.args[0]);
-  const [files,cloud,video] = await Promise.all([
-    ctx.all('/v1/assets'),ctx.api('/v1/cloud-assets/status'),ctx.api('/v1/video-export/status'),
+  const [id, pageNumber, encodedQuery] = ctx.args;
+  if (id && id !== 'page') return assetDetails(ctx, id);
+  const page = /^\d{1,5}$/.test(pageNumber ?? '') ? Math.min(Number(pageNumber), 25000) : 0;
+  const pageSize = 40;
+  let query = '';
+  try { query = decodeURIComponent(encodedQuery ?? '').slice(0, 160); } catch { /* Invalid hash. */ }
+  const queryParams = new URLSearchParams({limit: String(pageSize + 1), offset: String(page * pageSize)});
+  if (query) queryParams.set('query', query);
+  const pageRoute = (number, search = query) => 'assets/page/' + number + (search ? '/' + path(search) : '');
+  const [result, cloud, video] = await Promise.all([
+    ctx.api('/v1/assets?' + queryParams),
+    ctx.api('/v1/cloud-assets/status'), ctx.api('/v1/video-export/status'),
   ]);
+  const files = result.items.slice(0, pageSize);
+  const pagination = '<div class="live-row">' +
+    (page ? link('上一页', pageRoute(page - 1)) : '') +
+    (page < 25000 && result.items.length > pageSize ? link('下一页', pageRoute(page + 1)) : '') + '</div>';
   ctx.html(heading('素材库') + '<div class="live-row">'+link('图片与视频处理','media')+
     link('网盘备份','cloud-assets')+'</div>' + grid(panel('上传素材', form('upload',
     field('文件', input('file', 'type="file" required accept=".png,.jpg,.jpeg,.mp3,.mp4,.m4a,.webm,.psd"')) +
     field('素材来源', input('source', 'required maxlength="200"')) + field('使用用途', input('purpose', 'required maxlength="200"')) +
     field('授权凭证编号（选填）', input('consentReference', 'maxlength="200"')) +
     field('授权截止时间（与凭证同时填写）', input('consentExpiresAt', 'type="datetime-local"')), '上传至工作区')),
-    panel('我的素材', searchable('搜索素材名称或类型',list(files, file => item(file.name,
+    panel('我的素材', form('asset-search', field('素材名称或类型',
+      input('query', 'type="search" maxlength="160" value="' + h(query) + '"')), '搜索') + list(files, file => item(file.name,
       file.mediaType + ' · ' + Math.ceil(file.sizeBytes / 1024) + ' KiB' + (file.consentExpiresAt ? ' · 授权至 ' + date(file.consentExpiresAt) : ''),
       '<div class="live-row">'+link('文件详情','assets/'+path(file.id))+action('下载', 'download', file.id) +
       (cloud.available ? action('备份到网盘','cloud-backup',file.id) : '') +
       (['image/png','image/jpeg'].includes(file.mediaType)?link('处理图片','media/images/new/'+file.id):'') +
       (video.available && file.mediaType==='video/mp4' ? link('视频导出','media/video/'+file.id) +
         action('导出带 AI 标识视频','mark-video',file.id) : '') +
-      link('提交权利通知','rights/new/'+file.id)+action('删除', 'delete-asset', file.id)+'</div>'))))));
+      link('提交权利通知','rights/new/'+file.id)+action('删除', 'delete-asset', file.id)+'</div>')) + pagination)));
+  ctx.submit('asset-search', data => ctx.go(pageRoute(0, data.get('query').trim())));
   ctx.submit('upload', async data => { await uploadMedia(ctx, data); ctx.reload(); });
   ctx.click('download', id => downloadAsset(ctx, id, files.find(file => file.id === id).name));
   ctx.click('mark-video',async id=>{
     const file=files.find(asset=>asset.id===id);
-    if (!confirm('确认「'+file.name+'」是 AI 生成的视频，并导出一份带标识的 MP4？')) return;
+    if (!await confirmDialog('确认操作', '确认「'+file.name+'」是 AI 生成的视频，并导出一份带标识的 MP4？')) return;
     toast('正在导出视频，短片可能需要数秒。');
     await downloadAsset(ctx,id,file.name.replace(/\.mp4$/i,'')+'-AI.mp4','video-export',
       {method:'POST',body:{aiGenerated:true}});
   });
   ctx.click('cloud-backup',async id=>{
     const file=files.find(asset=>asset.id===id);
-    if (!confirm('将「'+file.name+'」复制到此工作区的自有网盘？')) return;
+    if (!await confirmDialog('确认操作', '将「'+file.name+'」复制到此工作区的自有网盘？')) return;
     await ctx.api('/v1/cloud-assets/'+path(id),{method:'PUT',body:{confirmed:true}});
     toast('已备份并核对文件');
     ctx.go('cloud-assets');
@@ -193,10 +209,37 @@ async function assets(ctx) {
 }
 
 const operations = { credit:'入账', reserve:'预占', release:'释放', settle:'消费', transfer_out:'分配转出', transfer_in:'分配转入' };
+function accountSecurity(ctx) {
+  const password = (label, name, autocomplete) => field(label,
+    input(name, 'type="password" autocomplete="' + autocomplete + '" minlength="10" maxlength="128" required'));
+  const fields = password('当前密码', 'currentPassword', 'current-password') +
+    password('新密码', 'newPassword', 'new-password') +
+    password('确认新密码', 'confirmation', 'new-password');
+  ctx.html(heading('修改密码', '保存后请使用新密码重新登录。') + link('返回个人资料与积分', 'account') +
+    panel('账号安全', form('change-password', fields, '保存新密码')));
+  ctx.submit('change-password', async (data, form) => {
+    const currentPassword = data.get('currentPassword');
+    const newPassword = data.get('newPassword');
+    if (newPassword !== data.get('confirmation')) throw new Error('两次输入的新密码不一致。');
+    if (newPassword === currentPassword) throw new Error('请使用与当前密码不同的新密码。');
+    try {
+      await post(ctx, '/v1/auth/change-password', { currentPassword, newPassword });
+    } catch (error) {
+      if (error.code === 'INVALID_CURRENT_PASSWORD') throw new Error('当前密码不正确。');
+      throw error;
+    }
+    if (!ctx.active()) return;
+    form.reset();
+    toast('密码已修改，请重新登录。');
+    ctx.clearSession();
+  });
+}
+
 async function account(ctx) {
+  if (ctx.args[0] === 'security') return accountSecurity(ctx);
   const [wallet, ledger, roster, spending] = await Promise.all([ctx.api('/v1/credits/wallet'), ctx.all('/v1/credits/ledger'), members(ctx), ctx.api('/v1/credits/limit')]);
   const recipients = roster.filter(member => member.id !== ctx.account.id);
-  ctx.html(heading('AI 加油站', '查看工作区积分额度、消费与分配记录。') + grid(panel('当前账号', item(ctx.account.displayName, ctx.account.email, action('退出登录', 'logout'))),
+  ctx.html(heading('AI 加油站', '查看工作区积分额度、消费与分配记录。') + grid(panel('当前账号', item(ctx.account.displayName, ctx.account.email, link('修改密码','account/security') + action('退出登录', 'logout'))),
     panel('积分钱包', item(wallet.available + ' 可用积分', '总额 ' + wallet.balance + ' · 预占 ' + wallet.reserved) + notice('累计任务消费 '+spending.spent+' · 额度上限 '+(spending.limit ?? '不限')) + notice('当前部署未配置在线充值。')),
     ...(recipients.length ? [panel('分配积分', form('allocate', pickMember(recipients) +
       field('积分数量', input('amount', 'type="number" min="1" max="1000000" required')), '确认分配'))] : [])) +

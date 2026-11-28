@@ -2,7 +2,7 @@ import { mountStudioAuth } from './studio-auth.js';
 import { studioIcon } from './studio-icons.js';
 import { bindNavigationSearch, findNavigation } from './live-nav-search.js';
 import { bindStudioAppearance } from './studio-appearance.js';
-import { requestStudio, sessionKey, workspaceKey } from './studio-session.js';
+import { requestStudio, workspaceKey } from './studio-session.js';
 import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
@@ -35,7 +35,6 @@ const freshState = () => ({
   projectOffset: 0, projectFilter: 'all', auditFilters: {}, auditCursor: null,
 });
 let state = freshState();
-let session = sessionStorage.getItem(sessionKey);
 let workspaceId = sessionStorage.getItem(workspaceKey);
 let activeRender;
 let messageTimer;
@@ -50,7 +49,7 @@ function flash(text) {
 
 async function request(url, { workspace, auth = true, ...rest } = {}) {
   try {
-    return await requestStudio(url, { ...rest, token: auth ? session : null, workspaceId: workspace });
+    return await requestStudio(url, { ...rest, workspaceId: workspace });
   } catch (error) {
     if (auth) error.message = errors[error.code] ?? error.message;
     throw error;
@@ -61,14 +60,9 @@ function report(error) {
   return error.message + (error.requestId ? '（请求 ' + error.requestId + '）' : '');
 }
 
-function remember(next) {
+function resetSessionView() {
   connectAppearance(null);
-  session = next;
-  if (session) sessionStorage.setItem(sessionKey, session);
-  else {
-    sessionStorage.removeItem(sessionKey);
-    state = freshState();
-  }
+  state = freshState();
 }
 
 function makeContext(controller, workspace, args) {
@@ -93,7 +87,7 @@ function makeContext(controller, workspace, args) {
         await handler(element);
       } catch (error) {
         if (active() && error.name !== 'AbortError') {
-          if (error.status === 401 && workspace) { remember(null); reload(); }
+          if (error.status === 401 && workspace) { resetSessionView(); reload(); }
           flash(report(error));
         }
       } finally {
@@ -127,8 +121,8 @@ function makeContext(controller, workspace, args) {
 
 function login(ctx) {
   menu.hidden = true;
-  mountStudioAuth(ctx, main, true, session => {
-    remember(session.token);
+  mountStudioAuth(ctx, main, true, () => {
+    resetSessionView();
     ctx.reload();
   });
 }
@@ -152,7 +146,6 @@ async function render() {
   const [route, ...args] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(pages, route) ? route : 'members';
   const anonymous = makeContext(controller, null, args);
-  if (!session) return login(anonymous);
   main.innerHTML = '<p role="status">正在读取后台数据…</p>';
   try {
     const { workspaces, account } = await anonymous.api('/v1/auth/me');
@@ -170,12 +163,12 @@ async function render() {
     const ctx = makeContext(controller, workspace, args);
     await ctx.api('/v1/merchant/context');
     if (!ctx.active()) return;
-    connectAppearance(session, workspace.id, account.id);
+    connectAppearance(workspace.id, account.id);
     updateMenu(eligible, workspace, page);
     await pages[page][1](ctx);
   } catch (error) {
     if (controller.signal.aborted) return;
-    if (error.status === 401) { remember(null); login(anonymous); return; }
+    if (error.status === 401) { resetSessionView(); login(anonymous); return; }
     if (error.status === 403 || error.status === 404) menu.hidden = true;
     anonymous.html(sectionTitle('后台读取失败', report(error)) + '<button class="smallbtn" data-retry>重新读取</button>');
     anonymous.click('retry', () => anonymous.reload());
@@ -184,11 +177,11 @@ async function render() {
 
 async function logout() {
   try {
-    if (session) await request('/v1/auth/logout', { method: 'POST' });
-    remember(null);
+    await request('/v1/auth/logout', { method: 'POST' });
+    resetSessionView();
     void render();
   } catch (error) {
-    if (error.status === 401) { remember(null); void render(); }
+    if (error.status === 401) { resetSessionView(); void render(); }
     else flash(report(error));
   }
 }

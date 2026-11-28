@@ -6,7 +6,7 @@ const money = (cents) =>
   '¥' + (Number(cents) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const number = (n) => Number(n).toLocaleString('zh-CN');
 const workspaceRoles = { owner: '企业所有者', admin: '企业管理员', member: '普通成员' };
-export const connectionNames = { workspace: '当前工作台服务', demo: '本地演示', remote: '对接自建后端' };
+export const connectionNames = { workspace: '当前工作台服务', demo: '本地演示', remote: '自建后台' };
 export const tabLink = (id, label = tabs[id]) =>
   '<a class="adm-btn" href="#admin/' + h(id) + '">' + h(label) + '</a>';
 export const control = (type, label, id = '', className = '') =>

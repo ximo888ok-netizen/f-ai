@@ -30,11 +30,13 @@ test('customer pages offer no merchant entry while direct merchant navigation pr
         assert.equal((await response.request().allHeaders())['x-workspace-id'], workspace);
         assert.ok((await response.json()).items.length > 0);
         await heading.waitFor({ timeout: 15000 });
-        assert.equal(await page.evaluate(() => Boolean(sessionStorage.getItem('fai.live.session'))), true);
+        assert.ok((await page.context().cookies(origin + '/v1/auth/me')).some(cookie =>
+          cookie.name === 'fai_studio_session' && cookie.httpOnly));
+        assert.equal(await page.evaluate(() => sessionStorage.getItem('fai.live.session')), null);
         t.diagnostic('UI action: ' + label + ' → GET ' + api + ' 200');
       } catch (error) {
         const state = await page.evaluate(() => ({ path: location.pathname, fragment: location.hash,
-          ready: document.readyState, sessionPresent: Boolean(sessionStorage.getItem('fai.live.session')),
+          ready: document.readyState,
           workspacePresent: Boolean(sessionStorage.getItem('fai.live.workspace')),
           main: document.querySelector(':is(#merchantContent,#commerce-directory,#main) h1')?.textContent ?? null,
         })).catch(() => ({ path: new URL(page.url()).pathname, documentAvailable: false }));

@@ -56,7 +56,7 @@ export async function settings(ctx) {
     return;
   }
   const [{preferences}, feedback] = await Promise.all([ctx.api('/v1/settings'),ctx.api('/v1/feedback?limit=10')]);
-  ctx.html(heading('设置与诊断')+adminEntry(ctx)+'<div class="live-row">'+action('外观主题','appearance')+link('个人资料与积分','account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
+  ctx.html(heading('设置与诊断')+adminEntry(ctx)+'<div class="live-row">'+action('外观主题','appearance')+link('个人资料与积分','account')+link('修改密码','account/security')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
     grid(panel('工作区偏好',form('settings',Object.entries(flags).map(([key,name])=>field(name,
       input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join(''))),
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+

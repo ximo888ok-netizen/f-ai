@@ -225,6 +225,11 @@
   color: var(--ink);
   font-weight: 600;
 }
+.dual-step-status {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
 .dual-step-actions {
   display: flex;
   align-items: center;

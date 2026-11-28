@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../src/app.js';
 import { migrate, row } from '../src/db.js';
 import { cutoverWorkspace } from '../src/workspace-cutover.js';
+import { captchaPayload } from '../test-support/identity-fixture.js';
 
 const db = new PGlite();
 const deliveries = new Map();
@@ -35,13 +36,14 @@ after(async () => {
 async function call(endpoint, payload, expected, headers) {
   const result = await app.inject({ url: '/v1/' + endpoint, method: payload ? 'POST' : 'GET', payload, headers });
   assert.equal(result.statusCode, expected, result.body);
-  return result.json();
+  return expected === 204 ? undefined : result.json();
 }
 
-async function codes(email, phone) {
+async function codes(email, phone, purpose = 'signup') {
   const flowId = randomUUID();
   for (const [channel, target] of [['email', email], ['sms', phone]]) {
-    await call('auth/verification-codes', { channel, target, flowId }, 200);
+    const proof = await captchaPayload(app, undefined, captchaAnswer);
+    await call('auth/verification-codes', { channel, target, flowId, purpose, ...proof }, 200);
   }
   return { flowId, emailCode: deliveries.get(email), phoneCode: deliveries.get(phone) };
 }
@@ -134,6 +136,28 @@ test('verified contacts cannot register a duplicate identity and conflicting wri
   const session = await call('auth/register', candidate, 201);
   assert.equal(session.account.type, 'agent');
   assert.equal(session.workspaces[0].kind, 'agent');
+});
+
+test('password recovery uses both bound contacts and revokes sessions without consuming sign-up codes', async () => {
+  const email = 'reset@example.test', phone = '+12025550191', username = 'reset-test';
+  const signup = await codes(email, phone);
+  const newPassword = 'replacement-test-password';
+  const reset = { email, phone, password: newPassword };
+  assert.equal((await call('auth/reset-password', { ...reset, ...signup }, 400)).error.code, 'VERIFICATION_CODE_INVALID');
+  const session = await call('auth/register', { email, phone, username, password, type: 'personal', ...signup }, 201);
+  const another = await call('auth/login', await login(username), 200);
+  await db.query("UPDATE auth_contact_codes SET resend_at=now()-interval '1 second' WHERE target IN ($1,$2)", [email, phone]);
+  const proofs = await codes(email, phone, 'recovery');
+  const wrong = proofs.phoneCode === '000000' ? '111111' : '000000';
+  assert.equal((await call('auth/reset-password', { ...reset, ...proofs, phoneCode: wrong }, 400)).error.code,
+    'VERIFICATION_CODE_INVALID');
+  await call('auth/reset-password', { ...reset, ...proofs }, 204);
+  await call('auth/reset-password', { ...reset, ...proofs }, 400);
+  for (const token of [session.token, another.token]) {
+    await call('auth/me', null, 401, { authorization: 'Bearer ' + token });
+  }
+  await call('auth/login', await login(username), 401);
+  assert.equal((await call('auth/login', await login(username, newPassword), 200)).account.id, session.account.id);
 });
 
 test('upgrade requires the old password, consumes both codes and preserves identity, sessions and invitations', async () => {

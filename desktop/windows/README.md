@@ -1,6 +1,17 @@
 # F-AI Studio Windows 安装包
 
-适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装，开始菜单中打开 **F-AI Studio**。本机后端只监听 `127.0.0.1:18261`，随工作台窗口启动和关闭。首次启动可创建本地工作台账号，商品草稿、素材和运营台账等数据保存在 `%LOCALAPPDATA%\F-AI Studio\data`。卸载保留该目录和 WebView2 用户配置。桌面包包含 Node.js 和视频处理工具，打开本机工作台与导出已上传的 MP4 无需配置第三方账号。
+适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装，开始菜单中打开 **F-AI Studio**。本机后端只监听 `127.0.0.1:18261`，随窗口启动和关闭。商品草稿、素材和运营台账等数据保存在 `%LOCALAPPDATA%\F-AI Studio\data`。卸载保留该目录和 WebView2 用户配置。桌面包包含 Node.js 和视频处理工具。
+
+## 首次设置本机账号
+
+关闭工作台。在 PowerShell 中进入实际安装目录，用包内的 Node.js 为本机空库创建账号。下面的邮箱和工作区名称是可替换的示例。
+
+```powershell
+$env:FAI_DESKTOP_STATE_DIR = Join-Path $env:LOCALAPPDATA 'F-AI Studio/data'
+.\app\node.exe .\app\backend\src\bootstrap-account.js --local --username local-owner --email owner@example.test --workspace '本机工作台'
+```
+
+按提示设置密码后打开工作台，用用户名、密码和图形验证码登录。此方式适用于本机首次设置。有账号的数据库继续使用既有登录流程。
 
 ## 构建
 

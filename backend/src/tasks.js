@@ -226,6 +226,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
   });
 
   route(app, 'POST', '/v1/tasks', {
+    accountRateLimit: 60,
     tags, summary: 'Submit a priced and idempotent plugin task',
     body: {
       ...object({

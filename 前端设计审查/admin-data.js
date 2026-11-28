@@ -75,7 +75,11 @@ function mutate(ctx, action, data) {
   return job;
 }
 
-export const connection = (ctx) => ({ ...defaults, ...read(scope(ctx) + ':connection', () => ({})) });
+const isWorkspaceAddress = address => address === location.origin;
+export const connection = ctx => {
+  const config = { ...defaults, ...read(scope(ctx) + ':connection', () => ({})) };
+  return config.mode === 'remote' && isWorkspaceAddress(config.baseUrl) ? { ...defaults } : config;
+};
 export function hasCredential(ctx) {
   const config = connection(ctx),
     saved = credentials.get(scope(ctx));
@@ -106,6 +110,8 @@ export async function saveConnection(ctx, values) {
   if (!['workspace', 'demo', 'remote'].includes(mode) || !['bearer', 'secret'].includes(auth))
     throw Error('连接方式无效。');
   const baseUrl = values.baseUrl ? safeAddress(values.baseUrl) : '';
+  if (mode === 'remote' && isWorkspaceAddress(baseUrl))
+    throw Error('此地址是当前工作台，请选择「当前工作台服务」。自建后台须提供独立的管理 API。');
   const webhook = values.webhook ? safeAddress(values.webhook) : '';
   const timeout = Number(values.timeout);
   if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) throw Error('超时范围为 1000–60000 毫秒。');
@@ -239,6 +245,7 @@ export async function adminAction(ctx, action, values = {}, operationId) {
   if (action === 'health') {
     const data = await request(ctx, '/health');
     if (data?.status !== 'ok') throw Error('管理后台未报告健康状态。');
+    await adminData(ctx, 'overview');
     return '后台健康检查通过';
   }
   const [method, resource, id, suffix = ''] = mutations[action](values);

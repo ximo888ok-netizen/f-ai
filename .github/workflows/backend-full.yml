@@ -6,7 +6,10 @@ on:
     paths:
       - 'backend/**'
       - '前端设计审查/**'
+      - 'desktop/**'
       - '.github/workflows/backend-full.yml'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ permissions:
 
 concurrency:
   group: backend-full-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci/backend-ui-') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/backend-') }}
 
 jobs:
   regression:
@@ -25,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         database: [PGlite, PostgreSQL]
-        group: [core, commerce-platform, catalog-media, navigation-copy]
+        group: [core, commerce-platform, catalog-media, navigation, copy]
     defaults:
       run:
         shell: bash
@@ -125,29 +128,40 @@ jobs:
             case "${suite##*/}" in
               ui-commerce-*|ui-platform-*) group=commerce-platform ;;
               ui-catalog-*|ui-media-*) group=catalog-media ;;
-              ui-navigation-*|ui-copy-*) group=navigation-copy ;;
+              ui-navigation-*) group=navigation ;;
+              ui-copy-*) group=copy ;;
               *) group=core ;;
             esac
             if [[ "$group" == "$TEST_GROUP" ]]; then selected+=("$suite"); fi
           done
           (( ${#selected[@]} > 0 ))
           report="$RUNNER_TEMP/backend.tap"
+          failed=()
           if [[ -n "$FAI_TEST_DATABASE_URL" ]]; then
             : > "$report"
             for suite in "${selected[@]}"; do
               database="regression_$(basename "$suite" .test.js | tr '-' '_')"
               "$FAI_QA_PG_BIN/createdb" --maintenance-db="$FAI_TEST_DATABASE_URL" "$database"
-              FAI_TEST_DATABASE_URL="${FAI_TEST_DATABASE_URL%/*}/$database" \
-                node --test --test-reporter=tap "$suite" | tee -a "$report"
+              if ! FAI_TEST_DATABASE_URL="${FAI_TEST_DATABASE_URL%/*}/$database" \
+                node --test --test-reporter=tap "$suite" | tee -a "$report"; then
+                failed+=("$suite")
+              fi
             done
           else
-            node --test --test-concurrency=1 --test-reporter=tap "${selected[@]}" | tee "$report"
+            if ! node --test --test-concurrency=1 --test-reporter=tap "${selected[@]}" | tee "$report"; then
+              failed+=("PGlite $TEST_GROUP")
+            fi
           fi
           tests=$(awk '/^# tests / {sum+=$3} END {print sum+0}' "$report")
           passed=$(awk '/^# pass / {sum+=$3} END {print sum+0}' "$report")
+          skipped=$(awk '/^# skipped / {sum+=$3} END {print sum+0}' "$report")
+          echo "Passed $passed of $tests tests with $skipped skips." >> "$GITHUB_STEP_SUMMARY"
+          if (( ${#failed[@]} )); then
+            printf 'Failed suite: %s\n' "${failed[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           [[ "$tests" =~ ^[1-9][0-9]*$ && "$tests" == "$passed" ]]
           ! grep -Eq '^# (skipped|todo) [1-9]' "$report"
-          echo "Passed $passed of $tests tests with zero skips." >> "$GITHUB_STEP_SUMMARY"
           if [[ "$TEST_GROUP" == core ]]; then
             grep -q 'Browser check passed: 通过真实 ffmpeg 合成与下载 MP4' "$report"
           fi

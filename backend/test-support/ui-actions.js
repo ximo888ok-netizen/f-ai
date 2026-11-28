@@ -11,6 +11,11 @@ import { provisionCredits } from '../src/wallet.js';
 import { startWorker } from '../src/worker.js';
 import { watchControls } from './ui-control-report.js';
 
+export function setStudioCookie(context, origin, token) {
+  return context.addCookies([{ name: 'fai_studio_session', value: token, domain: new URL(origin).hostname,
+    path: '/v1', httpOnly: true, sameSite: 'Lax' }]);
+}
+
 export async function createStudioFixture(t, { configureProviders, credits = 500, ...appOptions } = {}) {
   const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
   let app, browser, stop;
@@ -53,19 +58,25 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
     channel: 'chrome', args: ['--use-gl=angle', '--use-angle=swiftshader',
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   });
-  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } });
-  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await context.addInitScript(({ origin, token, workspace }) => {
-    if (location.origin !== origin || sessionStorage.getItem('action-fixture-initialized')) return;
-    sessionStorage.setItem('fai.live.session', token);
-    sessionStorage.setItem('fai.live.workspace', workspace);
-    sessionStorage.setItem('action-fixture-initialized', '1');
-  }, { origin, token: session.token, workspace });
-  await watchControls(t, context);
+  async function newContext(identity = session) {
+    const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } });
+    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    if (identity) {
+      await setStudioCookie(context, origin, identity.token);
+      await context.addInitScript(({ origin, workspace }) => {
+        if (location.origin !== origin || sessionStorage.getItem('action-fixture-initialized')) return;
+        sessionStorage.setItem('fai.live.workspace', workspace);
+        sessionStorage.setItem('action-fixture-initialized', '1');
+      }, { origin, workspace: identity.workspaces[0].id });
+    }
+    await watchControls(t, context);
+    context.on('page', tab => tab.on('pageerror', error => errors.push(error.message)));
+    return context;
+  }
+  const context = await newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.setDefaultNavigationTimeout(30000);
-  page.on('pageerror', error => errors.push(error.message));
   const open = async (hash, target) => {
     const url = origin + (hash.startsWith('/') ? hash : '/#' + hash.replace(/^#/, ''));
     if (page.url() === url) await page.reload({waitUntil:'commit'});
@@ -97,6 +108,6 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
     t.diagnostic('UI action: ' + label + ' → ' + method + ' ' + new URL(response.url()).pathname + ' ' + response.status());
     return response;
   };
-  return { page, browser, origin, app, db, providers, shops, session, workspace, headers, api,
+  return { page, browser, newContext, origin, app, db, providers, shops, session, workspace, headers, api,
     read: path => api('GET', path), open, act };
 }

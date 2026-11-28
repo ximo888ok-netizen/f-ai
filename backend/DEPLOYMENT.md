@@ -50,6 +50,10 @@
 
 对每个企业独立库使用与现有绑定一致的别名。发布前停止共享库和独立库的所有写入，包括应用实例、队列和定时任务。备份完成后运行 `npm run migrate`，再运行 `npm start`。用 `/health` 检查进程，用 `/ready` 检查版本和主数据库，用企业管理账号读取 `/v1/workspace/database` 验证独立库路由。环境使用自己的密钥，测试账号和测试物料留在隔离环境。
 
+工作台与商家后台使用同源 HttpOnly 会话 Cookie。生产入口使用 HTTPS。如果由反向代理终止 TLS，在 `TRUSTED_PROXY_CIDRS` 只列可信代理的 IP 或网段，由代理设置转发协议和客户端地址。外部 API 客户端继续使用 Bearer Token。此前保存在浏览器标签页中的会话需要重新登录一次。
+
+生产服务默认不公开 `/openapi.json`。需要提供接口文档的部署可设置 `PUBLIC_OPENAPI=true`。默认每个数据库运行两个任务消费者，其中一个为非图片、视频任务保留槽位。`WORKER_CONCURRENCY` 可设为 1–8。素材上传默认限每成员每工作区 1 GiB、每工作区 10 GiB。
+
 ## 企业独立库凭证
 
 1. 在代码和数据库备份目录以外准备两个位置。将 `DEDICATED_CREDENTIAL_DIR` 指向保存密文的绝对目录，目录所在文件系统需支持硬链接。将 `DEDICATED_CREDENTIAL_KEYS_FILE` 指向另一处由部署方管理的密钥文件。服务账号只需读取两处，运维账号负责写入。Unix 上将私有目录限为 0700、文件限为 0600，Windows 上用 NTFS ACL 限制访问。密钥应单独备份。

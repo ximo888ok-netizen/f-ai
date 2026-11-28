@@ -121,5 +121,5 @@ test('merchant directory controls page records, switch enterprises and handle pe
     await page.getByRole('heading', { name: '当前账号没有管理权限', exact: true }).waitFor();
     await act('从无管理权限提示点击切换账号', page.locator('[data-sign-out]'), logoutRoute);
     await login.waitFor();
-    assert.equal(await page.evaluate(() => Boolean(sessionStorage.getItem('fai.live.session'))), false);
+    assert.equal((await page.context().cookies()).some(cookie => cookie.name === 'fai_studio_session'), false);
   });

@@ -85,7 +85,8 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
       (mode === 'plan' && !readyPlan ? '编导 ' + planningCost + ' + 成片 ' + videoCost : '成片 ' + videoCost) + ' 积分';
     const reason = issue(input, readyPlan, limits) || (!waiting && wallet.available < videoCost + planningCost ? '可用积分不足。' : '');
     submit.textContent = mode === 'direct' ? '生成视频' : readyPlan ? '确认并生成' : waiting ? '继续查看编导' : '生成编导方案';
-    submit.disabled = busy || Boolean(reason);
+    submit.dataset.videoBlockReason = busy ? '正在提交或读取任务，请稍候。' : reason;
+    submit.disabled = Boolean(submit.dataset.videoBlockReason);
     if (!busy) report(reason || (readyPlan ? '可修改成片方案，确认后再提交。' : ''));
     form.dispatchEvent(new Event('video-settings-change'));
   }

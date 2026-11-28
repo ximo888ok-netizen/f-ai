@@ -18,7 +18,7 @@ async function type(scope, fields) {
 test('platform owner manages members, access, credits, features, connections and audits in Chrome', options, async t => {
   const cloudAssets = new Map();
   let checks = 0;
-  const { page, origin, app, session, read, act } = await createStudioFixture(t, {
+  const { page, newContext, origin, app, session, read, act } = await createStudioFixture(t, {
     cloudAssets,
     configureProviders(providers) {
       providers.set('model:platform-connection', {
@@ -50,7 +50,8 @@ test('platform owner manages members, access, credits, features, connections and
   await page.waitForFunction(token => document.querySelector('[data-ticket]')?.value.includes(token), replacementToken);
   await act('复制当前邀请链接', page.locator('[data-copy-invite]'));
   await page.locator('#merchantNotice').filter({ hasText: /邀请链接已复制|链接已选中/ }).waitFor();
-  const memberPage = await page.context().newPage();
+  const memberContext = await newContext(member);
+  const memberPage = await memberContext.newPage();
   memberPage.setDefaultTimeout(10000);
   async function browserAction(browserPage, label, control, method, pathname, expectedStatus) {
     const [response] = await Promise.all([browserPage.waitForResponse(result =>
@@ -67,11 +68,6 @@ test('platform owner manages members, access, credits, features, connections and
   const acceptance = form(memberPage, 'accept');
   await acceptance.waitFor();
   const personal = member.workspaces[0].id;
-  await memberPage.evaluate(({ token, personal }) => {
-    sessionStorage.setItem('fai.live.session', token);
-    sessionStorage.setItem('fai.live.workspace', personal);
-  }, { token: member.token, personal });
-  await memberPage.reload();
   await memberPage.locator('#profile .account-sub').filter({ hasText: '平台验收成员' }).waitFor();
   await type(acceptance, { token: replacementToken });
   await memberAction('接受企业邀请', submit(acceptance), 'POST', '/v1/invitations/accept', 200);
@@ -260,5 +256,5 @@ test('platform owner manages members, access, credits, features, connections and
   await memberPage.locator('#profile').click();
   await memberAction('从工作台账号菜单退出登录', memberPage.locator('[data-account-logout]'), 'POST', '/v1/auth/logout', 204);
   await personalLogin.waitFor();
-  await memberPage.close();
+  await memberContext.close();
 });

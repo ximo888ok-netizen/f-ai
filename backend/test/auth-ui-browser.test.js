@@ -5,7 +5,7 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../src/app.js';
 import { migrate } from '../src/db.js';
-import { buildAuthTestApp, deliveredCode, fixtureCaptchaAnswer } from '../test-support/identity-fixture.js';
+import { buildAuthTestApp, captchaPayload, deliveredCode, fixtureCaptchaAnswer, registrationPayload } from '../test-support/identity-fixture.js';
 
 const playwrightPath = process.env.FAI_TEST_PLAYWRIGHT_PATH;
 const password = 'studio-auth-test-password';
@@ -24,6 +24,14 @@ async function fillDetails(page, email, phone, username) {
   }
   await form.getByRole('button', { name: '下一步' }).click();
   await form.locator('[name=phoneCode]').waitFor();
+}
+
+async function sendCode(page, channel) {
+  const selector = '[data-send-code="' + channel + '"]';
+  await page.locator('[data-verification] [data-captcha-image]:visible').waitFor();
+  await page.waitForFunction(target => document.querySelector(target)?.disabled === false, selector);
+  await page.locator('[data-verification] [name=captchaAnswer]').fill(fixtureCaptchaAnswer);
+  return action(page, selector, '/v1/auth/verification-codes');
 }
 
 async function browserSetup(t, configured) {
@@ -63,7 +71,7 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
     await page.locator('[data-form=auth] [type=submit]').click();
     await page.getByRole('alert').filter({ hasText: '原邮箱账号' }).waitFor();
     await identifier.fill('legacy-name');
-    await page.getByLabel('图形验证码', { exact: true }).fill('wrong');
+    await page.getByLabel('图形验证码', { exact: true }).fill('00000');
     const invalid = await action(page, '[data-form=auth] [type=submit]', '/v1/auth/login');
     assert.equal(invalid.status(), 400);
     await page.getByRole('alert').filter({ hasText: '图形验证码有误' }).waitFor();
@@ -81,7 +89,7 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
     await page.goto(origin + '/merchant?theme=noir&mode=dark');
     await page.locator('[data-auth-view=upgrade]').click();
     await fillDetails(page, email, phone, 'legacy-name');
-    const send = channel => action(page, '[data-send-code=' + channel + ']', '/v1/auth/verification-codes');
+    const send = channel => sendCode(page, channel);
     const smsSent = await send('sms');
     assert.equal(smsSent.status(), 200);
     await page.locator('[data-send-status=sms]').filter({ hasText: '已发送' }).waitFor();
@@ -91,7 +99,7 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
     // A request from another tab already reserved this email on the same registration flow.
     const { flowId } = smsSent.request().postDataJSON();
     const reserved = await app.inject({ method: 'POST', url: '/v1/auth/verification-codes',
-      payload: { flowId, target: email, channel: 'email' } });
+      payload: { flowId, target: email, channel: 'email', ...await captchaPayload(app) } });
     assert.equal(reserved.statusCode, 200);
     assert.equal((await send('email')).status(), 429);
     await page.locator('[data-send-status=email]').filter({ hasText: '发送间隔过短' }).waitFor();
@@ -132,12 +140,13 @@ test('unconfigured verification channels expose errors on a narrow dark registra
     await page.goto(origin + '/?theme=glass&mode=dark');
     await page.getByRole('button', { name: '创建账号', exact: true }).click();
     assert.equal(await page.locator('.entry-art').isVisible(), false);
+    await page.getByRole('status').filter({ hasText: '验证通道尚未配置' }).waitFor();
     await fillDetails(page, 'mobile@example.test', '+12025550145', '移动账号');
     for (const channel of ['sms', 'email']) {
-      const response = await action(page, '[data-send-code=' + channel + ']', '/v1/auth/verification-codes');
+      const response = await sendCode(page, channel);
       assert.equal(response.status(), 503);
       await page.locator('[data-send-status=' + channel + ']').filter({ hasText: '请联系管理员' }).waitFor();
-      assert.equal(await page.locator('[data-send-code=' + channel + ']').isEnabled(), true);
+      await page.waitForFunction(id => document.querySelector('[data-send-code=' + id + ']')?.disabled === false, channel);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     for (const input of await page.locator('[data-verification] input').all()) {
@@ -145,17 +154,51 @@ test('unconfigured verification channels expose errors on a narrow dark registra
       assert.ok(box.x >= 0 && box.x + box.width <= 320);
     }
 
-    const outage = await buildApp({ db, authVerification: { email: async () => { throw Error('delivery not acknowledged'); } } });
+    const outage = await buildApp({ db, authVerification: { captchaAnswer: () => fixtureCaptchaAnswer,
+      email: async () => { throw Error('delivery not acknowledged'); } } });
     t.after(async () => outage.close());
     const otherOrigin = await outage.listen({ host: '127.0.0.1', port: 0 });
     await page.goto(otherOrigin + '/merchant');
     await page.locator('[data-auth-view=upgrade]').click();
     await fillDetails(page, 'outage@example.test', '+12025550146', '旧账号');
-    const failed = await action(page, '[data-send-code=email]', '/v1/auth/verification-codes');
+    const failed = await sendCode(page, 'email');
     assert.equal(failed.status(), 502);
     await page.locator('[data-send-status=email]').filter({ hasText: '尚未确认发送' }).waitFor();
     assert.match(await page.locator('[data-send-code=email]').textContent(), /秒后重发/);
   });
+
+test('forgot-password browser flow verifies both contacts and returns to a working login', {
+  skip: !playwrightPath, timeout: 120000,
+}, async t => {
+  const {page, app, db, origin} = await browserSetup(t, true);
+  const email = 'recovery-browser@example.test', newPassword = 'replacement-test-password';
+  const registered = await registrationPayload(app, { email, password, type: 'personal' });
+  const response = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: registered });
+  assert.equal(response.statusCode, 201, response.body);
+  await db.query("UPDATE auth_contact_codes SET resend_at=now()-interval '1 second' WHERE target IN ($1,$2)", [email, registered.phone]);
+  await page.goto(origin);
+  await page.getByRole('button', { name: '忘记密码', exact: true }).click();
+  const form = page.locator('[data-auth-mode=reset]');
+  await form.locator('[name=phone]').fill(registered.phone);
+  await form.locator('[name=email]').fill(email);
+  await form.locator('[name=password]').fill(newPassword);
+  await form.getByRole('button', { name: '下一步' }).click();
+  for (const [channel, field, target] of [['sms','phoneCode',registered.phone], ['email','emailCode',email]]) {
+    const sent = await sendCode(page, channel);
+    assert.equal(sent.status(), 200);
+    assert.equal(sent.request().postDataJSON().purpose, 'recovery');
+    await form.locator('[name=' + field + ']').fill(deliveredCode(app, channel, target));
+  }
+  assert.equal((await action(page, '[data-auth-mode=reset] [type=submit]', '/v1/auth/reset-password')).status(), 204);
+  await page.getByRole('alert').filter({ hasText: '密码已重置' }).waitFor();
+  const login = page.locator('[data-auth-mode=login]');
+  await login.locator('[name=identifier]').fill(registered.username);
+  await login.locator('[name=password]').fill(newPassword);
+  await login.locator('[name=captchaAnswer]').fill(fixtureCaptchaAnswer);
+  assert.equal((await action(page, '[data-auth-mode=login] [type=submit]', '/v1/auth/login')).status(), 200);
+  await login.waitFor({ state: 'hidden' });
+});
+
 test('reference login uses the local comparison images and keeps the live password and CAPTCHA form', {
   skip: !playwrightPath, timeout: 120000,
 }, async t => {
@@ -165,7 +208,7 @@ test('reference login uses the local comparison images and keeps the live passwo
     await page.locator('[data-captcha-image]:visible').waitFor();
     const stage=page.locator('[data-entry-scene]');
     assert.equal(await stage.count(),1);
-    const toggle=stage.getByRole('button', {name:'精修对比'});
+    const toggle=stage.getByRole('button', {name:'查看精修'});
     await toggle.focus();
     await page.keyboard.press('Enter');
     assert.equal(await toggle.getAttribute('aria-pressed'),'true');
@@ -174,7 +217,7 @@ test('reference login uses the local comparison images and keeps the live passwo
     await pass.fill('local-test-secret');
     await page.getByRole('button',{name:'显示密码'}).click();
     assert.equal(await pass.getAttribute('type'),'text');
-    await page.getByRole('button',{name:'隐藏密码'}).click();
+    await page.getByRole('button',{name:'显示密码'}).click();
     assert.equal(await pass.getAttribute('type'),'password');
     await pass.fill('');
     for(const width of [1440,390,320]) {

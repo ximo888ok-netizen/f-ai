@@ -365,6 +365,9 @@
   }
 
   const instances = new Set();
+  const reduced = matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');
+  const still = () => reduced.matches || document.documentElement.dataset.motion === 'off';
+  let groupNumber = 0;
 
   function getActiveIndex() {
     const mat = document.documentElement.dataset.material;
@@ -404,7 +407,6 @@
     track.className = 'dm-track';
     track.setAttribute('role', 'radiogroup');
     track.setAttribute('aria-label', '黑白灰点阵毛玻璃主题开关');
-    track.tabIndex = 0;
 
     const floorCanvas = document.createElement('canvas');
     floorCanvas.className = 'dm-floor-canvas';
@@ -412,10 +414,11 @@
 
     const slots = document.createElement('div');
     slots.className = 'dm-slots';
-    slots.innerHTML = PRESETS.map((pr, idx) =>
-      `<span class="dm-slot-btn" data-glass-preset="${pr.key}" data-idx="${idx}" aria-pressed="false">${isCompact ? pr.label : pr.name.slice(0, 2)}</span>`
+    const groupName = 'fai-glass-preset-' + ++groupNumber;
+    slots.innerHTML = PRESETS.map(pr =>
+      `<label class="dm-slot-btn"><input type="radio" name="${groupName}" value="${pr.key}" data-glass-preset="${pr.key}" aria-label="${pr.name}"><span aria-hidden="true">${pr.label}</span></label>`
     ).join('');
-    const slotEls = Array.from(slots.querySelectorAll('.dm-slot-btn'));
+    const choices = Array.from(slots.querySelectorAll('input'));
 
     const thumbMover = document.createElement('div');
     thumbMover.className = 'dm-thumb-mover';
@@ -573,8 +576,13 @@
         state.fadeDir = nextP >= state.fadeFromP ? 1 : -1;
       }
       state.target = nextP;
+      if (still()) {
+        state.p = state.prevP = state.trailP = nextP;
+        state.vel = 0;
+        state.fadeActive = false;
+      }
       const idx = nextP < 0.25 ? 0 : nextP < 0.75 ? 1 : 2;
-      slotEls.forEach((el, i) => el.setAttribute('aria-pressed', String(i === idx)));
+      choices[idx].checked = true;
       if (stateLabel) stateLabel.textContent = '当前材质：' + PRESETS[idx].name;
     }
 
@@ -583,9 +591,12 @@
     }
 
     syncTarget(state.target);
+    choices.forEach((input, idx) => input.addEventListener('change', () => {
+      if (input.checked) applyPreset(idx, true);
+    }));
 
     track.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       ensureAudio();
       state.isDragging = true;
       state.fadeActive = false;
@@ -598,13 +609,15 @@
       state.vel = 0;
       state.flickVel = 0;
       hover.targetAlpha = hover.targetRx = hover.targetRy = hover.rx = hover.ry = 0;
-      try { track.setPointerCapture(e.pointerId); } catch {}
     });
 
     track.addEventListener('pointermove', e => {
       if (state.isDragging && e.pointerId === state.pointerId) {
         const dx = e.clientX - state.startX;
-        if (Math.abs(dx) > 4) state.dragMoved = true;
+        if (!state.dragMoved && Math.abs(dx) > 4) {
+          state.dragMoved = true;
+          try { track.setPointerCapture(e.pointerId); } catch {}
+        }
         if (state.dragMoved) {
           const rawP = state.startP + dx / geom.travel;
           if (rawP < 0) state.p = Math.max(-0.035, rawP * 0.10);
@@ -641,32 +654,19 @@
       if (!state.isDragging || e.pointerId !== state.pointerId) return;
       state.isDragging = false;
       try { if (track.hasPointerCapture(e.pointerId)) track.releasePointerCapture(e.pointerId); } catch {}
-      if (!state.dragMoved) {
-        const rect = track.getBoundingClientRect();
-        const rel = clamp((e.clientX - rect.left) / Math.max(1, rect.width), 0, 1);
-        const idx = rel < 0.34 ? 0 : rel < 0.67 ? 1 : 2;
-        applyPreset(idx, true);
-      } else {
-        const projected = clamp(state.p + state.flickVel * 0.085, 0, 1);
-        const idx = projected < 0.25 ? 0 : projected < 0.75 ? 1 : 2;
-        state.vel = clamp(state.flickVel * 0.32, -5, 5);
-        const prevIdx = getActiveIndex();
-        applyPreset(idx, true);
-        if (prevIdx === idx && Math.abs(state.p - PRESETS[idx].p) > 0.16) playGlassClick(idx);
-      }
+      if (!state.dragMoved || e.type !== 'pointerup') return;
+      const projected = clamp(state.p + state.flickVel * 0.085, 0, 1);
+      const idx = projected < 0.25 ? 0 : projected < 0.75 ? 1 : 2;
+      state.vel = clamp(state.flickVel * 0.32, -5, 5);
+      applyPreset(idx, true);
+      choices[idx].focus({preventScroll: true});
     }
 
     track.addEventListener('pointerup', endDrag);
     track.addEventListener('pointercancel', endDrag);
-    track.addEventListener('pointerleave', () => {
+    track.addEventListener('pointerleave', e => {
+      if (!state.dragMoved) endDrag(e);
       if (!state.isDragging) hover.targetAlpha = hover.targetRx = hover.targetRy = 0;
-    });
-
-    track.addEventListener('keydown', e => {
-      const curr = getActiveIndex();
-      if (e.key === 'ArrowRight') { e.preventDefault(); applyPreset(Math.min(2, curr + 1), true); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); applyPreset(Math.max(0, curr - 1), true); }
-      else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); applyPreset((curr + 1) % 3, true); }
     });
 
     // Vertically centered plasma focus so top & bottom edges of the border glow symmetrically!
@@ -1258,16 +1258,7 @@
           thumbBody.style.transform = 'none';
         }
 
-        // 4. Proximity-based continuous slot label fade (silky reveal/hide as thumb glides over)
-        const thumbCenterNorm = (thumbX + geom.thumb * 0.5) / geom.w;
-        for (let i = 0; i < slotEls.length; i++) {
-          const slotCenter = (i + 0.5) / 3;
-          const dist = Math.abs(thumbCenterNorm - slotCenter);
-          const slotOp = smoothstep(0.11, 0.24, dist);
-          slotEls[i].style.opacity = slotOp.toFixed(3);
-        }
-
-        // 5. Quintic crossfade dissolve envelope (zero velocity/acceleration jump)
+        // 4. Quintic crossfade dissolve envelope (zero velocity/acceleration jump)
         const useCrossfade = document.documentElement.dataset.dmTransition !== 'morph';
         let fadeInfo = null;
         if (state.fadeActive && useCrossfade) {
@@ -1287,7 +1278,7 @@
           }
         }
 
-        // 6. Cohesive liquid-light sheen + meteor stardust emission
+        // 5. Cohesive liquid-light sheen + meteor stardust emission
         const dp = state.p - state.prevP;
         state.prevP = state.p;
         if (Math.abs(dp) > 0.0003) state.flowDir = dp >= 0 ? 1 : -1;
@@ -1336,7 +1327,7 @@
         }
         const flow = { energy: state.flowEnergy, sheen, phase: state.flowPhase, dir: state.flowDir, sweep };
 
-        // 7. Continuous unified lighting & 4-canvas lockstep render (ZERO discrete jumps!)
+        // 6. Continuous unified lighting & 4-canvas lockstep render (ZERO discrete jumps!)
         const pal = fadeInfo
           ? lerpPalettes(samplePalette(fadeInfo.fromP), samplePalette(fadeInfo.toP), fadeInfo.u)
           : samplePalette(pClamped);
@@ -1354,6 +1345,7 @@
     instances.add(inst);
   }
 
+  let frameId;
   let lastFrameTime = performance.now();
   function frame(now) {
     const dt = Math.min((now - lastFrameTime) / 1000, 0.033);
@@ -1361,7 +1353,20 @@
     const timeSec = now * 0.001;
     const breath = 0.965 + 0.045 * Math.sin((timeSec * Math.PI * 2) / 3.5);
     for (const inst of instances) inst.step(dt, timeSec, breath);
-    requestAnimationFrame(frame);
+    frameId = requestAnimationFrame(frame);
+  }
+
+  function syncMotion() {
+    const paused = still();
+    document.documentElement.toggleAttribute('data-matrix-static', paused);
+    if (paused) {
+      if (frameId !== undefined) cancelAnimationFrame(frameId);
+      frameId = undefined;
+      for (const inst of instances) inst.syncTarget(inst.state.target);
+    } else if (frameId === undefined) {
+      lastFrameTime = performance.now();
+      frameId = requestAnimationFrame(frame);
+    }
   }
 
   function scanHosts() {
@@ -1385,10 +1390,10 @@
     }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-material', 'data-scheme', 'data-theme', 'style'] });
 
     new MutationObserver(scanHosts).observe(document.body, { childList: true });
+    new MutationObserver(syncMotion).observe(document.documentElement, {attributeFilter: ['data-motion']});
+    reduced.addEventListener('change', syncMotion);
     document.addEventListener('studio-material', refreshGlassAlpha);
-
-    lastFrameTime = performance.now();
-    requestAnimationFrame(frame);
+    syncMotion();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountAll, { once: true });

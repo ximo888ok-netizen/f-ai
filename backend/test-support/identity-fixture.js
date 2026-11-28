@@ -28,19 +28,24 @@ export function deliveredCode(app,channel,target) {
   return code;
 }
 
+export async function captchaPayload(app, remoteAddress, captchaAnswer = fixtureCaptchaAnswer) {
+  const challenge = await app.inject({ method: 'GET', url: '/v1/auth/captcha', remoteAddress });
+  assert.equal(challenge.statusCode, 200, challenge.body);
+  return { captchaId: challenge.json().id, captchaAnswer };
+}
+
 export async function registrationPayload(app,details) {
   const {username,phone}=fixtureIdentity(details.email);
   const email=details.email.trim().toLowerCase(), flowId=randomUUID();
   for(const [channel,target] of [['sms',phone],['email',email]]) {
     const remoteAddress='192.0.2.'+(1+parseInt(username.slice(3,7),16)%254);
-    const result=await app.inject({method:'POST',url:'/v1/auth/verification-codes',remoteAddress,payload:{flowId,channel,target}});
+    const result=await app.inject({method:'POST',url:'/v1/auth/verification-codes',remoteAddress,
+      payload:{flowId,channel,target,...await captchaPayload(app, remoteAddress)}});
     assert.equal(result.statusCode,200,result.body);
   }
   return {...details,username,phone,flowId,phoneCode:deliveredCode(app,'sms',phone),emailCode:deliveredCode(app,'email',email)};
 }
 
 export async function loginPayload(app,{email,password}) {
-  const challenge=await app.inject({method:'GET',url:'/v1/auth/captcha'});
-  assert.equal(challenge.statusCode,200,challenge.body);
-  return {identifier:fixtureIdentity(email).username,password,captchaId:challenge.json().id,captchaAnswer:fixtureCaptchaAnswer};
+  return {identifier:fixtureIdentity(email).username,password,...await captchaPayload(app)};
 }

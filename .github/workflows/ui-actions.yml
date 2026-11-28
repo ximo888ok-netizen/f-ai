@@ -1,15 +1,17 @@
 name: Workbench button acceptance
 on:
   push:
-    branches: ['ci/backend-ui-*']
-    paths: ['backend/**', '前端设计审查/**', '.github/workflows/ui-actions.yml']
+    branches: [main, 'ci/backend-ui-*', 'ci/backend-release-*']
+    paths: ['backend/**', '前端设计审查/**', 'desktop/**', '.github/workflows/ui-actions.yml']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 concurrency:
   group: ui-actions-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   buttons:

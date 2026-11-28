@@ -29,6 +29,14 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     await openCategory('@引用文件');
     await panel.getByRole('button',{name:base.name,exact:true}).click();
     await panel.getByRole('button',{name:doc.name,exact:true}).click();
+    await openCategory('@引用文件');
+    await panel.getByRole('button', { name: '返回', exact: true }).click();
+    await panel.getByRole('button', { name: '@引用文件', exact: true }).click();
+    const text = '补充素材：优先准备通勤场景图。';
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'),
+      panel.getByRole('button', { name: '引用本地文本', exact: true }).click()]);
+    await chooser.setFiles({ name: '验收补充说明.txt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await page.getByRole('button', { name: '移除引用 验收补充说明.txt', exact: true }).waitFor();
     await openCategory('技能');
     await panel.getByRole('button',{name:skills[0].name,exact:true}).click();
     await openCategory('上下文');
@@ -48,6 +56,7 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     assert.equal(task.modelId,'writer-b');
     await page.waitForFunction(value=>document.querySelector('.agent-home textarea').value===value,answer);
     assert.match(JSON.stringify(calls.at(-1).messages),/本季主打亚麻和苔绿色/);
+    assert.ok(calls.at(-1).messages.some(message => message.content.includes(text)));
     assert.equal(calls.at(-1).id,'writer-b');
     assert.equal(await page.locator('.agent-log article').count(),0);
     await api('DELETE','/v1/knowledge/bases/'+base.id+'/documents/'+doc.id);

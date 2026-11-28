@@ -101,7 +101,7 @@
   backdrop-filter: var(--card-optics, var(--studio-panel-filter));
 }
 
-.dm-track:focus-visible {
+.dm-track:has(.dm-slot-btn input:focus-visible) {
   outline: 2px solid var(--action, var(--studio-accent, #7BA8D1));
   outline-offset: 2px;
 }
@@ -123,18 +123,13 @@
   inset: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  align-items: center;
-  z-index: 7;
-  pointer-events: none;
+  align-items: stretch;
+  z-index: 11;
 }
 
 .dm-slot-btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
+  position: relative;
   margin: 0;
-  padding: 0;
-  height: 100%;
   display: grid;
   place-items: center;
   font-family: inherit;
@@ -142,10 +137,32 @@
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.04em;
-  color: rgba(248, 250, 252, 0.56);
+  color: #f3f6fa;
+}
+
+.dm-slot-btn input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dm-slot-btn span {
   pointer-events: none;
-  transition: color 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: opacity;
+  display: grid;
+  place-items: center;
+  min-width: 1.65em;
+  padding: .28em .32em;
+  border-radius: .45em;
+}
+
+.dm-slot-btn input:checked + span {
+  background: #243244;
+  box-shadow: 0 0 0 1px #f3f6fa;
+  color: #f3f6fa;
 }
 
 .dm-switch-wrap.dm-compact .dm-slot-btn {
@@ -153,7 +170,25 @@
 }
 
 :root[data-material="white"] .dm-slot-btn {
-  color: rgba(15, 23, 34, 0.58);
+  color: #273445;
+}
+
+:root[data-material="white"] .dm-slot-btn input:checked + span {
+  background: #f5f8fc;
+  box-shadow: 0 0 0 1px #344559;
+  color: #273445;
+}
+
+:root[data-matrix-static] .dm-switch-stage canvas { visibility: hidden; }
+:root[data-matrix-static] .dm-track { background: #3b4655; }
+:root[data-matrix-static][data-material="white"] .dm-track { background: #dbe3ec; }
+
+@media (forced-colors: active) {
+  .dm-slot-btn, :root[data-material="white"] .dm-slot-btn { color: ButtonText; }
+  .dm-slot-btn input:checked + span,
+  :root[data-material="white"] .dm-slot-btn input:checked + span {
+    border: 1px solid HighlightText; background: Highlight; color: HighlightText; forced-color-adjust: none;
+  }
 }
 
 /* GPU-locked sliding frosted-glass thumb: flush top=0/bottom=0 inside track border, ZERO CSS transitions */

@@ -60,7 +60,9 @@ export function dualModePanel(kind) {
     cfg.steps.map(([label], i) => '<button type="button" class="dual-step-node' + (i === 0 ? ' active' : '') + '" data-dual-step="' + (i + 1) + '" aria-current="' + (i === 0 ? 'step' : 'false') + '"><span class="dual-step-num">' + (i + 1) + '</span><span>' + h(label) + '</span></button>').join('') +
     '</div><div class="dual-step-body"><div class="dual-step-desc" data-dual-step-desc><strong>步骤 1/4：</strong>' + h(cfg.steps[0][1]) + '</div>' +
     '<div class="dual-step-actions"><button type="button" class="smallbtn" data-dual-prev disabled>上一步</button>' +
-    '<button type="button" class="primary" data-dual-next>下一步 →</button></div></div></div></section>';
+    '<button type="button" class="primary" data-dual-next>下一步 →</button></div></div>' +
+    (kind === 'video' ? '<p id="video-step-status" role="status" class="dual-step-status live-muted"></p>' : '') +
+    '</div></section>';
 }
 
 export function bindDualModePanel(scope, kind) {
