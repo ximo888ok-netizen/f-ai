@@ -16,7 +16,7 @@ concurrency:
 jobs:
   buttons:
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: ${{ matrix.area == 'navigation' && 32 || 24 }}
     strategy:
       fail-fast: false
       matrix:

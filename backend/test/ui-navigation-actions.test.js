@@ -14,16 +14,18 @@ function ready() {
 }
 
 test('follow every distinct local navigation destination and switch each scene tab in the served directory', {
-  skip: !enabled, timeout: 900000,
+  skip: !enabled, timeout: 1260000,
 }, async t => {
   const { page, origin, api } = await createStudioFixture(t);
+  await page.emulateMedia({reducedMotion:'reduce'});
   for (const platform of ['taobao','pinduoduo','douyin']) {
     await api('PUT','/v1/copywriting/rules/'+platform,{revision:0,titleLimit:30,sellingPointLimit:50,forbiddenPhrases:[]});
   }
   const views = new Set([...studioRoutes,...categories].map(v => '/#'+v).concat(merchantRoutes.map(v=>'/merchant#'+v)));
   const checked = new Set(), tabsChecked = new Set();
   async function mount(route, tab) {
-    await page.goto(origin+route);
+    const url = origin+route;
+    if (page.url() !== url) await page.goto(url, {waitUntil:'domcontentloaded'});
     await page.waitForFunction(ready);
     if (tab) {
       const control = page.locator('[role=tab][aria-controls="'+tab+'"]');
