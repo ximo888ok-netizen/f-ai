@@ -8,6 +8,7 @@ const scripts = ['studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'adm
   'live-agent-sources.js', 'live-agent-picker.js',
   'merchant-workspace.js', 'merchant-model-dialog.js', 'task-model-picker.js', 'merchant-activity.js', 'merchant-workbench.js', 'merchant-knowledge.js',
   'merchant-library.js', 'library-forms.js', 'knowledge-management.js', 'workspace-updates.js', 'merchant-feedback.js',
+  'merchant-schedules.js', 'merchant-draft-review.js', 'live-draft-review.js',
   'image-generation/index.js', 'image-generation/files.js', 'image-generation/options.js',
   'image-generation/results.js', 'image-generation/prompt-favorites.js', 'image-generation/agent.js', 'image-generation/product-plans.js',
   'live-video-prompt.js', 'live-video-prompt-view.js', 'live-video-prompt-options.js', 'live-video-prompt-media.js',

@@ -1,17 +1,26 @@
 import { revisedCopy } from './live-copy-suggestions.js';
 import { bindContentAgent, editedProof, integrationSlot } from './live-agent-integrations.js';
 import { sceneDesk } from './studio-workflows.js';
-import { field, form, grid, h, input, item, link, list, notice, panel, textarea, toast } from './live.js';
+import { field, form, grid, h, heading, input, item, link, list, notice, panel, textarea } from './live-ui.js';
 
 const platforms={taobao:'淘宝',pinduoduo:'拼多多',douyin:'抖店'};
 const root='/v1/copywriting';
 const lines=value=>value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
 
-export async function copyReviewPage(ctx) {
+export function copyReviewPage(ctx) {
+  return renderCopyReview(ctx, true);
+}
+
+export function merchantCopyReviewPage(ctx) {
+  return renderCopyReview(ctx, false);
+}
+
+async function renderCopyReview(ctx, showCreation) {
   const platform=Object.hasOwn(platforms,ctx.args[0])?ctx.args[0]:'pinduoduo';
   const url=root+'/rules/'+platform;
   let rules;
   try {rules=await ctx.api(url);} catch (error) {if (error.code!=='NOT_FOUND') throw error;}
+  if (!ctx.active()) return;
   const editor=ctx.manager?panel('工作区规则',form('copy-rules',
     field('标题字数上限',input('titleLimit','type="number" min="1" max="300" required value="'+h(rules?.titleLimit)+'"')) +
     field('每条卖点字数上限',input('sellingPointLimit','type="number" min="1" max="1000" required value="'+h(rules?.sellingPointLimit)+'"')) +
@@ -23,21 +32,25 @@ export async function copyReviewPage(ctx) {
     ? '<strong aria-current="page">'+h(label)+'</strong>':link(label,'copy-review/'+key));
   const rulesPane='<nav class="scene-platforms" aria-label="校验平台">'+platformLinks.join('')+'</nav>'+
     grid(panel('文案检查',review+'<div data-copy-result aria-live="polite"></div>'),editor);
-  sceneDesk(ctx,'copywriting',[
-    {id:'write',label:'内容创作',icon:'copywriting',body:integrationSlot('ecommerce-content-agent')},
-    {id:'check',label:'平台校验',icon:'tasks',body:rulesPane},
-  ], ctx.args[0] ? 'check' : 'write',link('创作文案','create/copywriting/copywriting.generate')+link('文案草稿','copy-drafts')+link('技能运行','skills'));
-  void bindContentAgent(ctx, platform);
+  if (showCreation) {
+    sceneDesk(ctx,'copywriting',[
+      {id:'write',label:'内容创作',icon:'copywriting',body:integrationSlot('ecommerce-content-agent')},
+      {id:'check',label:'平台校验',icon:'tasks',body:rulesPane},
+    ], ctx.args[0] ? 'check' : 'write',link('创作文案','create/copywriting/copywriting.generate')+link('文案草稿','copy-drafts')+link('技能运行','skills'));
+    void bindContentAgent(ctx, platform);
+  } else {
+    ctx.html(heading('文案校验') + rulesPane);
+  }
   ctx.submit('copy-rules',async data=>{
     const body={revision:rules?.revision ?? 0,titleLimit:Number(data.get('titleLimit')),
       sellingPointLimit:Number(data.get('sellingPointLimit')),forbiddenPhrases:lines(data.get('forbiddenPhrases'))};
     await ctx.api(url,{method:'PUT',body});
-    toast('平台规则已保存');
+    ctx.notify('平台规则已保存');
     ctx.reload();
   });
   const edit=document.querySelector('[data-form="copy-review"]');
   if(!edit)return;
-  if (ctx.args[1] === 'from' && ctx.args[2]) {
+  if (showCreation && ctx.args[1] === 'from' && ctx.args[2]) {
     const task = await ctx.api('/v1/tasks/' + encodeURIComponent(ctx.args[2]));
     if (!ctx.active()) return;
     if (task.capabilityId !== 'copywriting.content-package' || task.state !== 'succeeded' || task.result?.platform !== platform) throw new Error('该任务没有此平台可校验的文案。');

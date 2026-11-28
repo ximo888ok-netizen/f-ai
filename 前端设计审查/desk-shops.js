@@ -20,7 +20,10 @@ export function shopPane(ctx,directory,kind) {
   const platforms=kind==='customer'?['pinduoduo','doudian','taobao']:Object.keys(platformNames).filter(k=>k!=='douyin');
   const records=directory.items.map(s=>{
     const canAuth=owner && s.source==='managed' && s.platform==='taobao' && s.enabled && directory.taobaoOAuth;
-    return '<article class="shop-record"><span class="scene-tile-icon">'+studioIcon('desk')+'</span><div><strong>'+h(s.name)+'</strong><small>'+h(platformNames[s.platform])+' · '+h(stateLabel(s,kind))+'</small></div>'+
+    const status = ctx.merchant && s.enabled
+      ? '经营数据：' + stateLabel(s,'commerce') + ' · 客服：' + stateLabel(s,'customer')
+      : stateLabel(s,kind);
+    return '<article class="shop-record"><span class="scene-tile-icon">'+studioIcon('desk')+'</span><div><strong>'+h(s.name)+'</strong><small>'+h(platformNames[s.platform] ?? s.platform)+' · '+h(status)+'</small></div>'+
       (canAuth?'<div class="shop-record-tools">'+action(s.granted?'重新授权':'授权经营数据','shop-auth',s.id)+'</div>':'')+
       (owner && s.source==='managed'?'<details><summary>管理店铺</summary>'+form('shop-edit-'+s.id,field('店铺名称',input('name','required maxlength="100" value="'+h(s.name)+'"'))+
       field('使用状态',select('enabled',[['yes','启用'],['no','停用并清除本地经营授权']],s.enabled?'yes':'no')),'保存店铺')+'</details>':'')+'</article>';

@@ -67,7 +67,7 @@ async function writeImages(db, draftId, images) {
   }
 }
 
-async function lockDraft(db, key) {
+export async function lockDraft(db, key) {
   const lock = await row(db, 'SELECT id FROM listing_drafts WHERE workspace_id=$1 AND account_id=$2 AND id=$3 FOR UPDATE', key);
   if (!lock) throw notFound('Draft');
   return readDraft(db, key);

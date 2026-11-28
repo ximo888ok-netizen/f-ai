@@ -4,8 +4,8 @@ export const studioRoutes = [
   'tasks', 'commerce', 'drafts', 'products', 'roi', 'schedules', 'projects', 'team', 'resources',
   'customer', 'shops', 'manager', 'inbox', 'account', 'settings', 'admin',
 ];
-export const merchantRoutes = ['overview','workbench','activity','models','credits','knowledge','library','shops',
-  'products','commerce','customer','members','projects','features','connections','feedback','audit'];
+export const merchantRoutes = ['overview','workbench','activity','schedules','models','credits','knowledge','library','copy-review',
+  'rights','shops','products','draft-reviews','commerce','roi','customer','feishu','members','projects','features','connections','feedback','audit'];
 export const categories = [
   'admin/users', 'admin/credits', 'admin/subscriptions', 'admin/models', 'admin/server',
   'chat/new', 'capabilities/skills', 'capabilities/connections', 'data/files',

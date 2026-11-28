@@ -22,7 +22,7 @@ async function routesFrom(page, origin, filename) {
 }
 
 test('Chrome renders all registered business routes and key categories against the served APIs',
-  { skip: !playwrightPath, timeout: 150000 }, async t => {
+  { skip: !playwrightPath, timeout: 210000 }, async t => {
     const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
     let app, browser;
     t.after(async () => {

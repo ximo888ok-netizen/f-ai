@@ -1,4 +1,4 @@
-import { date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, retryKey, select, textarea, toast } from './live.js';
+import { date, field, form, grid, h, heading, input, item, link, list, panel, path, result, retryKey, select, textarea } from './live-ui.js';
 
 const root='/v1/rights/notices';
 const states={
@@ -36,7 +36,7 @@ function submitNotice(ctx,assetId='') {
   ctx.submit('rights-submit',async data=>{
     const body=Object.fromEntries([...data].map(([key,value])=>[key,value.trim()]));
     const saved=await ctx.api(root,{method:'POST',body:{...body,id:key(body)}});
-    toast('权利通知已提交');
+    ctx.notify('权利通知已提交');
     ctx.go('rights/'+saved.id);
   });
 }
@@ -63,7 +63,7 @@ async function noticeDetail(ctx,id) {
         !confirm('确认'+rightsActions[action]+'？')) return;
     const body={action,explanation,revision:record.revision};
     const saved=await ctx.api(target+'/actions',{method:'POST',body:{...body,eventId:key(body)}});
-    toast(states[saved.state] ?? '案件已更新');
+    ctx.notify(states[saved.state] ?? '案件已更新');
     ctx.reload();
   });
 }

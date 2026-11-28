@@ -7,22 +7,28 @@ export const workbenchAreas = [
   ['工作台与插件', 'features', '企业开关和试用范围', [
     ['home','电商工作台'], ['desk','生产工作台'], ['library','插件市场'], ['manager','插件能力'], ['create','创作台']]],
   ['任务与模型', 'activity', '成员用量与执行状态', [
-    ['chat/new','新建任务'], ['models','模型对话'], ['models/voice','语音模型'], ['tasks','任务记录'], ['schedules','定时任务']]],
+    ['chat/new','新建任务'], ['models','模型对话'], ['models/voice','语音模型'], ['tasks','任务记录']]],
+  ['计划执行', 'schedules', '查企业定时任务和派发结果', [['schedules','我的定时任务']]],
   ['图片与视频', 'models', '模型接入与可用参数', [
     ['desk/image','快速生图'], ['desk/image/advanced','高级生图'], ['desk/image/agent','Agent 生图'], ['image-plans','商品组图'],
     ['desk/image/skills','平台图片技能'], ['desk/video','提示词成片'], ['desk/video/quick','智能快创'], ['desk/video/director','智能导演'],
     ['desk/video/skills','视频制作技能'], ['media','图片处理'], ['media/storyboards','视频分镜'], ['media/video','视频导出'], ['psd','分层设计']]],
   ['内容与技能', 'library', '企业专家、专家团和技能', [
-    ['capabilities','专家与专家团'], ['capabilities/skills','技能库'], ['skills','技能运行'], ['desk/copywriting','电商文案'], ['copy-review','文案校验'], ['copy-drafts','我的文案草稿']]],
+    ['capabilities','专家与专家团'], ['capabilities/skills','技能库'], ['skills','技能运行'], ['desk/copywriting','电商文案'], ['copy-drafts','我的文案草稿']]],
+  ['平台文案规范', 'copy-review', '设置规范并校验', [['copy-review','文案校验']]],
   ['知识与素材', 'knowledge', '企业知识及成员授权', [
-    ['data','资料库'], ['resources','知识库'], ['resources/memory/personal','个人记忆'], ['assets','我的素材'], ['rights','素材权利通知']]],
+    ['data','资料库'], ['resources','知识库'], ['resources/memory/personal','个人记忆'], ['assets','我的素材']]],
+  ['素材权利', 'rights', '处理企业素材通知', [['rights','素材权利通知']]],
   ['店铺与台账', 'commerce', '经营数据与台账', [
-    ['shops','店铺运营'], ['commerce','运营台账'], ['roi','收益测算']]],
+    ['shops','店铺运营'], ['commerce','运营台账']]],
+  ['经营测算', 'roi', '计算投放收益', [['roi','收益测算']]],
   ['商品资料', 'products', '管理商品与分类', [['products','商品档案'], ['products/categories','商品分类'],
-    ['products/transfers','导入与导出'], ['drafts','我的商品草稿'], ['drafts/quality','草稿检查']]],
+    ['products/transfers','导入与导出']]],
+  ['商品草稿交审', 'draft-reviews', '审核已提交的商品资料', [['drafts','我的商品草稿'], ['drafts/quality','草稿检查']]],
   ['客服接待', 'customer', '接待与快捷话术', [['customer','客服工作台'], ['customer/replies','快捷话术']]],
   ['消息与连接', 'connections', '企业连接与服务状态', [
-    ['capabilities/connections','工作台连接器'], ['feishu','飞书消息'], ['cloud-assets','网盘备份'], ['inbox','我的消息']]],
+    ['capabilities/connections','工作台连接器'], ['cloud-assets','网盘备份'], ['inbox','我的消息']]],
+  ['飞书接待', 'feishu', '查看消息与回复结果', [['feishu','飞书消息']]],
   ['成员与项目', 'projects', '项目授权与成员协作', [
     ['team','企业成员'], ['projects','我的项目']]],
   ['账号与积分', 'credits', '成员额度与积分流水', [

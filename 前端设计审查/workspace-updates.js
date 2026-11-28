@@ -37,6 +37,7 @@ const sharedResources = [
   'merchant','admin/workspace','members','projects','invitations','tasks','desk-shops','library','plugins',
   'knowledge/bases','credits/members','feedback','voice/realtime/sessions','studio/products',
   'studio/categories','studio/transfers','studio/pinduoduo','customer-service/quick-replies',
+  'copywriting/rules','schedules',
 ].map(resource => '/v1/' + resource);
 function updates() {
   if (!channel && typeof window !== 'undefined' && window.BroadcastChannel) {
@@ -47,7 +48,8 @@ function updates() {
 
 export function publishWorkspaceUpdate(workspaceId, path, method) {
   if (!workspaceId || !['POST','PUT','PATCH','DELETE'].includes(method)) return;
-  if (!sharedResources.some(root => path === root || path.startsWith(root + '/'))) return;
+  const submittedDraft = /^\/v1\/studio\/pinduoduo-drafts\/[0-9a-f-]+\/reviews$/i.test(path);
+  if (!submittedDraft && !sharedResources.some(root => path === root || path.startsWith(root + '/'))) return;
   const addedModel = method === 'POST' && path === '/v1/merchant/models';
   try { updates()?.postMessage({workspaceId, merchant:Boolean(document.querySelector('#merchantContent')), addedModel}); } catch { /* Saving already succeeded. */ }
 }

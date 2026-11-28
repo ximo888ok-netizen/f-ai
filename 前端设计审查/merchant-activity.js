@@ -7,6 +7,7 @@ const states = { queued: '排队中', running: '执行中', succeeded: '成功',
 const tones = { succeeded: 'success', failed: 'error', running: 'progress', active: 'progress' };
 const noModel = { local: '本地处理', gateway: '网关执行（模型未记录）' };
 const limit = 25;
+const taskIdPattern = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 
 function filtersForm(filters, plugins) {
   const control = (name, attrs) => input(name, attrs + ' value="' + h(filters[name]) + '"');
@@ -15,6 +16,7 @@ function filtersForm(filters, plugins) {
     field('状态', select('state', [['', '全部状态'], ...Object.entries(states)], filters.state)) +
     field('功能分类', select('pluginId', [['', '全部分类'], ...plugins.map(p => [p.id, p.name])], filters.pluginId)) +
     field('模型标识', control('modelId', 'maxlength="256"')) +
+    field('任务编号', control('taskId', 'type="search" maxlength="36" pattern="' + taskIdPattern + '" title="输入完整任务编号"')) +
     field('提交日期起', control('start', 'type="date"')) + field('提交日期止', control('end', 'type="date"')) +
     filterActions('筛选','activity-reset',Object.values(filters).some(Boolean)) + '</form>';
 }
@@ -45,8 +47,9 @@ function taskCells(task, pluginNames) {
 }
 
 export async function activityPage(ctx) {
-  const filters = ctx.state.activityFilters ?? {};
-  const offset = ctx.state.activityOffset ?? 0;
+  const linkedTaskId = ctx.args[0];
+  const filters = linkedTaskId ? { taskId: linkedTaskId } : ctx.state.activityFilters ?? {};
+  const offset = linkedTaskId ? 0 : ctx.state.activityOffset ?? 0;
   const { start, end, ...apiFilters } = filters;
   const query = new URLSearchParams({ ...apiFilters, limit, offset });
   if (start) query.set('from', dayBoundary(start));
@@ -67,9 +70,9 @@ export async function activityPage(ctx) {
     if (next.start && next.end && next.start > next.end) { ctx.notify('结束日期应等于或晚于开始日期。'); return; }
     ctx.state.activityFilters = next;
     ctx.state.activityOffset = 0;
-    ctx.reload();
+    ctx.go('activity');
   });
-  ctx.click('activity-reset', () => { ctx.state.activityFilters = {}; ctx.state.activityOffset = 0; ctx.reload(); });
+  ctx.click('activity-reset', () => { ctx.state.activityFilters = {}; ctx.state.activityOffset = 0; ctx.go('activity'); });
   ctx.click('activity-page', value => { ctx.state.activityOffset = Number(value); ctx.reload(); });
   ctx.click('refresh-activity', () => ctx.reload());
 }

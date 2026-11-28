@@ -18,7 +18,10 @@ export const auditActions = {
   'project.updated': '更新项目',
   'project.access-granted': '授予项目访问权限',
   'project.access-revoked': '撤销项目访问权限',
-  'feedback.replied': '回复成员反馈'
+  'feedback.replied': '回复成员反馈',
+  'draft-review.submitted': '提交商品草稿审核',
+  'draft-review.approved': '通过商品草稿审核',
+  'draft-review.returned': '退回商品草稿'
 };
 
 async function models(ctx) {

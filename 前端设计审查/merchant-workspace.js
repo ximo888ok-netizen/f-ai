@@ -2,7 +2,7 @@ import { workspaceAction, workspaceData } from './admin-workspace.js';
 import { openAdminDialog } from './admin-forms.js';
 import { overviewView } from './admin-layout.js';
 import { creditsView, memberLimitsView, modelsView } from './admin-views.js';
-import { action, retryKey } from './live-ui.js';
+import { action, grid, item, link, panel, retryKey } from './live-ui.js';
 import { openMerchantModelDialog } from './merchant-model-dialog.js';
 import { sectionTitle } from './merchant-ui.js';
 
@@ -13,9 +13,22 @@ function show(ctx, title, body, tools = action('重新读取', 'workspace-refres
 }
 
 export async function overviewPage(ctx) {
-  const data = await workspaceData(ctx, 'overview');
+  const signals = [
+    ['商品草稿', 'draft-reviews', '/v1/merchant/draft-reviews?status=pending&limit=1', '有待审核的草稿', '暂无待审草稿'],
+    ['定时任务', 'schedules/failed', '/v1/merchant/schedules?state=failed&limit=1', '有派发失败记录', '暂无派发失败记录'],
+    ['成员反馈', 'feedback/pending', '/v1/merchant/feedback?state=pending&limit=1', '有待回复的反馈', '暂无待回复反馈'],
+  ];
+  const [data, results] = await Promise.all([
+    workspaceData(ctx, 'overview'),
+    Promise.allSettled(signals.map(([, , endpoint]) => ctx.api(endpoint))),
+  ]);
   if (!ctx.active()) return;
-  show(ctx, '工作区总览', overviewView(data), '');
+  const followUp = signals.map(([title, route, , ready, empty], index) => {
+    const result = results[index];
+    const status = result.status === 'fulfilled' ? (result.value.items.length ? ready : empty) : '暂时无法读取';
+    return item(title, status, link('查看' + title, route));
+  });
+  show(ctx, '工作区总览', panel('需要跟进', grid(...followUp)) + overviewView(data), '');
   ctx.click('admin-action', () => ctx.reload());
 }
 

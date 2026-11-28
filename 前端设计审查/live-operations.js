@@ -132,7 +132,8 @@ export async function operationsPage(ctx) {
   if (!ctx.manager) { ctx.html(heading('拼多多运营') + notice('店铺业务台账由工作区所有者或管理员管理。')); return; }
   const [id,kind,view,key] = ctx.args;
   const books = await ctx.all(root + '/books');
-  if (!id || id==='shops') {
+  const workbenchTabs = ['query','report','books','shops'];
+  if (!id || (ctx.merchant ? workbenchTabs.includes(id) : id === 'shops')) {
     const directory=await storesFor(ctx);
     if(!ctx.active())return;
     const ledger=grid(panel('拼多多店铺台账',list(books,b => item(b.name,'',link('打开台账','commerce/' + b.id)),'还没有台账。创建后可以录入或导入业务记录。')),
@@ -143,7 +144,7 @@ export async function operationsPage(ctx) {
       {id:'report',label:'经营日报',icon:'tasks',body:integrationSlot('mcp-cn-commerce')},
       {id:'books',label:'运营台账',icon:'data',count:books.length,body:ledger},
       {id:'shops',label:'店铺管理',icon:'desk',count:directory.items.length,body:shopPane(ctx,directory,'commerce')},
-    ],id==='shops'?'shops':'query',link('投放收益测算','roi'));
+    ],id || (ctx.merchant && !directory.items.some(shop => shop.commerce) ? 'books' : 'query'),link('投放收益测算','roi'));
     bindShopPane(ctx,directory);
     void bindCommerceSdk(ctx,directory);
     ctx.submit('book',async f => { const book = await ctx.api(root + '/books',{method:'POST',body:{name:f.get('name')}}); ctx.go('commerce/' + book.id); });

@@ -8,7 +8,7 @@ import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
 import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js';
-import { bindFormShortcuts, labelScrollableTables, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
+import { bindFormShortcuts, labelScrollableTables, merchantGroups, merchantIcons, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
 
@@ -25,26 +25,24 @@ const pages = {
   overview: ['工作区总览', ctx => import('./merchant-workspace.js').then(m => m.overviewPage(ctx))],
   workbench: ['前台功能', workbenchPage],
   activity: ['任务与模型用量', ctx => import('./merchant-activity.js').then(m => m.activityPage(ctx))],
+  schedules: ['定时任务', ctx => import('./merchant-schedules.js').then(m => m.schedulesPage(ctx))],
   models: ['模型管理', ctx => import('./merchant-workspace.js').then(m => m.modelsPage(ctx))],
   credits: ['积分与额度', ctx => import('./merchant-workspace.js').then(m => m.creditsPage(ctx))],
   knowledge: ['企业知识库', ctx => import('./merchant-knowledge.js').then(m => m.knowledgePage(ctx))],
   library: ['专家与技能', ctx => import('./merchant-library.js').then(m => m.libraryPage(ctx))],
+  'copy-review': ['文案校验', ctx => import('./live-copy-review.js').then(m => m.merchantCopyReviewPage(ctx))],
+  rights: ['素材权利通知', ctx => import('./live-rights.js').then(m => m.rightsPage(ctx))],
   shops: ['店铺管理', shopsPage],
   products: ['商品档案', ctx => import('./live-products.js').then(m => m.productPages.products(ctx))],
+  'draft-reviews': ['商品草稿审核', ctx => import('./merchant-draft-review.js').then(m => m.draftReviewsPage(ctx))],
   commerce: ['经营与台账', ctx => import('./live-operations.js').then(m => m.operationsPage(ctx))],
+  roi: ['投放收益测算', ctx => import('./live-products.js').then(m => m.productPages.roi(ctx))],
   customer: ['客服工作台', ctx => import('./live-customer.js').then(m => m.customerPage(ctx))],
+  feishu: ['飞书消息', ctx => import('./live-connectors.js').then(m => m.feishuPage(ctx))],
   feedback: ['意见反馈', ctx => import('./merchant-feedback.js').then(m => m.feedbackPage(ctx))],
   members: ['成员与邀请', membersPage], projects: ['项目管理', projectsPage], features: ['功能管理', featuresPage],
   connections: ['项目接入', connectionsPage], audit: ['操作记录', auditPage],
 };
-const groups = [
-  ['工作台', ['overview','workbench','activity']],
-  ['生产与资源', ['models','features','knowledge','library']],
-  ['店铺经营', ['shops','products','commerce','customer']],
-  ['企业管理', ['members','projects','credits','connections','feedback','audit']],
-];
-const icons = {overview:'operations',workbench:'desk',activity:'tasks',models:'connections',credits:'lines',
-  knowledge:'book',library:'capabilities',shops:'products',commerce:'operations',customer:'service',projects:'data',feedback:'service',audit:'tasks'};
 
 // Shared business forms use the same hash routes in both shells. Personal tools open in the workbench.
 const customerTools = new Set(workbenchAreas.flatMap(([, , , links]) => links.map(([id]) => id.split('/')[0])));
@@ -161,7 +159,7 @@ function makeContext(controller, workspace, args, account) {
   }
   return {
     active, api, signal, workspace, account, args, state, reload, go, notify: flash,
-    manager: canManage(workspace ?? {}), enterprise: workspace?.kind === 'enterprise',
+    manager: canManage(workspace ?? {}), enterprise: workspace?.kind === 'enterprise', merchant: true,
     async all(endpoint) {
       const items = [];
       const divider = endpoint.includes('?') ? '&' : '?';
@@ -198,11 +196,11 @@ function updateMenu(workspaces, workspace, page) {
   workspaceSelect.replaceChildren(...temporary.firstElementChild.children);
   workspaceSelect.value = workspace.id;
   document.querySelector('#merchantRole').textContent = roleNames[workspace.role];
-  nav.innerHTML = groups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
+  nav.innerHTML = merchantGroups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
     '"><span aria-hidden="true">' + h(label) + '</span>' + ids.map(id =>
     '<a class="navitem' + (id === page ? ' active' : '') + '" href="#' + id + '"' +
-    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(icons[id] ?? id) + '<span>' + h(pages[id][0]) + '</span></a>').join('') + '</div>').join('') + findNavigation;
-  pageSelect.replaceChildren(...groups.map(([label, ids]) => {
+    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(merchantIcons[id] ?? id) + '<span>' + h(pages[id][0]) + '</span></a>').join('') + '</div>').join('') + findNavigation;
+  pageSelect.replaceChildren(...merchantGroups.map(([label, ids]) => {
     const group = document.createElement('optgroup');
     group.label = label;
     group.append(...ids.map(id => new Option(pages[id][0], id, false, id === page)));
@@ -218,7 +216,7 @@ async function render() {
   const [route, ...args] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(pages, route) ? route : 'members';
   sharedLinks.disconnect();
-  if (['products','commerce','customer'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
+  if (['products','commerce','customer','copy-review','rights','feishu'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
   if (!session) { main.removeAttribute('aria-busy'); renderedLocation = undefined; return login(anonymous); }
   main.setAttribute('aria-busy', 'true');

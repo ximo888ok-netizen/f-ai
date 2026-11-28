@@ -1,6 +1,7 @@
 import { searchable } from './live-record-tools.js';
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, toast, uid } from './live.js';
 import { uploadMedia } from './live-workspace.js';
+import { bindDraftReviews, draftReviewPanel } from './live-draft-review.js';
 
 const endpoint = '/v1/studio/pinduoduo-drafts';
 const roles = [['main','主图'], ['sku','规格图'], ['detail','详情图']];
@@ -171,6 +172,7 @@ export async function listingDrafts(ctx) {
     priceField(draft.priceMinor) + stockField(draft.stock) + '</fieldset>' +
     '<div data-variant-list>' + draft.variants.map(v => variantFields(v, imageOptions)).join('') + '</div>' +
     action('添加规格', 'add-variant');
+  const showReviews = ctx.enterprise && draft.revision > 0;
   ctx.html(heading(draft.revision ? draft.title : '新建拼多多商品草稿',
     draft.revision ? '工作台草稿 · 最近保存于 ' + date(draft.updatedAt) : '选好主图并填写标题即可保存，其余信息可稍后补充。') +
     link('返回草稿列表', 'drafts') +
@@ -178,7 +180,8 @@ export async function listingDrafts(ctx) {
       panel('上传商品图片', form('draft-upload', field('用途', select('role', roles, 'main')) +
         field('图片', input('file', 'type="file" required accept=".jpg,.jpeg,.png"')) +
         field('素材来源', input('source', 'required maxlength="200"')), '上传并选用')),
-      panel('商品信息与图片', form('save-draft', fields, '保存到工作台草稿'))));
+      panel('商品信息与图片', form('save-draft', fields, '保存到工作台草稿'))) +
+      (showReviews ? draftReviewPanel(draft) : ''));
 
   const editor = document.querySelector('[data-form="save-draft"]');
   const preview = editor.querySelector('[data-draft-preview]');
@@ -257,5 +260,5 @@ export async function listingDrafts(ctx) {
     const saved = await ctx.api(endpoint + '/' + path(draft.id), { method: 'PUT', body });
     if (ctx.active()) { toast('已保存到工作台草稿'); ctx.go('drafts/' + saved.id); }
   });
-  await showMain();
+  await Promise.all([showMain(), showReviews ? bindDraftReviews(ctx, draft, endpoint + '/' + path(draft.id) + '/reviews') : null]);
 }

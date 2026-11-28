@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { workbenchAreas } from '../../前端设计审查/merchant-workbench.js';
+import { merchantGroups } from '../../前端设计审查/merchant-ui.js';
 import { studioRoutes, merchantRoutes } from '../test-support/studio-routes.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
@@ -14,6 +15,7 @@ test('the merchant directory covers every customer route with an existing manage
     for (const [path] of entries) mapped.add(path.split('/')[0]);
   }
   assert.deepEqual([...mapped].sort(),[...customer].sort());
+  assert.deepEqual(merchantGroups.flatMap(([,routes])=>routes).sort(),[...merchantRoutes].sort());
 });
 
 test('separate workbench and merchant tabs share shops and explicitly delivered feedback', {
@@ -85,10 +87,20 @@ test('separate workbench and merchant tabs share shops and explicitly delivered 
 });
 
 test('merchant product, operations and customer editors use the front-end business records', {
-  skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout:180000,
+  skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout:240000,
 }, async t => {
   const {page,origin,read} = await createStudioFixture(t);
-  page.setDefaultTimeout(30000);
+  page.setDefaultTimeout(60000);
+  await page.goto(origin+'/merchant#overview',{waitUntil:'commit'});
+  await page.getByText('暂无待审草稿',{exact:true}).waitFor();
+  const failedSchedules = '**/v1/merchant/schedules?state=failed&limit=1';
+  await page.route(failedSchedules, route=>route.fulfill({status:503,json:{message:'temporarily unavailable'}}));
+  await page.reload({waitUntil:'commit'});
+  await page.getByText('暂时无法读取',{exact:true}).waitFor();
+  assert.equal(await page.getByText('暂无派发失败记录',{exact:true}).count(),0);
+  await page.unroute(failedSchedules);
+  await page.getByRole('link',{name:'查看商品草稿',exact:true}).click({noWaitAfter:true});
+  await page.getByRole('heading',{name:'商品草稿审核',exact:true}).waitFor();
   await page.goto(origin+'/merchant#products',{waitUntil:'domcontentloaded'});
   const product = page.locator('[data-form=new-product]');
   await product.getByLabel('SKU').fill('MERCHANT-PARITY');
@@ -99,12 +111,22 @@ test('merchant product, operations and customer editors use the front-end busine
   assert.ok(catalog.items.some(p => p.sku === 'MERCHANT-PARITY'));
   assert.equal(await page.getByRole('link',{name:'拼多多草稿',exact:true}).getAttribute('href'),'/#drafts');
   await page.goto(origin+'/merchant#commerce',{waitUntil:'commit'});
-  await page.getByRole('tab',{name:/运营台账/}).click();
   const book = page.locator('[data-form=book]');
   await book.getByLabel('店铺或台账名称').fill('双端经营台账');
   await book.getByRole('button',{name:'创建台账'}).click();
   await page.getByRole('heading',{name:'双端经营台账',exact:true}).waitFor();
   assert.ok((await read('/v1/studio/pinduoduo/books')).items.some(b => b.name === '双端经营台账'));
+  await page.goto(origin+'/merchant#commerce/books',{waitUntil:'commit'});
+  await page.locator('#merchantContent').getByRole('link',{name:'投放收益测算',exact:true}).click();
+  assert.equal(new URL(page.url()).pathname,'/merchant');
+  const roi=page.locator('[data-form=roi]');
+  for (const [name,value] of Object.entries({priceMinor:2000,unitCostMinor:500,units:5,feesMinor:500,adSpendMinor:1000})) {
+    await roi.locator('[name='+name+']').fill(String(value));
+  }
+  const result = page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/studio/roi' && r.request().method()==='POST');
+  await roi.getByRole('button',{name:'计算',exact:true}).click();
+  assert.deepEqual(await (await result).json(),{revenueMinor:10000,productCostMinor:2500,contributionMinor:6000,roas:10});
+  await page.getByRole('heading',{name:'测算结果',exact:true}).waitFor();
   await page.goto(origin+'/merchant#customer/replies',{waitUntil:'commit'});
   const create = page.locator('[data-form=new-reply]');
   await create.getByLabel('标题').fill('商品签收');

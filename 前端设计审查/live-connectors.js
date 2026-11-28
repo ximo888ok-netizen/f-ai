@@ -1,4 +1,4 @@
-import { action, date, field, form, h, heading, item, link, list, notice, panel, path, textarea, toast, uid } from './live.js';
+import { action, date, field, form, h, heading, item, link, list, notice, panel, path, textarea, uid } from './live-ui.js';
 
 const backups='/v1/cloud-assets';
 const channel='/v1/channels/feishu';
@@ -24,7 +24,7 @@ export async function cloudAssetsPage(ctx) {
   });
   ctx.click('cloud-restore',async id=>{
     await ctx.api(backups+'/'+path(id)+'/restore',{method:'POST',body:{confirmed:true}});
-    toast('已恢复到素材库');
+    ctx.notify('已恢复到素材库');
     ctx.go('assets');
   });
 }
@@ -61,7 +61,7 @@ export async function feishuPage(ctx) {
     if (!content) throw new Error('请填写回复内容。');
     if (!draft || draft.content!==content) draft={id:uid(),content};
     await ctx.api(target+'/replies/'+path(draft.id),{method:'PUT',body:{content,confirmed:true}});
-    toast('回复已入队，可刷新查看投递结果');
+    ctx.notify('回复已入队，可刷新查看投递结果');
     ctx.reload();
   });
 }

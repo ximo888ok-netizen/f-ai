@@ -33,12 +33,12 @@ const activityQuery = `WITH activity AS (
       WHEN t.provider_id='voice-turn' AND t.capability_id='model.voice-turn' THEN array_remove(ARRAY[
         t.input#>>'{parameters,transcriptionModelId}',t.input#>>'{parameters,chatModelId}',t.input#>>'{parameters,speechModelId}'
       ],NULL) ELSE ARRAY[]::text[] END AS models
-  FROM tasks t WHERE t.workspace_id=$1
+  FROM tasks t WHERE t.workspace_id=$1 AND ($11::uuid IS NULL OR t.id=$11)
   UNION ALL
   SELECT v.id,v.account_id,'realtime:' || v.id,'models','voice.realtime',
     CASE WHEN (v.state='opening' AND v.close_requested) OR (v.state='active' AND v.expires_at<=now())
       THEN 'closing' ELSE v.state END,v.error_code,v.created_at,NULL,'realtime',ARRAY[v.model]
-  FROM realtime_voice_sessions v WHERE v.workspace_id=$1
+  FROM realtime_voice_sessions v WHERE v.workspace_id=$1 AND $11::uuid IS NULL
 ), billed AS (
   SELECT a.id,a.account_id AS "memberId",m.display_name AS "memberName",a.plugin_id AS "pluginId",a.capability_id AS "capabilityId",
     a.execution,a.models AS "modelIds",a.state,
@@ -68,14 +68,14 @@ export function registerMerchantActivity(app, db) {
   route(app, 'GET', '/v1/merchant/activity', {
     manager: true, enterprise: true, tags: ['Merchant'], summary: 'List enterprise task and realtime session usage with credit ledger totals',
     querystring: object({ ...page.properties, member: text(100), state, pluginId: text(100), modelId: text(256),
-      from: timestamp, until: timestamp }, []),
+      from: timestamp, until: timestamp, taskId: uuid }, []),
     response: { 200: object({ items: array(record, 100), totals: object({ count: tally, reserved: tally, settled: tally, released: tally }),
       plugins: array(object({ id: text(100), name: text(100) }), 100) }) },
   }, async request => {
-    const { member, state, pluginId, modelId, from, until } = request.query;
+    const { member, state, pluginId, modelId, from, until, taskId } = request.query;
     if (from && until && Date.parse(from) >= Date.parse(until)) throw invalid('Choose an end date after the start date');
     const report = await row(db, activityQuery, [request.context.workspaceId, member?.trim() || null, state ?? null, pluginId ?? null,
-      modelId ?? null, from ?? null, until ?? null, ...paginate(request.query), publicErrors]);
+      modelId ?? null, from ?? null, until ?? null, ...paginate(request.query), publicErrors, taskId ?? null]);
     return { ...report, plugins: directory, items: report.items.map(item => ({ ...item,
       capabilityName: item.execution === 'realtime' ? '实时语音' : catalog.get(item.capabilityId)?.name ?? item.capabilityId })) };
   });

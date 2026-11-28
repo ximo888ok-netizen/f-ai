@@ -4,6 +4,8 @@ import { registerMerchantConnections } from './merchant-connections.js';
 import { registerMerchantModels } from './merchant-models.js';
 import { registerMerchantMembers } from './merchant-members.js';
 import { registerMerchantActivity } from './merchant-activity.js';
+import { registerMerchantSchedules } from './merchant-schedules.js';
+import { registerMerchantDraftReview } from './merchant-draft-review.js';
 import { registerMerchantAudit } from './merchant-audit.js';
 import { featureReleases, registerMerchantFeatures, requireFeature } from './merchant-features.js';
 import { registerProjects } from './merchant-projects.js';
@@ -165,6 +167,8 @@ export async function buildApp({
   });
   registerMerchantMembers(app, db);
   registerMerchantActivity(app, workspaceDb);
+  registerMerchantSchedules(app, workspaceDb);
+  registerMerchantDraftReview(app, workspaceDb);
   registerMerchantAudit(app, db, workspaceDb);
   registerMerchantFeatures(app, workspaceDb, providers, releases);
   registerProjects(app, workspaceDb);

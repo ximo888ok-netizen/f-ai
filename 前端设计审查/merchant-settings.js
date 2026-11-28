@@ -1,6 +1,6 @@
 import { bindReadiness } from './merchant-readiness.js';
 import { auditActions } from './admin-workspace.js';
-import { action, date, field, form, h, input, item, list, notice, panel, path, select } from './live-ui.js';
+import { action, date, field, form, h, input, item, link, list, notice, panel, path, select } from './live-ui.js';
 import { badge, filterActions, logs, rowActions, sectionTitle } from './merchant-ui.js';
 
 function releaseControl(feature) {
@@ -60,7 +60,8 @@ const connectorNames = { model: '模型别名', feishu: '飞书', webdav: '网�
 export async function connectionsPage(ctx) {
   const { items } = await ctx.api('/v1/merchant/connections');
   const owner = ctx.workspace.role === 'owner';
-  ctx.html(sectionTitle('项目接入', '查看已由部署方提供的服务，按企业启用、检查或断开。') + panel('可管理的接入',
+  const tools = rowActions(link('管理模型','models'),link('管理店铺','shops'),link('查看飞书消息','feishu'));
+  ctx.html(sectionTitle('项目接入', '按企业检查和管理已配置的服务。', tools) + panel('可管理的接入',
     list(items, (connection, index) => item(connection.name, connectorNames[connection.kind] + ' · 最近检查 ' + date(connection.checkedAt),
       '<div class="merchant-feature-state">' + badge(connection.enabled ? 'active' : '已断开') +
         badge(connection.canCheck ? connection.checkState : '凭据由部署方管理') + '</div>' +
