@@ -5,7 +5,7 @@ import { mountStudioAuth } from './studio-auth.js';
 import { dashboard } from './live-home.js';
 import { agentHome } from './live-agent-home.js';
 import { workspaceNavigation } from './live-navigation.js';
-import { adminPage, canOpenAdmin, forgetAdminCredentials } from './studio-admin.js';
+import { adminPage, forgetAdminCredentials } from './studio-admin.js';
 import { bindAccountMenu } from './live-account-menu.js';
 import { capabilityCenter } from './live-capability-center.js';
 import { dataCenter } from './live-data-center.js';
@@ -169,7 +169,7 @@ function viewContext(controller, routeArgs, section) {
   const active = () => !controller.signal.aborted;
   const ctx = {
     args: routeArgs, section, workspaces: session?.workspaces ?? [], workspace: selected, account: session?.account, active, signal: controller.signal,
-    navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => id !== 'admin' || canOpenAdmin(selected)).map(([id,[label]])=>[label,id])),
+    navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => id !== 'admin').map(([id,[label]])=>[label,id])),
     manager: selected?.role === 'owner' || selected?.role === 'admin',
     enterprise: selected?.kind === 'enterprise',
     api: (url, options) => request(url, { signal: controller.signal, workspaceId: selected?.id, ...options }),

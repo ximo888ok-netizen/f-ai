@@ -348,4 +348,4 @@ GATEWAY_URL、GATEWAY_TOKEN 和 GATEWAY_CAPABILITIES 配合使用。只有运维
 
 微信适配范围为公众号安全模式和企业微信自建应用的文本消息。部署方用 `WECHAT_BINDINGS_JSON` 配置渠道、连接别名、工作区、接收标识、两项密钥的环境变量名和被动回复文本。公众号的 `receiver` 为 AppID、`recipient` 为公众号原始 ID；企业微信的 `channel` 为 `wecom`，两者均填 CorpID，另填 `agentId`。回调地址为 `/v1/channels/{wechat或wecom}/{别名}/callback`。GET 完成绑定验证，POST 验签解密、按企业和消息编号去重、保存接收文本并加密返回配置好的确认消息。管理者可从 `GET /v1/channels/{渠道}/inbox` 查询绑定状态、消息和回复内容；外部是否收到被动回复由渠道端核实。飞书继续使用已有的人工确认回复队列。[企业微信回调示例](https://github.com/sbzhu/weworkapi_python/blob/master/callback/WXBizMsgCrypt.py)
 
-工作台管理员页面、演示数据与自建服务接口见 [管理员控制台](ADMIN_CONSOLE.md)。
+管理员控制台的直达地址、工作区权限与自建服务接口见 [管理员控制台](ADMIN_CONSOLE.md)。

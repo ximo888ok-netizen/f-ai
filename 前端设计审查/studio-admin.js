@@ -4,7 +4,7 @@ import {
   canOpenAdmin,
   adminData,
   adminAction,
-  adminStorageKey,
+  connectionStorageKey,
   connection,
   saveConnection,
   usesMemory,
@@ -12,12 +12,8 @@ import {
   workspaceContracts
 } from './admin-data.js';
 import { openAdminDialog } from './admin-forms.js';
+import { control, tabLink, shell, overviewView } from './admin-layout.js';
 import {
-  control,
-  connectionNames,
-  tabLink,
-  shell,
-  overviewView,
   usersView,
   userRows,
   creditsView,
@@ -35,43 +31,6 @@ const pages = {
   subscriptions: subscriptionsView,
   models: modelsView
 };
-const localDescription = '本地演示数据仅保存在当前浏览器，按账号和工作区隔离。';
-
-export function adminEntry(ctx) {
-  if (!canOpenAdmin(ctx.workspace)) return '';
-  const mode = connection(ctx).mode;
-  return (
-    '<section class="admin-entry-card"><div class="admin-entry-info"><span class="admin-entry-kicker">' +
-    h(connectionNames[mode]) +
-    '</span><h2 class="admin-entry-title">管理员控制台</h2>' +
-    '<p class="admin-entry-desc" data-admin-summary aria-live="polite">正在读取管理摘要…</p><nav class="admin-entry-shortcuts" aria-label="管理快捷入口">' +
-    Object.keys(tabs)
-      .filter((k) => k !== 'overview')
-      .map((k) => tabLink(k))
-      .join('') +
-    '</nav></div><div class="admin-entry-actions">' +
-    '<a class="adm-btn primary" href="#admin">进入管理员控制台 →</a></div></section>'
-  );
-}
-export async function updateAdminEntry(ctx) {
-  if (!canOpenAdmin(ctx.workspace)) return;
-  const node = document.querySelector('[data-admin-summary]');
-  if (!node) return;
-  try {
-    const { totals } = await adminData(ctx, 'overview');
-    if (ctx.active())
-      node.textContent =
-        (connection(ctx).mode === 'demo' ? '本地演示就绪' : '后台已连接') +
-        ' · ' +
-        totals.users +
-        ' 位用户 · ' +
-        totals.models +
-        ' 个启用模型';
-  } catch (e) {
-    if (ctx.active()) node.textContent = e.message;
-  }
-}
-
 function exportConfig(ctx) {
   const conf = connection(ctx);
   const contents = JSON.stringify({ ...conf, endpoints: conf.mode === 'workspace' ? workspaceContracts : contracts }, null, 2);
@@ -124,10 +83,8 @@ export async function adminPage(ctx) {
         '</div>';
     }
     const note = usesMemory(ctx)
-      ? '浏览器存储不可用，本次更改只保留到页面关闭。'
-      : connection(ctx).mode === 'demo'
-        ? localDescription
-        : '';
+      ? '浏览器存储不可用，本次连接配置只保留到页面关闭。'
+      : '';
     ctx.html(shell(ctx, tab, body, [message, note].filter(Boolean).join(' ')));
     const area = root();
     area.addEventListener('input', (e) => {
@@ -216,20 +173,17 @@ export async function adminPage(ctx) {
   window.addEventListener(
     'storage',
     (event) => {
-      if (
-        event.key === adminStorageKey(ctx) ||
-        event.key === adminStorageKey(ctx).replace(/:data$/, ':connection')
-      ) {
+      if (event.key === connectionStorageKey(ctx)) {
         if (document.querySelector('.admin-dialog[open]')) refreshAfterDialog = true;
         else void draw();
       }
     },
     { signal: ctx.signal }
   );
-  if (tab === 'overview' && connection(ctx).mode !== 'demo') {
+  if (tab === 'overview') {
     let updating = false;
     const refresh = async () => {
-      if (updating || document.hidden || !ctx.active() || connection(ctx).mode === 'demo') return;
+      if (updating || document.hidden || !ctx.active()) return;
       updating = true;
       try {
         await draw();

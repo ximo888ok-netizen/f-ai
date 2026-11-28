@@ -48,4 +48,9 @@ test('customer HTML and scripts contain no merchant dashboard destinations', asy
     assert.ok(!/["'`]\/(?:merchant|platform-admin)(?:[#/?"'`]|$)|id="merchantLink"/.test(response.body), file + ' exposes an admin destination');
   }
   assert.equal((await app.inject({url:'/merchant'})).statusCode,200);
+  for (const url of ['/', '/studio/live-account-menu.js', '/studio/live-settings.js']) {
+    const response = await app.inject({url});
+    assert.doesNotMatch(response.body, /data-account-admin|adminEntry\(|href=["']#admin/);
+  }
+  assert.equal((await app.inject({url:'/studio/admin-demo.js'})).statusCode,404);
 });

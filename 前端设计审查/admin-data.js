@@ -1,5 +1,7 @@
-import { applyDemo, initialDemo, overview } from './admin-demo.js';
 import { workspaceAction, workspaceData } from './admin-workspace.js';
+
+export const roles = { superadmin: '超级管理员', admin: '管理员', member: '普通成员' };
+export const modelKinds = { llm: 'LLM', image: 'Image', video: 'Video' };
 
 export const tabs = {
   overview: '总览',
@@ -14,17 +16,13 @@ export const canOpenAdmin = (workspace) =>
 const defaults = { mode: 'workspace', baseUrl: '', auth: 'bearer', webhook: '', timeout: 10000 };
 const memory = new Map(),
   volatile = new Set(),
-  credentials = new Map(),
-  modelKeys = new Map(),
-  queues = new Map();
+  credentials = new Map();
 const scope = (ctx) => 'fai.admin.v1:' + ctx.account.id + ':' + ctx.workspace.id;
 export function forgetAdminCredentials() {
   credentials.clear();
-  modelKeys.clear();
 }
-export const modelKey = (ctx, id) => modelKeys.get(scope(ctx) + ':' + id) || '';
-export const adminStorageKey = (ctx) => scope(ctx) + ':data';
-export const usesMemory = (ctx) => volatile.has(adminStorageKey(ctx)) || volatile.has(scope(ctx) + ':connection');
+export const connectionStorageKey = ctx => scope(ctx) + ':connection';
+export const usesMemory = ctx => volatile.has(connectionStorageKey(ctx));
 
 function read(key, fallback) {
   if (!volatile.has(key)) {
@@ -52,30 +50,10 @@ function write(key, value) {
     }
   }
 }
-function demo(ctx) {
-  return read(adminStorageKey(ctx), () => initialDemo(ctx.account));
+export function connection(ctx) {
+  const saved = read(connectionStorageKey(ctx), () => defaults);
+  return saved?.mode === 'workspace' || saved?.mode === 'remote' ? { ...defaults, ...saved } : { ...defaults };
 }
-function mutate(ctx, action, data) {
-  const key = adminStorageKey(ctx);
-  const commit = () => {
-    if (!ctx.active()) throw new DOMException('操作已取消', 'AbortError');
-    const state = structuredClone(demo(ctx));
-    const message = applyDemo(state, ctx.account, action, data);
-    write(key, state);
-    if (action === 'model' && data.apiKey) {
-      const model = state.models.find((m) => m.name === data.name && m.modelId === data.modelId);
-      modelKeys.set(scope(ctx) + ':' + model.id, data.apiKey);
-    }
-    if (action === 'model-delete') modelKeys.delete(scope(ctx) + ':' + data.id);
-    return message;
-  };
-  if (navigator.locks) return navigator.locks.request(key, commit);
-  const job = (queues.get(key) || Promise.resolve()).catch(() => {}).then(commit);
-  queues.set(key, job);
-  return job;
-}
-
-export const connection = (ctx) => ({ ...defaults, ...read(scope(ctx) + ':connection', () => ({})) });
 export function hasCredential(ctx) {
   const config = connection(ctx),
     saved = credentials.get(scope(ctx));
@@ -103,22 +81,20 @@ export function safeAddress(value) {
 export async function saveConnection(ctx, values) {
   const mode = values.mode,
     auth = values.auth;
-  if (!['workspace', 'demo', 'remote'].includes(mode) || !['bearer', 'secret'].includes(auth))
+  if (!['workspace', 'remote'].includes(mode) || !['bearer', 'secret'].includes(auth))
     throw Error('连接方式无效。');
   const baseUrl = values.baseUrl ? safeAddress(values.baseUrl) : '';
   const webhook = values.webhook ? safeAddress(values.webhook) : '';
   const timeout = Number(values.timeout);
   if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) throw Error('超时范围为 1000–60000 毫秒。');
-  const previous = connection(ctx);
   const credential = credentials.get(scope(ctx));
   const secret =
     values.secret || (credential?.baseUrl === baseUrl && credential.auth === auth ? credential.secret : '');
   if (mode === 'remote' && (!baseUrl || !secret)) throw Error('请填写后台地址及该后台专用的管理员凭据。');
-  if (mode === 'demo' || previous.mode === 'demo') await mutate(ctx, 'config', {});
   if (!ctx.active()) return;
   if (mode === 'remote') credentials.set(scope(ctx), { baseUrl, auth, secret });
   else credentials.delete(scope(ctx));
-  write(scope(ctx) + ':connection', { mode, baseUrl, auth, webhook, timeout });
+  write(connectionStorageKey(ctx), { mode, baseUrl, auth, webhook, timeout });
 }
 
 export const contracts = {
@@ -190,10 +166,6 @@ function assertAccess(ctx) {
 export async function adminData(ctx, tab) {
   assertAccess(ctx);
   if (connection(ctx).mode === 'workspace') return workspaceData(ctx, tab);
-  if (connection(ctx).mode === 'demo') {
-    const state = demo(ctx);
-    return tab === 'overview' ? overview(state) : state;
-  }
   const endpoints = {
     overview: ['overview'],
     users: ['users'],
@@ -235,7 +207,6 @@ const mutations = {
 export async function adminAction(ctx, action, values = {}, operationId) {
   assertAccess(ctx);
   if (connection(ctx).mode === 'workspace') return workspaceAction(ctx, action, values, operationId);
-  if (connection(ctx).mode === 'demo') return mutate(ctx, action, values);
   if (action === 'health') {
     const data = await request(ctx, '/health');
     if (data?.status !== 'ok') throw Error('管理后台未报告健康状态。');

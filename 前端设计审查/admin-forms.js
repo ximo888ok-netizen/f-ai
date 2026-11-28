@@ -1,6 +1,5 @@
 import { h, select } from './live-ui.js';
-import { roles, modelKinds } from './admin-demo.js';
-import { connection, modelKey, safeAddress } from './admin-data.js';
+import { roles, modelKinds, connection, safeAddress } from './admin-data.js';
 
 const fields = {
   user: '用户资料',
@@ -107,7 +106,7 @@ function formContent(action, id, data, ctx) {
       input('modelId', 'Model ID', m.modelId) +
       pick('kind', '类型', Object.entries(modelKinds), m.kind || 'llm') +
       input('baseUrl', 'Base URL', m.baseUrl, 'type="url" required maxlength="2000"') +
-      secret('apiKey', m.hasKey ? 'API Key（留空保留）' : 'API Key', modelKey(ctx, id)) +
+      secret('apiKey', m.hasKey ? 'API Key（留空保留）' : 'API Key') +
       numeric('multiplier', '计费倍率', m.multiplier ?? 1, '.01', '.01') +
       boolean('isDefault', '默认路由', m.isDefault) +
       boolean('enabled', '启用', m.enabled ?? true)
@@ -121,7 +120,6 @@ function formContent(action, id, data, ctx) {
         '运行模式',
         [
           ['workspace', '当前工作台服务'],
-          ['demo', '本地演示'],
           ['remote', '对接自建后端']
         ],
         c.mode

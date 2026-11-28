@@ -1,6 +1,6 @@
 # 工作台管理员控制台
 
-企业工作区的所有者和管理员可从账户菜单或设置与诊断打开 `#admin`。默认使用当前工作台服务，沿用登录会话和工作区权限。可以在服务器配置切换至本地演示或自建服务。之前已保存的模式会继续生效。
+企业工作区所有者和管理员可通过工作台的直达地址 `/#admin` 打开控制台。默认使用当前工作台服务，沿用登录会话和工作区权限。服务器配置中可切换至已授权的自建后台。曾选择本地演示的账号会自动使用当前工作台服务。
 
 ## 当前工作台服务
 
@@ -16,10 +16,6 @@
 所有新增工作区路由使用 Bearer 登录凭据和 `X-Workspace-Id`。读取接口位于 `/v1/admin/workspace/overview`、`/v1/admin/workspace/members` 和 `/v1/admin/workspace/ledger`。积分划转向 `POST /v1/admin/workspace/credits/adjust` 提交 `userId`、带符号的 `delta`、`reason` 和客户端生成的 UUID `operationId`。
 
 模型部署配置支持可选的 `"checkModels": true`，适用于提供 OpenAI 兼容 `GET /models` 列表的 `chat-completions`、`responses` 及 `openai-images` 协议。探测只读取部署者配置的供应商模型列表并核对模型 ID，不会提交生成任务。连通性验证成功后，15 分钟内可以启用该通道。
-
-## 本地演示
-
-演示数据按账号和工作区分开。演示积分、订单、模型与探测结果仅在控制台内生效。调账同时更新演示余额、流水和审计。每次开通或续期增加 30 天并发放当前套餐的月赠积分。
 
 ## 对接自建服务
 
