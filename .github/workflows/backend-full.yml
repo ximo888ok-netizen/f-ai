@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         database: [PGlite, PostgreSQL]
-        group: [core, commerce-platform, catalog-media, navigation, copy]
+        group: [core, commerce-platform, catalog, media, navigation, copy]
     defaults:
       run:
         shell: bash
@@ -127,7 +127,8 @@ jobs:
           for suite in test/*.test.js; do
             case "${suite##*/}" in
               ui-commerce-*|ui-platform-*) group=commerce-platform ;;
-              ui-catalog-*|ui-media-*) group=catalog-media ;;
+              ui-catalog-*) group=catalog ;;
+              ui-media-*) group=media ;;
               ui-navigation-*) group=navigation ;;
               ui-copy-*) group=copy ;;
               *) group=core ;;

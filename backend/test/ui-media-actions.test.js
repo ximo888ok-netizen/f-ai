@@ -209,7 +209,7 @@ test('media actions edit and reorder storyboard shots, open the prompt view and 
   const deleteButton = page.locator('[data-storyboard-delete]');
   const dialog = page.locator('dialog.ui-dialog[open]');
   await deleteButton.click();
-  await act('media.story.delete-cancel', dialog.locator('button[value=cancel]'));
+  await act('media.story.delete-cancel', dialog.getByRole('button', { name: '取消', exact: true }));
   assert.equal((await read(record)).revision, 2);
   await deleteButton.click();
   await act('media.story.delete-confirm', dialog.locator('button[value=confirm]'), { method: 'DELETE', path: record });
@@ -240,7 +240,7 @@ test('media video export switches format controls, rejects out-of-range frames a
   const markDialog = page.locator('dialog.ui-dialog[open]');
   await open('assets', markVideo);
   await markVideo.click();
-  await act('media.video.export.mark-cancel', markDialog.locator('button[value=cancel]'));
+  await act('media.video.export.mark-cancel', markDialog.getByRole('button', { name: '取消', exact: true }));
   await markVideo.click();
   const marked = await download(page, () => act('media.video.export.mark-confirm', markDialog.locator('button[value=confirm]'),
     post('/v1/assets/' + source.id + '/video-export', 200)));
@@ -339,7 +339,7 @@ test('media PSD actions persist layer geometry, preview, download and confirm de
   const remove = page.locator('[data-psd-delete]');
   const dialog = page.locator('dialog.ui-dialog[open]');
   await remove.click();
-  await act('media.psd.delete-cancel', dialog.locator('button[value=cancel]'));
+  await act('media.psd.delete-cancel', dialog.getByRole('button', { name: '取消', exact: true }));
   assert.equal((await read(record)).revision, 1);
   await remove.click();
   await act('media.psd.delete-confirm', dialog.locator('button[value=confirm]'), { method: 'DELETE', path: record });

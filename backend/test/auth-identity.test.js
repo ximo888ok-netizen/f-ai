@@ -4,11 +4,11 @@ import { readFile } from 'node:fs/promises';
 import test, { after, before } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../src/app.js';
-import { migrate, row } from '../src/db.js';
+import { migrate, postgres, row } from '../src/db.js';
 import { cutoverWorkspace } from '../src/workspace-cutover.js';
 import { captchaPayload } from '../test-support/identity-fixture.js';
 
-const db = new PGlite();
+const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
 const deliveries = new Map();
 const password = 'test-account-password';
 const captchaAnswer = '48275';
@@ -17,7 +17,10 @@ let legacy;
 let verificationClient = 1;
 
 before(async () => {
-  await db.exec(await readFile(new URL('../migrations/001_platform.sql', import.meta.url), 'utf8'));
+  const originalSchema = await readFile(new URL('../migrations/001_platform.sql', import.meta.url), 'utf8');
+  for (const statement of originalSchema.split(';')) {
+    if (statement.trim()) await db.query(statement);
+  }
   await db.query('CREATE TABLE migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
   await db.query("INSERT INTO migrations(name) VALUES('001_platform.sql')");
   legacy = await originalIdentity();

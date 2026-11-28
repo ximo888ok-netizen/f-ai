@@ -74,7 +74,7 @@ test('cloud backup cancellation, confirmed upload, byte-exact download and resto
   const dialog = page.locator('dialog.ui-dialog[open]');
   await open('assets',button);
   await button.click();
-  await act('取消网盘备份', dialog.locator('button[value=cancel]'));
+  await act('取消网盘备份', dialog.getByRole('button', { name: '取消', exact: true }));
   assert.equal((await read('/v1/cloud-assets')).items.length,0);
   await button.click();
   await act('确认备份到网盘',dialog.locator('button[value=confirm]'),{method:'PUT',path:backup});

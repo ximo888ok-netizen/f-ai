@@ -5,10 +5,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../src/app.js';
 import { createAuthDelivery } from '../src/auth-delivery.js';
 import { consumeCaptcha, verifyContactCodes } from '../src/auth-verification.js';
-import { migrate } from '../src/db.js';
+import { migrate, postgres } from '../src/db.js';
 import { captchaPayload } from '../test-support/identity-fixture.js';
 
-const db = new PGlite();
+const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
 const delivered = new Map();
 const delayed = { started: Promise.withResolvers(), acceptance: Promise.withResolvers() };
 const phone = '+8613800138000';
