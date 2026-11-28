@@ -1,5 +1,4 @@
-import { confirmDialog } from './live-ui.js';
-import { field, form, h, input, notice, select } from './live-ui.js';
+import { confirmDialog, field, form, h, input, notice, select } from './live-ui.js';
 import { paneTitle,blankResult } from './live-agent-integrations.js';
 import { platformNames,portalLink } from './desk-shops.js';
 import { describeError } from './studio-errors.js';

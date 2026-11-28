@@ -1,5 +1,4 @@
-import { confirmDialog } from './live-ui.js';
-import { action, date, field, form, grid, h, input, item, link, list, panel, path, select } from './live-ui.js';
+import { action, confirmDialog, date, field, form, grid, h, input, item, link, list, panel, path, select } from './live-ui.js';
 import { badge, paging, rowActions, sectionTitle, table } from './merchant-ui.js';
 
 const limit = 25;

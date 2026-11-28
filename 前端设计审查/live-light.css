@@ -25,7 +25,6 @@
 :root[data-theme] .aurora-field::before,
 :root[data-theme] .aurora-field::after { content: none; }
 
-:root[data-theme] .brandline > svg { color: var(--brand-ink, #bad6ff); }
 :root[data-theme] #nav .navitem[aria-current="page"] {
   border-color: var(--nav-border, #a2a1e664);
   box-shadow: inset 2px 0 var(--nav-edge, #a0c5ff), inset 0 1px #e2d9ff29, 0 2px 4px var(--ambient);
@@ -45,12 +44,7 @@
     radial-gradient(ellipse 46% 32% at 78% 108%, var(--ribbon-haze), transparent),
     linear-gradient(118deg, var(--hero-start, #282535db), var(--hero-mid, #191523db) 60%, var(--hero-end, #211d36dc));
 }
-.studio-light-surface { position: relative; isolation: isolate; }
-.studio-light-surface::before {
-  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  border-radius: inherit; background: var(--aurora-silk);
-  mask-image: linear-gradient(to bottom, black, transparent 83%);
-}
+
 :root[data-theme] :is(.live-main, #merchantContent, .ui-dialog) .primary:not(:disabled):not(:active) {
   background: linear-gradient(172deg, #ffffff26, transparent 43%), var(--primary);
   box-shadow: inset 0 1px 0 #fff8, inset 0 -1px 2px var(--ribbon-edge),
@@ -70,7 +64,7 @@
   background: linear-gradient(90deg, var(--slab-light, #72619b), var(--slab-mid, #302b43) 35%, var(--slab-edge, #221e30) 85%, var(--slab-rim, #8c87b8));
 }
 @media (forced-colors: active) {
-  :root[data-theme] .studio-light-surface::before { display: none; }
+
   :root[data-theme] :is(.live-home-title, .demo-copy) h1 {
     background: none;
     color: CanvasText;

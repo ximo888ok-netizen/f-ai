@@ -38,14 +38,6 @@
   line-height: 1.2;
 }
 
-.heading .sub {
-  margin-top: var(--space-2);
-  max-inline-size: 60ch;
-  font-size: var(--text-control);
-  line-height: 1.65;
-  text-wrap: pretty;
-}
-
 .work .heading {
   gap: var(--space-3) var(--space-4);
   margin-bottom: var(--space-6);
@@ -170,20 +162,6 @@
   padding: var(--space-4);
 }
 
-:root[data-theme] .chatbox {
-  margin: 0;
-}
-
-:root[data-theme] .panelhead {
-  min-block-size: 48px;
-  height: auto;
-  padding: var(--space-2) var(--space-4);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-}
-
 :root[data-theme] :is(.deskTiles, .deskSplit, .workspace, .hubGrid, .library, .gallery, .quickGrid) {
   gap: var(--space-3);
 }
@@ -196,13 +174,6 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-2);
-}
-
-.plugin .pluginHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   gap: var(--space-2);
 }
 
@@ -223,27 +194,8 @@
   align-items: center;
 }
 
-:root[data-theme] .plugin .plugin-open {
-  color: var(--mark);
-  background: var(--tab);
-  border-color: var(--ui-hover);
-}
-
 :root[data-theme] .deskTile {
   position: relative;
-}
-
-.tileLink::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius);
-}
-
-.deskTile .fav {
-  position: relative;
-  z-index: 1;
-  align-self: start;
 }
 
 :root[data-theme] :is(.fav, .sceneSave) {
@@ -293,23 +245,6 @@
   margin-top: var(--space-1);
 }
 
-:root[data-theme] .parameter {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--compact-height);
-  border-radius: var(--control-radius);
-  padding: 0 var(--space-2);
-  font-size: var(--text-label);
-}
-
-:root[data-theme] .work .parameter select {
-  min-block-size: calc(var(--compact-height) - 2px);
-  margin: 0;
-  padding: 0 var(--space-2) 0 0;
-  font-size: var(--text-label);
-  border-radius: 0;
-}
-
 :root[data-theme] .compose textarea {
   padding: var(--space-2) 0;
   font-size: var(--text-body);
@@ -327,13 +262,6 @@
   flex: none;
 }
 
-:root[data-theme] .checkline {
-  display: flex;
-  min-block-size: var(--compact-height);
-  gap: var(--space-2);
-  align-items: center;
-}
-
 :root[data-theme] :is(input, select, textarea):is([aria-invalid=true], :user-invalid) {
   border-color: var(--ui-error);
 }
@@ -344,25 +272,8 @@
   padding: var(--space-1) var(--space-2);
 }
 
-:root[data-theme] .shotRow {
-  grid-template-columns: 17px minmax(0, 1fr) minmax(49px, 11%) repeat(2, var(--compact-height));
-  gap: var(--space-1);
-}
-
 .shotRow :is([data-shot-up],[data-shot-remove]) {
   padding-inline: 0;
-}
-
-:root[data-theme] .numericGrid {
-  gap: var(--space-3);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-:root[data-theme] .resultItem {
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--control-radius);
-  overflow-wrap: anywhere;
 }
 
 :root[data-theme] :is(.bubble, .metric, .notice, .ui-empty) {
@@ -539,18 +450,6 @@
   justify-content: flex-end;
 }
 
-.ui-dialog-feedback {
-  margin-inline-end: auto;
-  min-inline-size: 0;
-  color: var(--sub);
-  font-size: var(--text-label);
-  overflow-wrap: anywhere;
-}
-
-.ui-dialog-feedback:empty {
-  display: none;
-}
-
 .ui-dialog-body {
   box-sizing: border-box;
   min-inline-size: 0;
@@ -636,17 +535,6 @@
   }
 }
 
-
-:root[data-theme] .materialTile button {
-  inline-size: 28px;
-  block-size: 28px;
-  z-index: 2;
-  color: var(--ink);
-  background: var(--control);
-  border-color: var(--line-strong);
-  font-size: 16px;
-}
-
 :root[data-theme] .sample {
   margin: var(--space-3) var(--space-4) var(--space-4);
   padding: var(--space-4);
@@ -657,12 +545,6 @@
 :root[data-theme] .styleChoices {
   gap: var(--space-2);
   grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-:root[data-theme] .tileIcon {
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: var(--control-radius);
 }
 
 :root[data-theme] :is(.notice, .metric) + :is(.buttons, .checkline) {

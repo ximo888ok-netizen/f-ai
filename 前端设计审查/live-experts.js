@@ -1,5 +1,4 @@
-import { confirmDialog } from './live-ui.js';
-import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea } from './live-ui.js';
+import { action, confirmDialog, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea } from './live-ui.js';
 
 const root='/v1/library';
 const kinds={expert:'专家',team:'专家团'};

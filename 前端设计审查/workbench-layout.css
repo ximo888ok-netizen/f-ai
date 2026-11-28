@@ -7,7 +7,6 @@
     .app-shell .rail { padding: 18px 14px 12px; }
   }
 
-  .app-shell .rail .live-shortcuts { gap: 3px; }
   :root[data-theme] .app-shell .rail :is(.workspace-new, #profile) {
     justify-content: flex-start;
     padding-inline: 11px;
@@ -18,14 +17,6 @@
     margin-bottom: 5px;
     background: var(--liquid-tint-strong);
     border-color: var(--line-strong);
-  }
-
-  .railFoot { min-width: 0; }
-  .railFoot #profile {
-    width: 100%;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    text-align: start;
   }
 
   .live-video-generation > .quick-mode-switch {
@@ -259,8 +250,7 @@
   }
 
   @media (max-width: 720px) {
-    .app-shell .rail .railFoot { display: block !important; max-width: 26vw; }
-    .app-shell .rail .railFoot #profile { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
     .agent-home:not(.in-chat) { padding-block-start: 2rem; }
     .agent-bar .agent-attach { max-width: 42%; }
     .studio-data { grid-template-columns: minmax(0, 1fr); }
@@ -282,14 +272,6 @@
   }
 
   .live-auth [data-auth-mode] { margin-block-start: .75rem; }
-
-  :root[data-theme] .agent-mark {
-    background: var(--studio-selection);
-    border-color: var(--line);
-    border-radius: 12px;
-    color: var(--studio-accent);
-    box-shadow: none;
-  }
 
   .agent-heading h1 {
     font-family: var(--font-display);

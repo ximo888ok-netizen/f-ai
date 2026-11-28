@@ -1,18 +1,17 @@
 #studio #main .agent-home { width: min(100%,830px); margin-inline: auto; }
 #studio .agent-home:not(.in-chat) { padding: clamp(42px,13vh,130px) 12px 25px; min-height: 0; }
 #studio .agent-home:not(.in-chat) .agent-heading { text-align: center; align-items: center; }
-.agent-heading-copy { width: 100%; }.agent-identity { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--sub); }
-#studio .agent-mark { width: 31px; height: 31px; border-radius: 10px; color: var(--accent); background: var(--frost-surface); }
+
 #studio .agent-heading h1 { margin: 12px 0 0; color: var(--ink); font-size: clamp(27px,3vw,42px); font-weight: 600; }
-#studio .in-chat .agent-heading-copy { display: flex; align-items: center; gap: 10px; }
-#studio .in-chat .agent-identity span { display: none; } #studio .in-chat .agent-heading h1 { margin: 0; font-size: 20px; }
+
+ #studio .in-chat .agent-heading h1 { margin: 0; font-size: 20px; }
 #studio .in-chat .agent-thread-tools { margin-left: auto; }
 #studio .agent-home.in-chat { height: calc(100dvh - 110px); padding: 10px; }
 #studio #main .agent-home .agent-composer { width: 100%; padding: 16px 21px 9px; background: var(--frost-surface); border: 1px solid var(--edge); -webkit-backdrop-filter: var(--studio-panel-filter); backdrop-filter: var(--studio-panel-filter); box-shadow: var(--studio-panel-shadow); border-radius: 22px; }
 #studio .agent-home .agent-starters { margin: 12px 0 0; justify-content: center; }
 #studio #main .agent-starters button { display: inline-flex; gap: 5px; align-items: center; padding: 6px 12px; color: var(--sub); background: var(--frost-surface); -webkit-backdrop-filter: var(--studio-panel-filter); backdrop-filter: var(--studio-panel-filter); box-shadow: var(--studio-panel-shadow); border: 1px solid var(--edge); border-radius: 999px; font-weight: 500; }
 #studio #main .agent-attach:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; }.agent-attachment-thumb img { width: 40px; height: 40px; object-fit: contain; }.agent-attachment-name { overflow: hidden; text-overflow: ellipsis; }
-#studio .live-desk-stage .live-home-title { margin: 0; padding: 12px 4px; }
+
 #studio .live-desk-stage > .live-panel:has(.quick-image-layout,.video-prompt) { padding: 0; background: transparent; box-shadow: none; border: 0; backdrop-filter: none; }
 #studio .quick-image-config { scroll-padding: 12px; scrollbar-width: thin; }
 #studio .quick-choices input:checked + span { color: var(--accent); border-color: var(--accent); }

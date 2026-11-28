@@ -1,5 +1,4 @@
-import { confirmDialog } from './live-ui.js';
-import { action, field, form, h, heading, input, item, link, list, notice, panel, path, result, select, textarea } from './live-ui.js';
+import { action, confirmDialog, field, form, h, heading, input, item, link, list, notice, panel, path, result, select, textarea } from './live-ui.js';
 
 export async function categoryPage(ctx, id) {
   const endpoint = '/v1/knowledge/bases/' + path(id) + '/categories';

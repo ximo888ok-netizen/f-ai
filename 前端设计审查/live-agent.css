@@ -10,11 +10,7 @@
 }
 .agent-heading { display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; margin: 0 0 25px; }
 .agent-heading h1 { font: inherit; font-size: clamp(27px, 3.1vw, 44px); line-height: 1.2; font-weight: 650; letter-spacing: -.045em; margin: 0; }
-.agent-mark {
-  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
-  background: var(--tab); color: var(--mark); border: 1px solid var(--line-strong); box-shadow: var(--panel-lift);
-}
-.agent-mark svg { width: 26px; height: 26px; }
+
 .agent-composer { flex: none; margin: 0; padding: 14px; }
 :root[data-theme] .agent-composer.card:focus-within { border-color: var(--line-strong); }
 :root[data-theme] .agent-composer textarea {
@@ -36,8 +32,7 @@
 .agent-home.in-chat { height: clamp(460px, calc(100dvh - 122px), 960px); min-height: 0; justify-content: start; }
 .in-chat .agent-heading { flex-direction: row; justify-content: start; gap: 10px; margin: 0 0 12px; }
 .in-chat .agent-heading h1 { font-size: 20px; letter-spacing: -.025em; }
-.in-chat .agent-mark { width: 32px; height: 32px; border-radius: 10px; }
-.in-chat .agent-mark svg { width: 20px; }
+
 .agent-thread-tools { display: flex; align-items: center; gap: 7px; }
 .agent-thread-tools:has(.agent-history[hidden]):has(.agent-new[hidden]) { display: none; }
 .in-chat .agent-thread-tools { margin-left: auto; }

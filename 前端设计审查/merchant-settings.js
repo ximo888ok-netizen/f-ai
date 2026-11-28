@@ -1,6 +1,5 @@
-import { confirmDialog } from './live-ui.js';
 import { bindReadiness } from './merchant-readiness.js';
-import { action, date, field, form, h, input, item, list, notice, panel, path, select } from './live-ui.js';
+import { action, confirmDialog, date, field, form, h, input, item, list, notice, panel, path, select } from './live-ui.js';
 import { badge, logs, rowActions, sectionTitle } from './merchant-ui.js';
 
 function releaseControl(feature) {
