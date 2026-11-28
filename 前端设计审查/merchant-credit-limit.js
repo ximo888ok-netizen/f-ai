@@ -11,7 +11,7 @@ export async function memberCreditLimit(ctx, id) {
       notice(value.limit===null?'当前没有累计额度限制。':'当前上限为 '+value.limit+' 积分。')+
       (editable?form('member-limit',field('累计上限（留空解除限制）',input('limit','type="number" min="0" max="1000000000" step="1" value="'+(value.limit??'')+'"')),'保存额度'):'')));
   if(editable)ctx.form('member-limit',async data=>{
-    const raw=data.get('limit');await ctx.api(endpoint,{method:'PUT',body:{limit:raw===''?null:Number(raw)}});
+    const raw=data.get('limit');await ctx.api(endpoint,{method:'PUT',body:{limit:raw===''?null:Number(raw),expectedLimit:value.limit}});
     ctx.complete('成员额度已更新');
   });
 }

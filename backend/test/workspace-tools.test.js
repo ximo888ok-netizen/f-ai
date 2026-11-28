@@ -246,6 +246,8 @@ test('enterprise task limits count reservations and settled credits and preserve
   await request('PUT',limitPath,403,member,{limit});
   await request('PUT','/v1/credits/members/'+owner.account.id+'/limit',403,owner,{limit});
   await request('PUT',limitPath,200,owner,{limit});
+  const stale=await request('PUT',limitPath,409,owner,{limit:0,expectedLimit:null});
+  assert.equal(stale.error.code,'CREDIT_LIMIT_CHANGED');
   const make = () => ({capabilityId:cap,mode:'workflow',parameters:{content:'QA text'},idempotencyKey:randomUUID()});
   const first = make();
   const task = await request('POST','/v1/tasks',202,member,first);

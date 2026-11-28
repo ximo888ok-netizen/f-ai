@@ -1,5 +1,4 @@
 import { action, field, form, h, input, select } from './live-ui.js';
-import { toast } from './live.js';
 import { studioIcon } from './studio-icons.js';
 
 export const platformNames={taobao:'淘宝 / 天猫',doudian:'抖店',douyin:'抖店',pinduoduo:'拼多多',jd:'京东',kuaishou:'快手小店',xiaohongshu:'小红书',weixin_store:'微信小店',oceanengine:'巨量引擎',youzan:'有赞'};
@@ -47,7 +46,7 @@ export function bindShopPane(ctx,directory) {
     field.onchange=refresh; refresh();
     ctx.submit('shop-add',async data=>{
       const s=await ctx.api('/v1/desk-shops',{method:'POST',body:Object.fromEntries(data)});
-      rememberShop(ctx,s.id); toast('店铺档案已添加');ctx.reload();
+      rememberShop(ctx,s.id); ctx.notify('店铺档案已添加');ctx.reload();
     });
   }
   for (const s of directory.items) {
@@ -56,7 +55,7 @@ export function bindShopPane(ctx,directory) {
       const enabled=data.get('enabled')==='yes';
       if(s.granted && !enabled && !window.confirm('停用后将清除工作台保存的经营授权。继续停用？'))return;
       await ctx.api('/v1/desk-shops/'+s.id,{method:'PATCH',body:{name:data.get('name'),enabled,revision:s.revision}});
-      toast('店铺信息已保存');ctx.reload();
+      ctx.notify('店铺信息已保存');ctx.reload();
     });
   }
   ctx.click('shop-auth',async id=>{

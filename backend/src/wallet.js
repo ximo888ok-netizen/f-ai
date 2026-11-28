@@ -1,5 +1,6 @@
 
 import { row, rows } from './db.js';
+import { audit } from './merchant-audit.js';
 import { ApiError, integer, object, page, paginate, requireEnterprise, route, text, uuid } from './http.js';
 
 const tags = ['Credits'];
@@ -85,17 +86,25 @@ export function registerWallet(app, db) {
   });
 
   route(app, 'PUT', memberLimit, { tags, manager: true, params: scope, summary: 'Set or clear a member cumulative task spending limit',
-    body: object({ limit: limitFields.properties.limit }), response: {200: limitFields} }, request => {
+    body: object({ limit: limitFields.properties.limit, expectedLimit: limitFields.properties.limit }, ['limit']), response: {200: limitFields} }, request => {
     requireEnterprise(request);
     const { workspaceId, role } = request.context;
     const id = request.params.id;
     return db.transaction(async tx => {
-      const member = await row(tx, 'SELECT role FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR UPDATE', [workspaceId,id]);
+      const member = await row(tx, `SELECT m.role,w.task_limit AS "limit" FROM memberships m
+        JOIN wallets w USING(workspace_id,account_id) WHERE m.workspace_id=$1 AND m.account_id=$2 FOR UPDATE OF m,w`, [workspaceId,id]);
       if (!member) throw new ApiError(404, 'NOT_FOUND', 'Workspace member not found');
       if (member.role === 'owner' || (role === 'admin' && member.role === 'admin')) {
         throw new ApiError(403, 'FORBIDDEN', 'Cannot change the spending limit for this role');
       }
-      await tx.query('UPDATE wallets SET task_limit=$3 WHERE workspace_id=$1 AND account_id=$2', [workspaceId,id,request.body.limit]);
+      const { limit, expectedLimit } = request.body;
+      if (expectedLimit !== undefined && expectedLimit !== member.limit) {
+        throw new ApiError(409, 'CREDIT_LIMIT_CHANGED', 'Member limit changed. Reload before saving');
+      }
+      if (limit !== member.limit) {
+        await tx.query('UPDATE wallets SET task_limit=$3 WHERE workspace_id=$1 AND account_id=$2', [workspaceId,id,limit]);
+        await audit(tx, request, 'workspace', 'credits.limit-changed', id, { previous: member.limit, limit });
+      }
       return creditLimit(tx, workspaceId, id);
     });
   });

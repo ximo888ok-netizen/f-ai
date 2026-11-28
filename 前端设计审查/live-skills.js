@@ -1,32 +1,15 @@
-import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, retryKey, select, textarea, toast } from './live.js';
+import { action, field, form, grid, heading, item, link, list, notice, panel, path, result, retryKey, select, textarea, toast } from './live.js';
 
+import { libraryFields, libraryDefinition, skillActions, skillActionOf } from './library-forms.js';
 import { libraryDirectory } from './library-directory.js';
 
 const root='/v1/library';
-const actions={
-  'copy-review':'文案措辞检查','sku-review':'商品 SKU 核对','model-chat':'模型对话',
-};
-const options=Object.entries(actions);
-const actionOf=entry=>entry.skillAction ?? 'model-chat';
-
-function editor(entry={}) {
-  return field('技能名称',input('name','required maxlength="100" value="'+h(entry.name)+'"')) +
-    field('技能说明',textarea('description','maxlength="500"',entry.description)) +
-    field('执行方式',select('skillAction',options,actionOf(entry))) +
-    field('执行说明或模型指令',textarea('instructions','required maxlength="2000"',entry.instructions));
-}
-
-function definition(data) {
-  return {name:data.get('name').trim(),description:data.get('description').trim(),instructions:data.get('instructions').trim(),
-    relatedIds:[],skillAction:data.get('skillAction')};
-}
-
 export async function skillsPage(ctx) {
   const [id]=ctx.args;
   if (id==='new' && ctx.manager) {
-    ctx.html(heading('新增技能') + link('返回技能运行','skills') + panel('技能设置',form('skill-create',editor(),'创建技能')));
+    ctx.html(heading('新增技能') + link('返回技能运行','skills') + panel('技能设置',form('skill-create',libraryFields({kind:'skill'}),'创建技能')));
     ctx.submit('skill-create',async data=>{
-      const saved=await ctx.api(root,{method:'POST',body:{kind:'skill',...definition(data)}});
+      const saved=await ctx.api(root,{method:'POST',body:{kind:'skill',...libraryDefinition(data)}});
       ctx.go('skills/'+saved.id);
     });
     return;
@@ -68,16 +51,16 @@ async function details(ctx,id) {
   const target=root+'/'+path(id);
   const entry=await ctx.api(target);
   if (entry.kind!=='skill') throw new Error('请选择可执行的技能。');
-  const fields=entry.enabled?await runFields(ctx,actionOf(entry)):notice('此技能已停用。');
+  const fields=entry.enabled?await runFields(ctx,skillActionOf(entry)):notice('此技能已停用。');
   const management=ctx.manager?panel('管理技能',
     action(entry.enabled?'停用技能':'启用技能','skill-state') +
-    (entry.builtin?'':form('skill-update',editor(entry),'保存技能')+action('删除技能','skill-delete'))):'';
+    (entry.builtin?'':form('skill-update',libraryFields(entry),'保存技能')+action('删除技能','skill-delete'))):'';
   ctx.html(heading(entry.name,entry.description) + link('返回技能运行','skills') +
-    grid(panel(actions[actionOf(entry)],fields+'<div data-skill-result aria-live="polite"></div>'),management));
+    grid(panel(skillActions[skillActionOf(entry)],fields+'<div data-skill-result aria-live="polite"></div>'),management));
   const key=retryKey();
   ctx.submit('skill-run',async data=>{
     const body={revision:entry.revision,...Object.fromEntries(data)};
-    if (actionOf(entry)==='model-chat') body.idempotencyKey=key(body);
+    if (skillActionOf(entry)==='model-chat') body.idempotencyKey=key(body);
     const response=await ctx.api(target+'/runs',{method:'POST',body});
     if (response.task) {ctx.go('tasks/'+response.task.id);return;}
     if (ctx.active()) document.querySelector('[data-skill-result]').innerHTML=runResult(response);
@@ -87,7 +70,7 @@ async function details(ctx,id) {
     ctx.reload();
   });
   ctx.submit('skill-update',async data=>{
-    await ctx.api(target,{method:'PUT',body:{...definition(data),revision:entry.revision}});
+    await ctx.api(target,{method:'PUT',body:{...libraryDefinition(data),revision:entry.revision}});
     toast('技能设置已保存');
     ctx.reload();
   });

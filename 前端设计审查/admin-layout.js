@@ -37,12 +37,12 @@ export const table = (labels, rows, missing) =>
       rows.map((row) => '<tr>' + row.map((cell) => '<td>' + cell + '</td>').join('') + '</tr>').join('') +
       '</tbody></table></div>'
     : empty(missing);
-export const toggle = (type, id, enabled, label) =>
+export const toggle = (type, id, enabled, label, disabled = false) =>
   '<button type="button" class="adm-switch" role="switch" aria-label="' +
   h(label) +
   '" aria-checked="' +
   Boolean(enabled) +
-  '" data-admin-action="' +
+  '"' + (disabled ? ' disabled' : '') + ' data-admin-action="' +
   h(type) +
   '" data-id="' +
   h(id) +

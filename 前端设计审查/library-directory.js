@@ -29,7 +29,7 @@ function catalogCard(entry) {
   return '<a class="card lib-record" href="#' + h(entry.route) + '"><div class="lib-record-head">' + avatar +
     '<div><h3>' + h(entry.name) + '</h3><p>' + h(entry.description || entry.instructions) + '</p></div></div>' +
     '<div class="lib-tags">' + chips.map(tag => '<span>' + h(tag) + '</span>').join('') + '</div><div class="lib-meta">' +
-    '<span>' + icon('connections') + h(entry.detail) + '</span><small>' + (entry.enabled ? '已启用' : '已停用') + '</small></div></a>';
+    '<span>' + icon('connections') + h(entry.detail) + '</span><small>' + h(entry.status) + '</small></div></a>';
 }
 
 function actions(ctx, skills) {

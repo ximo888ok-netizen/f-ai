@@ -8,8 +8,17 @@ export const collections = [
 const actions = { 'sku-review':'commerce', 'copy-review':'content', 'model-chat':'dialogue' };
 const actionLabels = { 'sku-review':'商品 SKU 核对', 'copy-review':'文案措辞检查', 'model-chat':'模型对话' };
 
+export function availableGuidance(entries) {
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  const usable = entry => Boolean(entry?.enabled && entry.relatedIds.every(id => usable(byId.get(id))));
+  return entries.filter(usable);
+}
+
+export const guidanceStatus = (entry, available) => !entry.enabled ? '已停用' : available ? '已启用' : '关联条目已停用';
+
 export function directoryRecords(entries) {
   const byId = new Map(entries.map(entry => [entry.id, entry]));
+  const usable = new Set(availableGuidance(entries).map(entry => entry.id));
   const parents = new Map();
   for (const entry of entries) {
     for (const id of entry.relatedIds) {
@@ -29,7 +38,7 @@ export function directoryRecords(entries) {
     const tags = entry.kind === 'skill' ? [actionLabels[entry.skillAction ?? 'model-chat']] : related.map(item => item.name);
     const detail = entry.kind === 'skill' ? linkedFrom.length + ' 位专家挂载'
       : entry.kind === 'team' ? related.length + ' 位成员专家' : related.length + ' 项挂载技能';
-    return { ...entry, groups, tags, detail, connections:related.length + linkedFrom.length,
+    return { ...entry, groups, tags, detail, status:guidanceStatus(entry, usable.has(entry.id)), connections:related.length + linkedFrom.length,
       route:(entry.kind === 'skill' ? 'skills/' : 'library/experts/') + encodeURIComponent(entry.id) };
   });
 }

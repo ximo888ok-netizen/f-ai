@@ -1,6 +1,7 @@
 import { assetDetails, searchable } from './live-record-tools.js';
 import { knowledgeCenter } from './knowledge-center.js';
-import { createBaseForm, uploadDocumentForm, saveKnowledgeDocument } from './knowledge-forms.js';
+import { manageKnowledgeBase } from './knowledge-management.js';
+import { createBaseForm } from './knowledge-forms.js';
 import { settings } from './live-settings.js';
 import { categoryDocs, categoryPage, knowledgeDocument, webSearch } from './live-knowledge-tools.js';
 
@@ -90,38 +91,10 @@ async function resources(ctx) {
     if (documentId === 'search') document.querySelector('[data-form="search"] input')?.focus();
     return;
   }
-  const endpoint = basesPath + '/' + path(id);
-  const documents = endpoint + '/documents';
   if (documentId === 'categories') return categoryPage(ctx, id);
   if (documentId === 'category') return categoryDocs(ctx, id, ctx.args[2]);
   if (documentId !== 'manage') return knowledgeDocument(ctx, id, documentId);
-  const [bases, docs, roster, grants, products] = await Promise.all([ctx.all(basesPath), ctx.all(documents), members(ctx),
-    ctx.manager && ctx.enterprise ? ctx.all(endpoint+'/grants') : [], ctx.manager ? ctx.all('/v1/studio/products') : []]);
-  const base = bases.find(base => base.id === id);
-  const eligible = roster.filter(member => member.role === 'member' && !grants.some(g=>g.accountId===member.id));
-  ctx.html(heading(base?.name ?? '知识库') + link('返回知识库', 'resources/' + id) + link('文档分类', 'resources/' + id + '/categories') + panel('已上传文档', list(docs, doc => item(doc.name, doc.category,
-    link('阅读', 'resources/' + id + '/' + doc.id) + (ctx.manager ? action('删除', 'delete-document', doc.id) : '')))) +
-    (ctx.manager ? grid(panel('添加文本资料', uploadDocumentForm(products)),
-      panel('库设置', form('rename-base', nameField('知识库名称', base?.name), '保存名称') + action('删除知识库', 'delete-base')),
-      ...(ctx.enterprise ? [panel('文档访问授权',list(grants,g=>item(roster.find(m=>m.id===g.accountId)?.displayName??g.accountId,'已授权',action('撤销访问','remove-grant',g.accountId)),'暂无单独授权的成员。')+
-        (eligible.length?form('grant',pickMember(eligible),'授予访问'):''))] : [])) : '') +
-    link('返回知识库清单', 'resources/manage'));
-  ctx.submit('add-doc', async data => {
-    await saveKnowledgeDocument(ctx, documents, data);
-    ctx.reload();
-  });
-  ctx.submit('rename-base', async data => { await patch(ctx, endpoint, body(data)); ctx.reload(); });
-  ctx.submit('grant', async data => {
-    await ctx.api(endpoint + '/grants/' + path(data.get('memberId')), { method:'PUT' });
-    ctx.reload();
-  });
-  ctx.click('remove-grant',async member=>{if(confirm('撤销该成员对知识库的访问？')){await ctx.api(endpoint+'/grants/'+path(member),{method:'DELETE'});ctx.reload();}});
-  deleteButton(ctx, 'delete-document', doc => documents + '/' + path(doc), '删除该文档及检索索引？');
-  ctx.click('delete-base', async () => {
-    if (!window.confirm('删除该知识库及其中的文档？')) return;
-    await ctx.api(endpoint, { method: 'DELETE' });
-    ctx.go('resources');
-  });
+  return manageKnowledgeBase(ctx, id);
 }
 
 async function memory(ctx, scope) {

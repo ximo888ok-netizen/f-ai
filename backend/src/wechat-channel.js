@@ -134,13 +134,17 @@ export function registerWechatChannels(app, db, bindings) {
       return reply.type('application/xml').send(pack(binding,answer));
     });
   });
+  const available = (workspaceId, channel) => [...bindings.values()].some(b => b.workspaceId === workspaceId && b.channel === channel);
+  route(app,'GET','/v1/channels/:channel/status',{tags:['Channels'], manager:true, params:object({channel:choice(...channels)}),
+    summary:'Read workspace channel availability', response:{200:object({available:{type:'boolean'}})}},
+    request => ({available:available(request.context.workspaceId, request.params.channel)}));
   route(app,'GET','/v1/channels/:channel/inbox',{tags:['Channels'],manager:true,params:object({channel:choice(...channels)}),
     querystring:page,summary:'List received text and its passive reply for this workspace',
     response:{200:object({available:{type:'boolean'},items:{type:'array',items:object(Object.fromEntries(
       ['connector','messageId','sender','content','reply','createdAt'].map(key=>[key,{type:'string',...(key==='createdAt' && {format:'date-time'})}])) )}})}},
     async request=>{
       const {workspaceId}=request.context, {channel}=request.params;
-      return {available:[...bindings.values()].some(b=>b.workspaceId===workspaceId && b.channel===channel),
+      return {available:available(workspaceId,channel),
         items:await rows(db,'SELECT connector,message_id AS "messageId",sender,content,reply_text AS reply,created_at AS "createdAt" FROM wechat_messages '+
           'WHERE workspace_id=$1 AND channel=$2 ORDER BY created_at DESC,connector,receiver,message_id LIMIT $3 OFFSET $4',[workspaceId,channel,...paginate(request.query)])};
     });

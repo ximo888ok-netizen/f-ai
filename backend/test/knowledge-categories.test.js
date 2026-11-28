@@ -65,6 +65,13 @@ test('knowledge category changes retain authorization, rebuild indexes and suppo
   assert.equal((await search('new_marker',''))[0].category,'');
   await api('DELETE',documents+'/'+doc.id,204,owner);
   assert.deepEqual(await search('new_marker',''),[]);
+  const grant = path + '/grants/' + member.account.id;
+  await api('PATCH','/v1/members/'+member.account.id+'/state',200,owner,{state:'suspended'});
+  assert.deepEqual((await api('GET',path+'/grants',200,owner)).items,[{accountId:member.account.id}]);
+  await api('DELETE',grant,204,owner);
+  await api('PUT',grant,404,owner);
+  await api('PATCH','/v1/members/'+member.account.id+'/state',200,owner,{state:'active'});
+  assert.deepEqual((await api('GET',root,200,member)).items,[]);
 });
 
 test('knowledge category migration backfills labels without rewriting existing documents', async () => {

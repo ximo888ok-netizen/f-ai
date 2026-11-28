@@ -1,6 +1,7 @@
 import { h, date } from './live-ui.js';
 import { connection, roles, modelKinds, contracts, hasCredential, workspaceContracts } from './admin-data.js';
 import { money, number, workspaceRoles, badge, empty, actions, panel, table, toggle, subcard, options, connectionNames, control } from './admin-layout.js';
+import { videoInputs } from './live-video-prompt-options.js';
 
 export function userRows(data, filters) {
   const term = (filters.search || '').trim().toLowerCase();
@@ -56,7 +57,7 @@ export function creditsView(data) {
     return panel('工作区积分钱包',
       '<p>当前账号可用积分 <strong>' + number(data.wallet.available) +
       '</strong> · 预占 ' + number(data.wallet.reserved) + '</p>' +
-      empty('工作区所有者可以分配或收回未被预占的积分。在线充值与现金订单需要配置自建计费后台。'),
+      empty('分配会将可用积分从所有者钱包转入成员钱包，收回会将积分转回所有者。'),
       adjustable ? control('adjust', '分配或收回积分', '', 'primary') : '') +
       panel('最近 30 条积分流水', table(['时间', '成员', '类型', '积分', '参考编号'],
         data.ledger.map(entry => [h(date(entry.at)), h(entry.userName), h(types[entry.operation]), number(entry.amount),
@@ -117,15 +118,18 @@ export function creditsView(data) {
     )
   );
 }
+export function memberLimitsView(data) {
+  return panel('成员任务额度', table(['成员', '可用积分', '累计消费上限', '操作'],
+    data.users.map(user => [h(user.name) + '<div class="adm-muted">' + h(user.email) + '</div>', number(user.available), user.taskLimit === null ? '不限' : number(user.taskLimit),
+      user.role === 'member' || (data.owner && user.role === 'admin') ? control('member-limit', '编辑额度', user.id) : '—'
+    ]), '暂无成员。'));
+}
 export function subscriptionsView(data) {
   if (data.native) {
     return panel('订阅服务',
       empty('当前工作台服务没有接入会员订阅。接入自建计费后台后可以管理套餐、开通、续期和取消。') +
       '<a class="adm-btn" href="#admin/server">打开服务器配置</a>') +
-      panel('成员任务额度', table(['成员', '可用积分', '累计消费上限', '操作'],
-        data.users.map(user => [h(user.name), number(user.available), user.taskLimit === null ? '不限' : number(user.taskLimit),
-          user.role === 'member' || (data.owner && user.role === 'admin') ? control('member-limit', '编辑额度', user.id) : '—'
-        ]), '暂无成员。'));
+      memberLimitsView(data);
   }
   return (
     panel(
@@ -171,16 +175,33 @@ export function subscriptionsView(data) {
     )
   );
 }
+const nativeModelKinds = { llm: '对话 / 文本', image: '图像', video: '视频', embedding: '向量', rerank: '重排序', speech: '语音合成', transcription: '语音转写' };
+function modelDetails(model) {
+  const specs = Object.entries(model.videoOptions ?? {}).map(([mode, spec]) => {
+    const seconds = spec.durations;
+    const contiguous = seconds.length > 2 && seconds.every((value, index) => !index || value === seconds[index - 1] + 1);
+    const durations = contiguous ? seconds[0] + '–' + seconds.at(-1) : seconds.join(' / ');
+    return '<li>' + h([videoInputs[mode]?.label ?? mode, spec.ratios.join(' / '), spec.resolutions.join(' / '),
+      durations && durations + ' 秒', spec.audio && '可配置声音'].filter(Boolean).join(' · ')) + '</li>';
+  });
+  return '<details><summary>模型能力与参数</summary><p>协议 ' + h(model.protocol ?? '未声明') +
+    '</p><p>部署能力 ' + h(model.capabilities?.join('、') || '未声明') +
+    '</p><p>当前账号可用能力 ' + h(model.visibleCapabilities.join('、') || '无') + '</p>' +
+    (specs.length ? '<ul>' + specs.join('') + '</ul>' : '') + '</details>';
+}
 export function modelRows(data, filters) {
   if (data.native) {
-    const kinds = { ...modelKinds, text: 'LLM', embedding: '向量', rerank: '重排序', speech: '语音合成', transcription: '语音转写' };
-    return table(['通道 / 模型', '类型', '启用', '连通性', '操作'], data.models
+    return table(['通道 / 模型', '类型', '工作区连接', '当前账号', '连通性', '操作'], data.models
       .filter(m => !filters.kind || (m.modelKind === 'text' ? 'llm' : m.modelKind) === filters.kind)
       .map(m => [
-        '<strong>' + h(m.name) + '</strong><div class="adm-mono">' + h(m.model || m.id) + '</div>',
-        h(kinds[m.modelKind] ?? '其他'),
-        data.owner ? toggle('model-status', m.id, m.enabled, '启用模型 ' + m.id) : badge(m.enabled ? '已启用' : '已停用'),
-        badge({ reachable: '连通', failed: '失败', unverified: '未验证' }[m.checkState] ?? '未验证'),
+        '<strong>' + h(m.name) + '</strong><div class="adm-mono">' + h(m.name !== m.id ? m.id + ' · ' : '') +
+          h(m.model || m.id) + '</div>' + modelDetails(m),
+        h(nativeModelKinds[m.modelKind === 'text' ? 'llm' : m.modelKind] ?? m.modelKind),
+        (data.owner ? toggle('model-status', m.id, m.enabled, '启用模型 ' + m.id, !m.enabled && !m.canEnable) + ' ' : '') +
+          badge(m.enabled ? '已启用' : '已断开') + (data.owner && !m.enabled && !m.canEnable ? empty('启用前请测试连通性。') : ''),
+        badge(m.visibleCapabilities.length ? '工作台可选' : '工作台不可选'),
+        badge(m.canCheck ? { reachable: '连通', failed: '失败', unverified: '未验证' }[m.checkState] : '未配置探测') +
+          (m.checkedAt ? '<div class="adm-muted">' + h(date(m.checkedAt)) + '</div>' : ''),
         data.owner && m.canCheck ? control('model-test', '测试连通性', m.id) : '—'
       ]), '没有匹配的已配置模型通道。');
   }
@@ -212,7 +233,7 @@ export function modelsView(data, filters) {
   return panel(
     '模型通道',
     '<div class="adm-toolbar">' +
-      options('类型', 'kind', modelKinds, filters.kind) +
+      options('类型', 'kind', data.native ? nativeModelKinds : modelKinds, filters.kind) +
       '</div><div data-filter-results>' +
       modelRows(data, filters) +
       '</div>',

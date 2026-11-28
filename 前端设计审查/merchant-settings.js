@@ -10,8 +10,17 @@ function releaseControl(feature) {
 }
 
 export async function featuresPage(ctx) {
-  const [directory, members] = await Promise.all([ctx.api('/v1/merchant/features'), ctx.all('/v1/members?state=active')]);
+  const [directory, members, catalog] = await Promise.all([
+    ctx.api('/v1/merchant/features'), ctx.all('/v1/members?state=active'), ctx.api('/v1/plugins'),
+  ]);
+  if (!ctx.active()) return;
+  const plugins = new Map([...catalog.items, catalog.models].map(plugin => [plugin.id, plugin]));
   const rows = directory.items.map(feature => {
+    const plugin = plugins.get(feature.id);
+    const capabilities = plugin?.capabilities ?? [];
+    const capabilityList = '<details class="merchant-capability-list"><summary>当前账号在前台的能力（' + capabilities.length +
+      '）</summary>' + list(capabilities, c => item(c.name, !plugin.enabled ? '当前账号未启用' : c.available
+        ? '可用 · ' + c.cost + ' 积分' : '不可用'), '当前版本没有可见能力。') + '</details>';
     const selected = new Set(feature.memberIds);
     const memberInputs = members.map(member => '<label><input type="checkbox" name="memberId" value="' + h(member.id) + '"' +
       (selected.has(member.id) ? ' checked' : '') + '> ' + h(member.displayName + ' · ' + member.email) + '</label>').join('');
@@ -23,7 +32,7 @@ export async function featuresPage(ctx) {
       '</strong><span>' + badge(feature.enabled ? 'active' : 'suspended') + '</span><span>' +
       (feature.provisioned ? '能力已配置' : '服务未配置') + '</span><span>' +
       (feature.mode === 'trial' ? '试用 · ' + selected.size + ' 人' : '全企业') + '</span><span class="merchant-feature-toggle">设置</span></summary>' +
-      form('feature-' + feature.id, controls, '保存功能设置') + '</details>';
+      form('feature-' + feature.id, controls, '保存功能设置') + capabilityList + '</details>';
   });
   ctx.html(sectionTitle('功能管理', ctx.workspace.name) + panel('企业功能', rows.join('')));
   if (!ctx.active()) return;

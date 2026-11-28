@@ -6,6 +6,8 @@ const kinds = choice('model', 'shop', 'feishu', 'webdav');
 const params = object({ kind: kinds, id: { ...text(100), pattern: '^[A-Za-z0-9_-]+$' } });
 const options = { manager: true, enterprise: true, tags: ['Merchant connections'] };
 const columns = 'kind,connector_id AS id,enabled,revision,check_state AS "checkState",checked_at AS "checkedAt"';
+const canEnable = (check, state) => !check ||
+  (state?.checkState === 'reachable' && Date.now() - new Date(state.checkedAt).getTime() < 15 * 60 * 1000);
 
 export function shopGrantExpired(shop) {
   return shop.authorizedUntil != null && Date.parse(shop.authorizedUntil) <= Date.now();
@@ -15,8 +17,8 @@ function provisioned({ providers, shops, cloudAssets, feishu, integrations }, wo
   const items = [];
   for (const provider of providers.values()) {
     if (provider.info && (!provider.availableIn || provider.availableIn(workspaceId))) {
-      items.push({ kind: 'model', id: provider.info.id, name: provider.info.name ?? provider.info.id,
-        model: provider.info.model, modelKind: provider.info.kind,
+      const { id, name, model, kind: modelKind, protocol, capabilities, videoOptions } = provider.info;
+      items.push({ kind: 'model', id, name: name ?? id, model, modelKind, protocol, capabilities, videoOptions,
         check: typeof provider.check === 'function' ? provider.check.bind(provider) : undefined });
     }
   }
@@ -77,10 +79,11 @@ export function registerMerchantConnections(app, db, config) {
   route(app, 'GET', base, { ...options, summary: 'Read approved workspace integrations' }, async request => {
     const workspace = request.context.workspaceId;
     const settings = new Map((await connectionStates(db, workspace)).map(state => [state.kind + ':' + state.id, state]));
-    return { items: provisioned(config, workspace).map(({ check, ...item }) => ({
-      ...item, enabled: true, revision: 0, checkState: 'unverified', checkedAt: null, ...settings.get(item.kind + ':' + item.id),
-      canCheck: typeof check === 'function',
-    })) };
+    return { items: provisioned(config, workspace).map(({ check, ...item }) => {
+      const state = settings.get(item.kind + ':' + item.id);
+      return { ...item, enabled: true, revision: 0, checkState: 'unverified', checkedAt: null, ...state,
+        canCheck: typeof check === 'function', canEnable: canEnable(check, state) };
+    }) };
   });
   route(app, 'POST', base + '/:kind/:id/check', {
     ...options, params, summary: 'Check configured connector authentication without modifying external data',
@@ -113,8 +116,7 @@ export function registerMerchantConnections(app, db, config) {
       const { enabled, revision } = request.body;
       if (current.revision !== revision) throw new ApiError(409, 'CONNECTION_CHANGED', 'Reload before changing this connection');
       if (enabled === current.enabled) return current;
-      const recentCheck = current.checkState === 'reachable' && Date.now() - new Date(current.checkedAt).getTime() < 15 * 60 * 1000;
-      if (enabled && target.check && !recentCheck) {
+      if (enabled && !canEnable(target.check, current)) {
         throw new ApiError(409, 'CONNECTION_CHECK_REQUIRED', 'Check the connection before enabling it');
       }
       const saved = await row(tx, `UPDATE merchant_connections SET enabled=$4,revision=revision+1

@@ -1,9 +1,11 @@
 import { action, field, form, h, heading, input, item, link, list, notice, panel, path, result, select, textarea } from './live-ui.js';
 
 export function customerScopeField(products, scope = null) {
+  const prior = scope?.productId && !products.some(product => product.id === scope.productId)
+    ? [[scope.productId, '原关联商品（已移除）']] : [];
   return field('客服可引用范围', select('customerScope', [
     ['', '仅工作区内部检索'], ['general', '通用客服知识'],
-    ...products.map(product => [product.id, product.sku + ' · ' + product.name]),
+    ...prior, ...products.map(product => [product.id, product.sku + ' · ' + product.name]),
   ], scope?.general ? 'general' : scope?.productId ?? ''));
 }
 
@@ -11,11 +13,11 @@ export function readCustomerScope(value) {
   return value === 'general' ? { general: true } : value ? { productId: value } : null;
 }
 
-export async function categoryPage(ctx, id) {
+export async function categoryPage(ctx, id, prefix = 'resources') {
   const endpoint = '/v1/knowledge/bases/' + path(id) + '/categories';
   const categories = await ctx.all(endpoint);
-  ctx.html(heading('知识库分类') + link('返回知识库', 'resources/' + id) + panel('已有分类',
-    list(categories, c => item(c.name, '', link('查看资料', 'resources/' + id + '/category/' + path(c.id)) +
+  ctx.html(heading('知识库分类') + link('返回知识库', prefix + '/' + path(id)) + panel('已有分类',
+    list(categories, c => item(c.name, '', link('查看资料', prefix + '/' + path(id) + '/category/' + path(c.id)) +
       (ctx.manager ? action('删除空分类', 'remove-category', c.id) : '')))) +
     (ctx.manager ? panel('新增分类', form('add-category', field('分类名称', input('name','required maxlength="100"')), '新增')) +
       (categories.length ? panel('重命名分类', form('rename-category', field('分类', select('id', categories.map(c=>[c.id,c.name]))) +
@@ -28,19 +30,19 @@ export async function categoryPage(ctx, id) {
   });
 }
 
-export async function categoryDocs(ctx, id, categoryId) {
+export async function categoryDocs(ctx, id, categoryId, prefix = 'resources') {
   const base = '/v1/knowledge/bases/' + path(id);
   const category = (await ctx.all(base + '/categories')).find(c => c.id === categoryId);
   if (!category) throw new Error('这个分类已不存在。');
   const docs = await ctx.all(base + '/documents?category=' + path(category.name));
-  ctx.html(heading(category.name) + link('返回分类', 'resources/' + id + '/categories') +
-    panel('分类资料', list(docs, d => item(d.name, d.category, link('阅读', 'resources/' + id + '/' + d.id)), '此分类暂无文档。')));
+  ctx.html(heading(category.name) + link('返回分类', prefix + '/' + path(id) + '/categories') +
+    panel('分类资料', list(docs, d => item(d.name, d.category, link('阅读', prefix + '/' + path(id) + '/' + d.id)), '此分类暂无文档。')));
 }
 
-export async function knowledgeDocument(ctx, id, documentId) {
+export async function knowledgeDocument(ctx, id, documentId, prefix = 'resources') {
   const url = '/v1/knowledge/bases/' + path(id) + '/documents/' + path(documentId);
   const [doc, products] = await Promise.all([ctx.api(url), ctx.manager ? ctx.all('/v1/studio/products') : []]);
-  ctx.html(heading(doc.name, doc.category) + link('返回知识库', 'resources/' + id) + panel('文档内容', result(doc.content)) +
+  ctx.html(heading(doc.name, doc.category) + link('返回知识库', prefix + '/' + path(id)) + panel('文档内容', result(doc.content)) +
     (ctx.manager ? '<details class="card live-panel live-fold"><summary>编辑文档</summary>' +
       form('edit-document', field('名称', input('name', 'required maxlength="200" value="' + h(doc.name) + '"')) +
         field('分类', input('category', 'maxlength="100" value="' + h(doc.category) + '"')) +
@@ -48,7 +50,9 @@ export async function knowledgeDocument(ctx, id, documentId) {
         field('正文', textarea('content','required maxlength="200000"',doc.content)), '保存并更新检索内容') + '</details>' : ''));
   if (ctx.manager) ctx.submit('edit-document', async data => {
     const body = Object.fromEntries(data);
-    body.customerScope = readCustomerScope(body.customerScope);
+    const currentScope = doc.customerScope?.general ? 'general' : doc.customerScope?.productId ?? '';
+    if (body.customerScope === currentScope) delete body.customerScope;
+    else body.customerScope = readCustomerScope(body.customerScope);
     await ctx.api(url, { method:'PATCH', body }); ctx.reload();
   });
 }

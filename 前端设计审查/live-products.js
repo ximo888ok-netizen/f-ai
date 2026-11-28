@@ -1,7 +1,7 @@
 import { downloadContent } from './live-text-delivery.js';
 import { searchable } from './live-record-tools.js';
 
-import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, toast, uid } from './live.js';
+import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, uid } from './live-ui.js';
 
 const root = '/v1/studio';
 const productPath = root + '/products';
@@ -104,7 +104,7 @@ async function drawTransfers(ctx, entries, tabs) {
     const items = Array.isArray(payload) ? payload : payload?.items;
     if (!Array.isArray(items) || items.length < 1 || items.length > 100) throw new Error('商品包应包含 1–100 项商品。');
     const response = await ctx.api(productPath + '/import', { method:'POST', body:{ items, reference:uid() } });
-    toast('已导入 ' + response.count + ' 项');
+    ctx.notify('已导入 ' + response.count + ' 项');
     ctx.reload();
   });
   ctx.submit('export', async fields => {

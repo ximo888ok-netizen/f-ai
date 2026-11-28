@@ -157,6 +157,15 @@ test('member model discovery follows the same merchant feature scope as task sub
   providers.set('model:writer',{info:{id:'writer',model:'writer',protocol:'chat-completions',kind:'text',streamText:false,capabilities},
     supports:cap=>capabilities.includes(cap.id)});
   const list=async(user,filter='')=>(await send('GET','/v1/models'+filter,200,user)).items;
+  const video = { id:'film', model:'studio-film', kind:'video', protocol:'json-http', streamText:false,
+    capabilities:['video.compose'], videoOptions:{text:{ratios:['16:9'],resolutions:['720p'],durations:[4,8],audio:true}} };
+  providers.set('model:film',{info:video,supports:cap=>video.capabilities.includes(cap.id)});
+  const videoRoute='/v1/merchant/connections/model/film';
+  await send('PUT',videoRoute,200,owner,{enabled:false,revision:0});
+  const film=(await send('GET','/v1/merchant/connections',200,owner)).items.find(item=>item.id==='film');
+  assert.deepEqual([film.model,film.protocol,film.capabilities,film.videoOptions,film.enabled],
+    [video.model,video.protocol,video.capabilities,video.videoOptions,false]);
+  assert.deepEqual(await list(member,'?capabilityId=video.compose'),[]);
   const toggle=(id,body)=>send('PUT','/v1/merchant/features/'+id,200,owner,body);
   const initial={mode:'all',memberIds:[],version:'builtin',revision:0};
   const off=await toggle('models',{...initial,enabled:false});
@@ -185,9 +194,12 @@ test('owner checks and disconnects provisioned connections and audits survive wo
   assert.equal((await send('GET', '/v1/merchant/connections', 200, admin)).items.length, 3);
   await send('PUT', connector, 403, admin, { enabled: false, revision: 0 });
   const off = await send('PUT', connector, 200, owner, { enabled: false, revision: 0 });
+  const webdav = async () => (await send('GET','/v1/merchant/connections',200,owner)).items.find(item=>item.kind==='webdav');
+  assert.equal((await webdav()).canEnable,false);
   assert.equal((await send('GET', '/v1/cloud-assets/status', 200, owner)).available, false);
   await send('PUT', connector, 409, owner, { enabled: true, revision: off.revision });
   const checked = await send('POST', connector + '/check', 200, owner);
+  assert.equal((await webdav()).canEnable,true);
   assert.equal(probes, 1);
   await send('PUT', connector, 200, owner, { enabled: true, revision: checked.revision });
   await send('PUT', '/v1/merchant/connections/shop/' + shopId, 200, owner, { enabled: false, revision: 0 });

@@ -41,10 +41,11 @@ const featurePolicy = shape({ id: string, name: string, enabled: bool, revision:
   mode: enumOf('all', 'trial'), version: string, releases: items(featureRelease), memberIds: items(uuid), provisioned: bool });
 const connectionState = shape({ kind: enumOf('model', 'shop', 'feishu', 'webdav'), id: string, enabled: bool,
   revision: count, checkState: enumOf('unverified', 'reachable', 'failed'), checkedAt: nullable(date) });
-const connectionInfo = shape({ ...connectionState.properties, name: string, canCheck: bool });
+const connectionInfo = shape({ ...connectionState.properties, name: string, canCheck: bool, canEnable: bool });
 connectionInfo.properties.platform = string;
 connectionInfo.properties.model = string;
 connectionInfo.properties.modelKind = string;
+for (const key of ['protocol','capabilities','videoOptions']) connectionInfo.properties[key] = modelInfo.properties[key];
 const project = shape({ id: uuid, name: string, archivedAt: nullable(date), createdAt: date });
 const base = shape({ id: uuid, name: string, createdAt: date });
 export const customerScope = { anyOf: [

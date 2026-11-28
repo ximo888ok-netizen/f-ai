@@ -5,6 +5,7 @@ import { mountStudioAuth } from './studio-auth.js';
 import { dashboard } from './live-home.js';
 import { agentHome } from './live-agent-home.js';
 import { workspaceNavigation } from './live-navigation.js';
+import { listenWorkspaceUpdates } from './workspace-updates.js';
 import { adminPage, forgetAdminCredentials } from './studio-admin.js';
 import { bindAccountMenu } from './live-account-menu.js';
 import { capabilityCenter } from './live-capability-center.js';
@@ -179,6 +180,7 @@ function viewContext(controller, routeArgs, section) {
       main.innerHTML = '<div class="live-main">' + body + '</div>';
       if (typeof StudioGlass !== 'undefined') StudioGlass.schedule();
     },
+    notify: toast,
     go: to => {
       if (!active()) return;
       if (location.hash === '#' + to) void render();
@@ -246,6 +248,7 @@ async function render() {
   const ctx = viewContext(controller, args, productionSection(route, args));
   updateHeader(route, ctx);
   if (!identity || !workspace) { authPage(ctx); return; }
+  listenWorkspaceUpdates(ctx, false);
   ctx.html(heading(label) + notice('正在读取工作区…'));
   try { await page(ctx); }
   catch (error) {

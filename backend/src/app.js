@@ -2,6 +2,7 @@ import metadata from '../package.json' with { type: 'json' };
 import { catalog } from './catalog.js';
 import { registerMerchantConnections } from './merchant-connections.js';
 import { registerMerchantMembers } from './merchant-members.js';
+import { registerMerchantActivity } from './merchant-activity.js';
 import { registerMerchantAudit } from './merchant-audit.js';
 import { featureReleases, registerMerchantFeatures, requireFeature } from './merchant-features.js';
 import { registerProjects } from './merchant-projects.js';
@@ -162,6 +163,7 @@ export async function buildApp({
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);
   });
   registerMerchantMembers(app, db);
+  registerMerchantActivity(app, workspaceDb);
   registerMerchantAudit(app, db, workspaceDb);
   registerMerchantFeatures(app, workspaceDb, providers, releases);
   registerProjects(app, workspaceDb);

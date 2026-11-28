@@ -1,3 +1,5 @@
+import { publishWorkspaceUpdate } from './workspace-updates.js';
+
 export const sessionKey = 'fai.live.session';
 export const workspaceKey = 'fai.live.workspace';
 
@@ -18,6 +20,7 @@ export async function requestStudio(url, { token, workspaceId, method = 'GET', b
     const retryAfter = Number(response.headers.get('Retry-After'));
     throw Object.assign(new Error(data.message ?? 'HTTP ' + response.status), data, { status: response.status, retryAfter });
   }
+  if (url !== '/v1/feedback' || body?.sharedWithMerchant === true) publishWorkspaceUpdate(workspaceId, url, method);
   if (raw) return response;
   return response.status === 204 ? null : response.json();
 }

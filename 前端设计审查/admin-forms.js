@@ -233,7 +233,9 @@ export function openAdminDialog(ctx, action, id, data, save) {
     submit.disabled = true;
     error.hidden = true;
     try {
-      await save(valuesFor(action, id, form));
+      const values = valuesFor(action, id, form);
+      if (action === 'member-limit' && data.native) values.expectedLimit = data.users.find(user => user.id === id).taskLimit;
+      await save(values);
       if (dialog.isConnected) remove();
     } catch (e) {
       if (ctx.active()) {

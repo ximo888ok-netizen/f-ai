@@ -3,7 +3,7 @@ import { integrationSlot } from './live-agent-integrations.js';
 import { sceneDesk } from './studio-workflows.js';
 import { bindShopPane, shopPane, storesFor } from './desk-shops.js';
 import { commerceReport } from './live-commerce-report.js';
-import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, toast } from './live.js';
+import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea } from './live-ui.js';
 import { parseValue, readOperationsCsv, template } from './operations-file.js';
 
 const root = '/v1/studio/pinduoduo';
@@ -47,7 +47,7 @@ function editor(ctx, model, back, endpoint, record) {
       if (value !== undefined) details[key] = value;
     }
     await ctx.api(endpoint,{method:'PUT',body:{ reference:data.get('reference'),revision:record?.revision ?? 0,details }});
-    if (ctx.active()) { toast('已保存到台账'); ctx.go(back); }
+    if (ctx.active()) { ctx.notify('已保存到台账'); ctx.go(back); }
   });
 }
 
@@ -120,7 +120,7 @@ async function recordsPage(ctx, book, kind, model, view, key) {
       items = payload.items;
     }
     const result = await ctx.api(endpoint + '/import',{method:'POST',body:{items}});
-    if (ctx.active()) { toast('新增 ' + result.inserted + ' 条，已存在 ' + result.unchanged + ' 条'); ctx.reload(); }
+    if (ctx.active()) { ctx.notify('新增 ' + result.inserted + ' 条，已存在 ' + result.unchanged + ' 条'); ctx.reload(); }
   });
 }
 

@@ -24,6 +24,8 @@
   <script defer src="/studio/glass.js"></script><script defer src="/studio/theme-motion.js"></script><script defer src="/studio/dot-matrix-switch.js"></script>
   <script type="module" src="/studio/merchant.js"></script>
   <link rel="stylesheet" href="/studio/studio-optics.css">
+  <link rel="stylesheet" href="/studio/studio-admin.css">
+  <link rel="stylesheet" href="/studio/scene-desk.css">
 </head>
 <body>
   <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
@@ -42,6 +44,7 @@
       <label for="merchantWorkspace">企业工作区</label>
       <select id="merchantWorkspace"></select>
       <p id="merchantRole" class="live-muted"></p>
+      <label class="merchant-mobile-page">后台页面<select id="merchantPage"></select></label>
       <nav id="nav" aria-label="后台导航"></nav>
       <button class="smallbtn" id="merchantLogout" type="button">退出登录</button>
     </aside>

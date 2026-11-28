@@ -8,6 +8,10 @@ const checks=[
   ['飞书绑定','/v1/channels/feishu?limit=1',r=>r.available?'已配置':'未配置'],
   ['视频处理','/v1/video-export/status',r=>r.available?'已启用':'未启用'],
   ['网页检索','/v1/search/web',r=>r.available?'已配置':'未配置'],
+  ['微信接入','/v1/channels/wechat/status',r=>r.available?'已配置':'未配置'],
+  ['企业微信接入','/v1/channels/wecom/status',r=>r.available?'已配置':'未配置'],
+  ['业务短信','/v1/channels/sms/options',r=>r.templates.length+' 个可用模板'],
+  ['实时语音','/v1/voice/realtime/options',r=>r.available?'已配置':'未配置'],
 ];
 export function bindReadiness(ctx) {
   ctx.click('readiness',async()=>{

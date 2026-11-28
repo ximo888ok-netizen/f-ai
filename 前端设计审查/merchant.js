@@ -2,24 +2,71 @@ import { mountStudioAuth } from './studio-auth.js';
 import { studioIcon } from './studio-icons.js';
 import { bindNavigationSearch, findNavigation } from './live-nav-search.js';
 import { bindStudioAppearance } from './studio-appearance.js';
+import { listenWorkspaceUpdates } from './workspace-updates.js';
 import { requestStudio, sessionKey, workspaceKey } from './studio-session.js';
 import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
 import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js';
 import { roleNames, sectionTitle } from './merchant-ui.js';
+import { bindRecordSearch } from './live-record-tools.js';
+import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
 
 const main = document.querySelector('#merchantContent');
+bindRecordSearch(main);
 const menu = document.querySelector('.merchant-menu');
 const nav = document.querySelector('#nav');
 bindNavigationSearch(nav);
 const workspaceSelect = document.querySelector('#merchantWorkspace');
 const message = document.querySelector('#merchantNotice');
+const pageSelect = document.querySelector('#merchantPage');
 const pages = {
+  overview: ['工作区总览', ctx => import('./merchant-workspace.js').then(m => m.overviewPage(ctx))],
+  workbench: ['前台功能', workbenchPage],
+  activity: ['任务与模型用量', ctx => import('./merchant-activity.js').then(m => m.activityPage(ctx))],
+  models: ['模型管理', ctx => import('./merchant-workspace.js').then(m => m.modelsPage(ctx))],
+  credits: ['积分与额度', ctx => import('./merchant-workspace.js').then(m => m.creditsPage(ctx))],
+  knowledge: ['企业知识库', ctx => import('./merchant-knowledge.js').then(m => m.knowledgePage(ctx))],
+  library: ['专家与技能', ctx => import('./merchant-library.js').then(m => m.libraryPage(ctx))],
+  shops: ['店铺管理', shopsPage],
+  products: ['商品档案', ctx => import('./live-products.js').then(m => m.productPages.products(ctx))],
+  commerce: ['经营与台账', ctx => import('./live-operations.js').then(m => m.operationsPage(ctx))],
+  customer: ['客服工作台', ctx => import('./live-customer.js').then(m => m.customerPage(ctx))],
+  feedback: ['意见反馈', ctx => import('./merchant-feedback.js').then(m => m.feedbackPage(ctx))],
   members: ['成员与邀请', membersPage], projects: ['项目管理', projectsPage], features: ['功能管理', featuresPage],
   connections: ['项目接入', connectionsPage], audit: ['操作记录', auditPage],
 };
+const groups = [
+  ['工作台', ['overview','workbench','activity']],
+  ['生产与资源', ['models','features','knowledge','library']],
+  ['店铺经营', ['shops','products','commerce','customer']],
+  ['企业管理', ['members','projects','credits','connections','feedback','audit']],
+];
+const icons = {overview:'operations',workbench:'desk',activity:'tasks',models:'connections',credits:'lines',
+  knowledge:'book',library:'capabilities',shops:'products',commerce:'operations',customer:'service',projects:'data',feedback:'service',audit:'tasks'};
+
+// Shared business forms use the same hash routes in both shells. Personal tools open in the workbench.
+const customerTools = new Set(workbenchAreas.flatMap(([, , , links]) => links.map(([id]) => id.split('/')[0])));
+function workbenchDestination(route) {
+  const id = route.split('/')[0];
+  return !Object.hasOwn(pages,id) && customerTools.has(id) ? '/#' + route : null;
+}
+
+const sharedLinks = new MutationObserver(changes => {
+  for (const change of changes) for (const node of change.addedNodes) {
+    if (!(node instanceof Element)) continue;
+    const links = node.matches('a[href^="#"]') ? [node] : node.querySelectorAll('a[href^="#"]');
+    for (const link of links) {
+      const destination = workbenchDestination(link.getAttribute('href').slice(1));
+      if (destination) link.href = destination;
+    }
+  }
+});
 const errors = {
+  LIBRARY_CONFLICT: '名称重复、记录已更新或仍有关联，请刷新后核对定义。',
+  KNOWLEDGE_CATEGORY_CONFLICT: '分类名称重复或仍有关联文档。',
+  FEEDBACK_REPLIED: '已有管理员回复，请刷新查看。',
+  CREDIT_LIMIT_CHANGED: '成员额度已被其他管理员修改，请刷新后重新设置。',
   UNAUTHENTICATED: '会话已过期，请重新登录。', FORBIDDEN: '当前账号缺少该操作权限。',
   ENTERPRISE_REQUIRED: '请选择有管理权限的企业工作区。', MEMBER_SUSPENDED: '该工作区的成员资格已停用。',
   NOT_FOUND: '当前工作区内找不到该记录。', FEATURE_CHANGED: '功能已被其他管理员更新，刷新后再保存。',
@@ -71,13 +118,15 @@ function remember(next) {
   }
 }
 
-function makeContext(controller, workspace, args) {
+function makeContext(controller, workspace, args, account) {
   const { signal } = controller;
   const active = () => !signal.aborted;
   const api = (url, options) => request(url, { signal, workspace: workspace?.id, ...options });
   const reload = () => { if (active()) void render(); };
   const go = route => {
     if (!active()) return;
+    const destination = workbenchDestination(route);
+    if (destination) { location.assign(destination); return; }
     if (location.hash === '#' + route) reload();
     else location.hash = route;
   };
@@ -104,7 +153,8 @@ function makeContext(controller, workspace, args) {
     });
   }
   return {
-    active, api, signal, workspace, args, state, reload, go, notify: flash,
+    active, api, signal, workspace, account, args, state, reload, go, notify: flash,
+    manager: canManage(workspace ?? {}), enterprise: workspace?.kind === 'enterprise',
     async all(endpoint) {
       const items = [];
       const divider = endpoint.includes('?') ? '&' : '?';
@@ -120,6 +170,7 @@ function makeContext(controller, workspace, args) {
       if (typeof StudioGlass !== 'undefined') StudioGlass.schedule();
     },
     form(name, callback) { on('[data-form="' + name + '"]', 'submit', element => callback(new FormData(element))); },
+    submit(name, callback) { on('[data-form="' + name + '"]', 'submit', node => callback(new FormData(node), node)); },
     click(name, callback) { on('[data-' + name + ']', 'click', element => callback(element.getAttribute('data-' + name), element)); },
     complete(text) { if (active()) { flash(text); reload(); } },
   };
@@ -139,9 +190,16 @@ function updateMenu(workspaces, workspace, page) {
   workspaceSelect.replaceChildren(...temporary.firstElementChild.children);
   workspaceSelect.value = workspace.id;
   document.querySelector('#merchantRole').textContent = roleNames[workspace.role];
-  nav.innerHTML = Object.entries(pages).map(([id, [label]]) =>
+  nav.innerHTML = groups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
+    '"><span aria-hidden="true">' + h(label) + '</span>' + ids.map(id =>
     '<a class="navitem' + (id === page ? ' active' : '') + '" href="#' + id + '"' +
-    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(({ projects: 'data', audit: 'tasks' })[id] ?? id) + '<span>' + h(label) + '</span></a>').join('') + findNavigation;
+    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(icons[id] ?? id) + '<span>' + h(pages[id][0]) + '</span></a>').join('') + '</div>').join('') + findNavigation;
+  pageSelect.replaceChildren(...groups.map(([label, ids]) => {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    group.append(...ids.map(id => new Option(pages[id][0], id, false, id === page)));
+    return group;
+  }));
   menu.hidden = false;
 }
 
@@ -151,6 +209,8 @@ async function render() {
   activeRender = controller;
   const [route, ...args] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(pages, route) ? route : 'members';
+  sharedLinks.disconnect();
+  if (['products','commerce','customer'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
   if (!session) return login(anonymous);
   main.innerHTML = '<p role="status">正在读取后台数据…</p>';
@@ -167,11 +227,14 @@ async function render() {
       anonymous.click('sign-out', logout);
       return;
     }
-    const ctx = makeContext(controller, workspace, args);
+    const ctx = makeContext(controller, workspace, args, account);
     await ctx.api('/v1/merchant/context');
     if (!ctx.active()) return;
+    workspaceId = workspace.id;
+    sessionStorage.setItem(workspaceKey, workspace.id);
     connectAppearance(session, workspace.id, account.id);
     updateMenu(eligible, workspace, page);
+    listenWorkspaceUpdates(ctx, true);
     await pages[page][1](ctx);
   } catch (error) {
     if (controller.signal.aborted) return;
@@ -198,9 +261,12 @@ workspaceSelect.addEventListener('change', () => {
   workspaceId = workspaceSelect.value;
   sessionStorage.setItem(workspaceKey, workspaceId);
   state = freshState();
-  if (location.hash === '#members') void render();
-  else location.hash = 'members';
+  const page = location.hash.slice(1).split('/')[0];
+  const target = Object.hasOwn(pages, page) ? page : 'members';
+  if (location.hash === '#' + target) void render();
+  else location.hash = target;
 });
+pageSelect.addEventListener('change', () => { location.hash = pageSelect.value; });
 document.querySelector('#merchantLogout').addEventListener('click', logout);
 window.addEventListener('hashchange', () => { if (location.hash !== '#merchantContent') void render(); });
 void render();

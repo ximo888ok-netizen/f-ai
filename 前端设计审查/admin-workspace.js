@@ -3,6 +3,7 @@ const modelPath = id => '/v1/merchant/connections/model/' + encodeURIComponent(i
 
 const events = {
   'credits.reallocated': '分配或收回积分',
+  'credits.limit-changed': '调整成员任务额度',
   'invitation.created': '创建邀请',
   'invitation.accepted': '接受邀请',
   'invitation.revoked': '撤销邀请',
@@ -35,7 +36,11 @@ export async function workspaceData(ctx, tab) {
       }))
     };
   }
-  if (tab === 'models') return { ...native, models: await models(ctx) };
+  if (tab === 'models') {
+    const [channels, directory] = await Promise.all([models(ctx), ctx.api('/v1/models')]);
+    const visible = new Map(directory.items.map(model => [model.id, model.capabilities]));
+    return { ...native, models: channels.map(model => ({ ...model, visibleCapabilities: visible.get(model.id) ?? [] })) };
+  }
   if (tab === 'credits') {
     const [users, { items: ledger }, wallet] = await Promise.all([
       ctx.all(base + '/members'), ctx.api(base + '/ledger?limit=30'), ctx.api('/v1/credits/wallet')
@@ -68,7 +73,7 @@ export async function workspaceAction(ctx, action, values, operationId) {
       return '积分和流水已更新。';
     }
     case 'member-limit':
-      await ctx.api('/v1/credits/members/' + id + '/limit', { method: 'PUT', body: { limit: values.limit } });
+      await ctx.api('/v1/credits/members/' + id + '/limit', { method: 'PUT', body: { limit: values.limit, expectedLimit: values.expectedLimit } });
       return '任务额度已更新。';
     case 'model-status':
       await ctx.api(modelPath(values.id), {

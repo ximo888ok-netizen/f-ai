@@ -9,6 +9,7 @@ import { downloadFile } from './live-files.js';
 import { replyStreamPanel, watchReplyStream } from './live-task-stream.js';
 import { mountTaskTrace } from './live-task-trace.js';
 import { voiceQuestion } from './live-voice.js';
+import { availableGuidance } from './library-collections.js';
 import { action, date, field, form, h, heading, input, item, link, list, notice, panel, path, result, select, toast, uid } from './live.js';
 
 const states = { queued:'排队中', running:'执行中', succeeded:'成功', failed:'失败', cancelled:'已取消',
@@ -79,7 +80,13 @@ async function create(ctx, args = ctx.args) {
   if (projects.length) fields += field('关联项目', select('projectId', [['', '未关联'], ...projects.map(project => [project.id, project.name])]));
   if (products.length) fields += field('从商品档案带入信息', select('productRecord',
     [['', '手动填写'], ...products.map(product => [product.id, product.sku + ' · ' + product.name])]));
-  fields += schemaFields(capability.parameters, 'params.', { assets, shops, capability, guidance, selectedGuidance:ctx.args[0]==='expert'?[ctx.args[1]]:[] });
+  const usable = availableGuidance(guidance);
+  const selectedGuidance = ctx.args[0] === 'expert' ? [ctx.args[1]] : [];
+  if (chat && selectedGuidance.length && !usable.some(entry => entry.id === selectedGuidance[0])) {
+    ctx.html(title + notice('此定义或其关联条目当前不可用，请重新选择。') + link('返回专家库', 'library/experts'));
+    return;
+  }
+  fields += schemaFields(capability.parameters, 'params.', { assets, shops, capability, guidance:usable, selectedGuidance });
   if (!capability.requiresConfirmation) fields += field('定时运行时间（留空则立即执行）', input('runAt', 'type="datetime-local"'));
   const edit=await editContext(ctx,capability,args);
   if (!ctx.active()) return;

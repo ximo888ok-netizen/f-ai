@@ -1,3 +1,5 @@
+import { availableGuidance } from './library-collections.js';
+
 const path = encodeURIComponent;
 const library = new Set(['expert', 'team', 'skill']);
 const documents = baseId => '/v1/knowledge/bases/' + path(baseId) + '/documents';
@@ -32,7 +34,7 @@ export async function sourceChoices(ctx, category, baseId) {
     case 'experts':
     case 'skills': {
       const entries = await ctx.all('/v1/library?enabled=true');
-      return entries.filter(e => e.enabled && (category === 'skills' ? e.kind === 'skill' : ['expert','team'].includes(e.kind)))
+      return availableGuidance(entries).filter(e => category === 'skills' ? e.kind === 'skill' : ['expert','team'].includes(e.kind))
         .map(e => ({...ref(e.kind,e), detail:{expert:'专家',team:'专家团',skill:'技能'}[e.kind]}));
     }
     case 'connections': return connectorList(ctx);

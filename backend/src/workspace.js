@@ -28,12 +28,6 @@ function requiredText(value) {
   return trimmed;
 }
 
-async function memberIn(db, workspaceId, accountId) {
-  if (!(await row(db, 'SELECT 1 FROM memberships WHERE workspace_id = $1 AND account_id = $2', [workspaceId, accountId]))) {
-    throw notFound('Workspace member');
-  }
-}
-
 async function accessibleBase(db, context, baseId) {
   const result = await row(db, [
     'SELECT ' + baseFields + ' FROM knowledge_bases b WHERE workspace_id = $1 AND id = $2',
@@ -110,13 +104,16 @@ export function registerWorkspace(app, db) {
     requireEnterprise(request);
     const { workspaceId } = request.context;
     const { id, memberId } = request.params;
-    await accessibleBase(db, request.context, id);
-    await memberIn(db, workspaceId, memberId);
-    if (request.method === 'PUT') {
-      await db.query('INSERT INTO knowledge_grants (workspace_id, base_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [workspaceId, id, memberId]);
-    } else {
-      await db.query('DELETE FROM knowledge_grants WHERE workspace_id = $1 AND base_id = $2 AND account_id = $3', [workspaceId, id, memberId]);
-    }
+    await db.transaction(async tx => {
+      await lockKnowledgeBase(tx, workspaceId, id);
+      const member = await row(tx, 'SELECT state FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE', [workspaceId, memberId]);
+      if (!member || (request.method === 'PUT' && member.state !== 'active')) throw notFound('Workspace member');
+      if (request.method === 'PUT') {
+        await tx.query('INSERT INTO knowledge_grants (workspace_id, base_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [workspaceId, id, memberId]);
+      } else {
+        await tx.query('DELETE FROM knowledge_grants WHERE workspace_id = $1 AND base_id = $2 AND account_id = $3', [workspaceId, id, memberId]);
+      }
+    });
     reply.code(204).send();
   });
 

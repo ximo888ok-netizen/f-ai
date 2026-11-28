@@ -12,12 +12,15 @@ function metrics(d) {
 }
 
 function feedbackHistory(records) {
-  return list(records, f => item(f.category === 'issue' ? '使用问题' : '功能建议', date(f.createdAt), notice(f.message)), '暂无反馈。');
+  return list(records, f => item(f.category === 'issue' ? '使用问题' : '功能建议',
+    date(f.createdAt) + ' · ' + (f.sharedWithMerchant ? '已发给商家' : '仅本人可见'), notice(f.message) +
+    (f.merchantReply ? '<p><strong>商家回复</strong> · '+h(date(f.repliedAt))+'</p>'+notice(f.merchantReply) : '')), '暂无反馈。');
 }
 
-function feedbackContent(records) {
+function feedbackContent(records, enterprise) {
   return form('feedback', field('类别', select('category', [['issue','使用问题'],['suggestion','功能建议']])) +
-    field('内容', textarea('message','required maxlength="4000"')), '提交反馈') +
+    field('内容', textarea('message','required maxlength="4000"')) +
+    (enterprise ? field('发给商家，允许本企业管理员查看和回复', input('share','type="checkbox"')) : ''), '提交反馈') +
     '<output data-feedback-status role="status"></output><h3>最近提交</h3><div data-feedback-history>' + feedbackHistory(records) + '</div>';
 }
 
@@ -26,6 +29,7 @@ function bindFeedback(ctx, records) {
   ctx.submit('feedback', async (data, node) => {
     const status = document.querySelector('[data-feedback-status]');
     const values = { category: data.get('category'), message: data.get('message').trim() };
+    if (ctx.enterprise && data.has('share')) values.sharedWithMerchant = true;
     if (!values.message) {
       status.textContent = '请填写反馈内容。';
       node.elements.message.focus();
@@ -37,7 +41,8 @@ function bindFeedback(ctx, records) {
       if (!ctx.active()) return;
       records = [saved, ...records.filter(record => record.id !== saved.id)].slice(0,10);
       document.querySelector('[data-feedback-history]').innerHTML = feedbackHistory(records);
-      if (node.elements.message.value.trim() === values.message && node.elements.category.value === values.category) node.reset();
+      if (node.elements.message.value.trim() === values.message && node.elements.category.value === values.category &&
+          Boolean(node.elements.share?.checked) === Boolean(values.sharedWithMerchant)) node.reset();
       key = retryKey();
       status.textContent = '反馈已提交。';
     } catch (error) {
@@ -50,7 +55,7 @@ export async function settings(ctx) {
   if (ctx.args[0] === 'feedback') {
     const {items} = await ctx.api('/v1/feedback?limit=10');
     if (!ctx.active()) return;
-    ctx.html(heading('意见反馈') + '<section class="card live-panel">' + feedbackContent(items) + '</section>');
+    ctx.html(heading('意见反馈') + '<section class="card live-panel">' + feedbackContent(items,ctx.enterprise) + '</section>');
     bindFeedback(ctx, items);
     return;
   }
@@ -60,7 +65,7 @@ export async function settings(ctx) {
       input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join(''))),
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
     '<details class="card live-panel live-fold"><summary>意见反馈</summary>'+
-    feedbackContent(feedback.items)+'</details>');
+    feedbackContent(feedback.items,ctx.enterprise)+'</details>');
   ctx.click('appearance',()=>document.querySelector('[data-theme-open]')?.click());
   ctx.submit('settings',async data=>{
     const values=Object.fromEntries(Object.keys(flags).map(k=>[k,data.has(k)]));
