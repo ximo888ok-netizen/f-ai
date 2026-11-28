@@ -134,6 +134,7 @@ export function bindVerification(form, api, signal, flowId, captcha, purpose) {
       attempt.sending = false;
       if (!signal.aborted) {
         if (item.target === target) item.status.textContent = attempt.message;
+        update();
         await captcha.refresh();
         sending = false;
         update();

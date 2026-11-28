@@ -180,7 +180,7 @@
     linear-gradient(to bottom, transparent, #000 8%, #000 92%, transparent);
   mask-composite: intersect;
 }
-.entry-scene picture { position: absolute; inset: 0; display: block; }
+.entry-scene picture { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 /* Both pictures use the same crop, with their baked-in left-hand captions outside the image frame. */
 .entry-scene img {
   display: block; position: absolute; right: 0; bottom: 0;
@@ -220,7 +220,7 @@
 @media (max-width:899px) {
   #studio .studio-entry.entry-split { grid-template-columns: minmax(0,1fr); min-height: auto; }
   .entry-scene { --scene-crop-width: .45; --scene-crop-height: .74; --scene-ratio: 1.356; }
-  .entry-scene-art { min-height: clamp(106px, 26vw, 190px); }
+  .entry-scene-art { height: clamp(106px, 26vw, 190px); min-height: 0; }
   #studio .entry-split .live-auth { border-inline-start: 0; border-top: 1px solid var(--edge); padding: clamp(18px,4vw,32px); }
   #studio .entry-split .entry-intro { margin-bottom: 14px; }
   #studio .entry-split .live-form { gap: 10px; margin-top: 15px; }

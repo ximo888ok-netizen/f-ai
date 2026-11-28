@@ -71,12 +71,13 @@ test('cloud backup cancellation, confirmed upload, byte-exact download and resto
   const asset = await api('POST','/v1/assets',{name:'synthetic.png',mediaType:'image/png',source:'合成',purpose:'验收',dataBase64:image.toString('base64')});
   const backup = '/v1/cloud-assets/'+asset.id;
   const button = page.locator('[data-cloud-backup="'+asset.id+'"]');
+  const dialog = page.locator('dialog.ui-dialog[open]');
   await open('assets',button);
-  page.once('dialog',d=>d.dismiss());
   await button.click();
+  await act('取消网盘备份', dialog.locator('button[value=cancel]'));
   assert.equal((await read('/v1/cloud-assets')).items.length,0);
-  page.once('dialog',d=>d.accept());
-  await act('备份到网盘',button,{method:'PUT',path:backup});
+  await button.click();
+  await act('确认备份到网盘',dialog.locator('button[value=confirm]'),{method:'PUT',path:backup});
   const [file] = await Promise.all([page.waitForEvent('download'),act('下载备份',page.locator('[data-cloud-download]'),{method:'GET',path:backup+'/content'})]);
   assert.deepEqual(await readFile(await file.path()),image);
   await api('DELETE','/v1/assets/'+asset.id);

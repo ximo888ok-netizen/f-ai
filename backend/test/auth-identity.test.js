@@ -14,6 +14,7 @@ const password = 'test-account-password';
 const captchaAnswer = '48275';
 let app;
 let legacy;
+let verificationClient = 1;
 
 before(async () => {
   await db.exec(await readFile(new URL('../migrations/001_platform.sql', import.meta.url), 'utf8'));
@@ -33,17 +34,19 @@ after(async () => {
   await db.close();
 });
 
-async function call(endpoint, payload, expected, headers) {
-  const result = await app.inject({ url: '/v1/' + endpoint, method: payload ? 'POST' : 'GET', payload, headers });
+async function call(endpoint, payload, expected, headers, remoteAddress) {
+  const result = await app.inject({ url: '/v1/' + endpoint, method: payload ? 'POST' : 'GET', payload, headers, remoteAddress });
   assert.equal(result.statusCode, expected, result.body);
   return expected === 204 ? undefined : result.json();
 }
 
 async function codes(email, phone, purpose = 'signup') {
   const flowId = randomUUID();
+  // Independent sign-ups reproduce separate clients rather than sharing a single test IP quota.
+  const remoteAddress = '192.0.2.' + verificationClient++;
   for (const [channel, target] of [['email', email], ['sms', phone]]) {
-    const proof = await captchaPayload(app, undefined, captchaAnswer);
-    await call('auth/verification-codes', { channel, target, flowId, purpose, ...proof }, 200);
+    const proof = await captchaPayload(app, remoteAddress, captchaAnswer);
+    await call('auth/verification-codes', { channel, target, flowId, purpose, ...proof }, 200, undefined, remoteAddress);
   }
   return { flowId, emailCode: deliveries.get(email), phoneCode: deliveries.get(phone) };
 }

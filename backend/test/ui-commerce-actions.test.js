@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmation } from '../test-support/ui-confirm.js';
 import { operationForms } from '../src/operation-forms.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
@@ -25,7 +26,8 @@ function controls(fixture) {
   const link = name => page.getByRole('link', { name, exact: true });
   const button = name => page.getByRole('button', { name, exact: true });
   const visible = text => page.getByText(text, { exact: true }).first().waitFor();
-  const submit = async (name, values, request) => {
+  const confirmed = confirmation(page, act);
+  const submit = async (name, values, request, needsConfirmation = false) => {
     const editor = form(name);
     for (const [key, value] of Object.entries(values)) {
       const field = editor.locator('[name="' + key + '"]');
@@ -35,11 +37,8 @@ function controls(fixture) {
       else if (control.type === 'checkbox') await field.setChecked(value);
       else await field.fill(String(value));
     }
-    return act(name, editor.locator('button[type=submit], button:not([type])').last(), request);
-  };
-  const confirmed = (label, locator, request) => {
-    page.once('dialog', dialog => dialog.accept());
-    return act(label, locator, request);
+    const trigger = editor.locator('button[type=submit], button:not([type])').last();
+    return (needsConfirmation ? confirmed : act)(name, trigger, request);
   };
   const download = async (label, locator, request) => {
     const [file] = await Promise.all([page.waitForEvent('download'), act(label, locator, request)]);
@@ -193,13 +192,79 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
   const bookRoute = 'commerce/' + book.id;
   await page.getByRole('heading', { name: book.name, exact: true }).waitFor();
 
-  for (const [kind, model] of Object.entries(operationForms)) {
+  await exerciseLedgerModules(fixture, book, summaryModules);
+
+  const orderPath = bookPath + '/records/orders';
+  const overdueTickets = await act('从总览打开逾期工单', page.locator('a[href*="/tickets/list/overdueOn"]'),
+    { method: 'GET', path: bookPath + '/records/tickets' });
+  const dates = new URL(overdueTickets.url()).searchParams;
+  assert.match(dates.get('overdueOn'), /^\d{4}-\d{2}-\d{2}$/);
+  const overdueRows = (await overdueTickets.json()).items;
+  assert.ok(overdueRows.some(item => item.reference === 'tickets-main'));
+  assert.ok(overdueRows.every(({ details }) => details.due < dates.get('overdueOn') && details.status !== '已结案'));
+  assert.equal(await form('filter-records').locator('[name=overdueOn]').inputValue(), dates.get('overdueOn'));
+  await act('从工单筛选返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
+  const overdueLink = page.locator('a[href*="/orders/list/overdueOn"]');
+  const overdue = await act('从总览打开逾期订单', overdueLink, { method: 'GET', path: orderPath });
+  assert.ok(new URL(overdue.url()).searchParams.has('overdueOn'));
+  await act('从逾期筛选返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
+  await api('POST', orderPath + '/import', { items: Array.from({ length: 25 }, (_, i) => ({
+    reference: 'PAGING-' + i, details: { title: '分页订单', day: '2026-11-11', status: '已取消', units: 1 },
+  })) });
+  await act('打开有分页的订单', link('查看订单'), { method: 'GET', path: orderPath });
+  const nextPage = await act('订单下一页', link('下一页'), { method: 'GET', path: orderPath });
+  assert.equal(new URL(nextPage.url()).searchParams.get('offset'), '25');
+  await act('订单上一页', link('上一页'), { method: 'GET', path: orderPath });
+  await act('订单页返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
+  await act('查看订单经营日报', link('查看订单经营日报'), { method: 'GET', path: bookPath + '/analytics' });
+  await submit('filter-records', { from: '2026-11-12', to: '2026-11-12' }, { method: 'GET', path: bookPath + '/analytics' });
+  await act('打开日周月报表', link('日周月报表与导出'), { method: 'GET', path: bookPath + '/report' });
+  for (const period of ['day', 'week', 'month']) {
+    const report = await submit('report-range', { from: '2026-11-12', to: '2026-11-12', period }, { method: 'GET', path: bookPath + '/report' });
+    assert.equal(new URL(report.url()).searchParams.get('period'), period);
+    const data = await report.json();
+    assert.equal(data.items[0].paidMinor, '2500');
+    assert.equal(data.items[0].traffic['搜索'], '9');
+  }
+  const csv = await download('导出经营统计 CSV', button('导出当前报表 CSV'), { method: 'GET', path: bookPath + '/report/export' });
+  assert.match(csv.toString(), /2500/);
+  await act('从报表返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
+  assert.match(await page.evaluate(() => location.hash), new RegExp(bookRoute.replace('commerce/', '')));
+});
+
+const summaryModules = ['orders', 'tickets', 'traffic'];
+const remainingModules = Object.keys(operationForms).filter(kind => !summaryModules.includes(kind));
+for (let index = 0; index < remainingModules.length; index += 3) {
+  const modules = remainingModules.slice(index, index + 3);
+  test('ledger CRUD, import and export through the workbench: ' + modules.join(', '), options, async t => {
+    const fixture = await createStudioFixture(t);
+    const { page, api, open } = fixture;
+    const book = await api('POST', baseBooks, { name: '台账模块验收 ' + modules[0] });
+    if (modules.some(kind => ledgerSample(kind).orderRef)) {
+      await api('PUT', baseBooks + '/' + book.id + '/records/orders',
+        { reference: 'orders-main', revision: 0, details: ledgerSample('orders') });
+    }
+    await open('commerce/' + book.id, page.getByRole('heading', { name: book.name, exact: true }));
+    await exerciseLedgerModules(fixture, book, modules);
+  });
+}
+
+async function exerciseLedgerModules(fixture, book, modules) {
+  const { page, act, read } = fixture;
+  const { link, button, submit, download } = controls(fixture);
+  const bookPath = baseBooks + '/' + book.id;
+  for (const kind of modules) {
+    const model = operationForms[kind];
     const recordPath = bookPath + '/records/' + kind;
     const reference = kind + '-main';
     const details = ledgerSample(kind);
     await act('打开' + model.label, link('查看' + model.label), { method: 'GET', path: recordPath });
     await act('新增' + model.label, link('新增记录'));
-    await submit('operation-edit', { reference, ...details }, { method: 'PUT', path: recordPath });
+    const listRead = page.waitForResponse(response => response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === recordPath);
+    const [reopened] = await Promise.all([listRead, submit('operation-edit', { reference, ...details }, { method: 'PUT', path: recordPath })]);
+    assert.equal(reopened.status(), 200, model.label + ' list after save');
+    assert.ok((await reopened.json()).items.some(item => item.reference === reference));
     await page.locator('.live-item').filter({ hasText: reference }).getByRole('link', { name: '编辑', exact: true }).waitFor();
     assert.doesNotMatch(await page.locator('.live-item').filter({ hasText: reference }).first().innerText(), /undefined/);
     await act('编辑' + model.label, link('编辑'), { method: 'GET', path: recordPath + '/lookup' });
@@ -247,43 +312,7 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
     await page.getByRole('heading', { name: book.name, exact: true }).waitFor();
   }
 
-  const orderPath = bookPath + '/records/orders';
-  const overdueTickets = await act('从总览打开逾期工单', page.locator('a[href*="/tickets/list/overdueOn"]'),
-    { method: 'GET', path: bookPath + '/records/tickets' });
-  const dates = new URL(overdueTickets.url()).searchParams;
-  assert.match(dates.get('overdueOn'), /^\d{4}-\d{2}-\d{2}$/);
-  const overdueRows = (await overdueTickets.json()).items;
-  assert.ok(overdueRows.some(item => item.reference === 'tickets-main'));
-  assert.ok(overdueRows.every(({ details }) => details.due < dates.get('overdueOn') && details.status !== '已结案'));
-  assert.equal(await form('filter-records').locator('[name=overdueOn]').inputValue(), dates.get('overdueOn'));
-  await act('从工单筛选返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
-  const overdueLink = page.locator('a[href*="/orders/list/overdueOn"]');
-  const overdue = await act('从总览打开逾期订单', overdueLink, { method: 'GET', path: orderPath });
-  assert.ok(new URL(overdue.url()).searchParams.has('overdueOn'));
-  await act('从逾期筛选返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
-  await api('POST', orderPath + '/import', { items: Array.from({ length: 25 }, (_, i) => ({
-    reference: 'PAGING-' + i, details: { title: '分页订单', day: '2026-11-11', status: '已取消', units: 1 },
-  })) });
-  await act('打开有分页的订单', link('查看订单'), { method: 'GET', path: orderPath });
-  const nextPage = await act('订单下一页', link('下一页'), { method: 'GET', path: orderPath });
-  assert.equal(new URL(nextPage.url()).searchParams.get('offset'), '25');
-  await act('订单上一页', link('上一页'), { method: 'GET', path: orderPath });
-  await act('订单页返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
-  await act('查看订单经营日报', link('查看订单经营日报'), { method: 'GET', path: bookPath + '/analytics' });
-  await submit('filter-records', { from: '2026-11-12', to: '2026-11-12' }, { method: 'GET', path: bookPath + '/analytics' });
-  await act('打开日周月报表', link('日周月报表与导出'), { method: 'GET', path: bookPath + '/report' });
-  for (const period of ['day', 'week', 'month']) {
-    const report = await submit('report-range', { from: '2026-11-12', to: '2026-11-12', period }, { method: 'GET', path: bookPath + '/report' });
-    assert.equal(new URL(report.url()).searchParams.get('period'), period);
-    const data = await report.json();
-    assert.equal(data.items[0].paidMinor, '2500');
-    assert.equal(data.items[0].traffic['搜索'], '9');
-  }
-  const csv = await download('导出经营统计 CSV', button('导出当前报表 CSV'), { method: 'GET', path: bookPath + '/report/export' });
-  assert.match(csv.toString(), /2500/);
-  await act('从报表返回总览', link('返回运营总览'), { method: 'GET', path: bookPath + '/summary' });
-  assert.match(await page.evaluate(() => location.hash), new RegExp(bookRoute.replace('commerce/', '')));
-});
+}
 
 const drafts = studio + '/pinduoduo-drafts';
 
@@ -506,9 +535,8 @@ test('knowledge, workspace support and rights forms persist changes and enforce 
     ['forward-counter', 'counter_forwarded'], ['uphold', 'upheld'], ['restore', 'restored'],
   ];
   for (const [action, state] of transitions) {
-    if (['restrict', 'uphold', 'restore'].includes(action)) page.once('dialog', dialog => dialog.accept());
     const outcome = await (await submit('rights-action', { action, explanation: '合成处理说明 ' + action },
-      { method: 'POST', path: target + '/actions' })).json();
+      { method: 'POST', path: target + '/actions' }, ['restrict','uphold','restore'].includes(action))).json();
     assert.equal(outcome.state, state);
     await page.getByText('版本 ' + outcome.revision, { exact: false }).waitFor();
     if (action === 'restrict' || action === 'restore') {
@@ -524,9 +552,8 @@ test('knowledge, workspace support and rights forms persist changes and enforce 
   const dismissed = await (await submit('rights-submit', {
     assetId: asset.id, statement: '合成驳回声明', evidenceReference: '合成驳回引用',
   }, { method: 'POST', path: rights, status: 201 })).json();
-  page.once('dialog', dialog => dialog.accept());
   const closed = await (await submit('rights-action', { action: 'dismiss', explanation: '合成驳回处理' },
-    { method: 'POST', path: rights + '/' + dismissed.id + '/actions' })).json();
+    { method: 'POST', path: rights + '/' + dismissed.id + '/actions' }, true)).json();
   assert.equal(closed.state, 'dismissed');
 
   await open('resources/' + knowledge.id + '/manage', form('add-doc'));

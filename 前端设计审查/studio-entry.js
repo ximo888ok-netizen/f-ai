@@ -9,8 +9,8 @@ function control(label, name, attrs, hint = '') {
 const literalText = 'autocapitalize="none" spellcheck="false"';
 function captchaFields(required = false) {
   return '<div class="entry-field" data-captcha-challenge><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
-    '<input id="entry-captcha" name="captchaAnswer" ' + (required ? 'required ' : '') +
-    'inputmode="numeric" autocomplete="off" pattern="[0-9]{5}" maxlength="5" placeholder="5 位数字" aria-describedby="entry-captcha-status">' +
+    '<input id="entry-captcha" name="captchaAnswer" ' + (required ? 'required pattern="[0-9]{5}" ' : '') +
+    'inputmode="numeric" autocomplete="off" maxlength="5" placeholder="5 位数字" aria-describedby="entry-captcha-status">' +
     '<button type="button" class="entry-captcha" data-refresh-captcha aria-label="刷新图形验证码" title="刷新图形验证码">' +
     '<img data-captcha-image alt="" hidden><span data-captcha-placeholder>加载中…</span><span aria-hidden="true">↻</span></button></div>' +
     '<small id="entry-captcha-status" data-captcha-status role="status"></small></div>';

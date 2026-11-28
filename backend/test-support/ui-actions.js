@@ -71,6 +71,12 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
     }
     await watchControls(t, context);
     context.on('page', tab => tab.on('pageerror', error => errors.push(error.message)));
+    context.on('response', response => {
+      const url = new URL(response.url());
+      if (url.origin === origin && (response.status() === 429 || response.status() >= 500)) {
+        t.diagnostic('Server response: ' + response.request().method() + ' ' + url.pathname + ' ' + response.status());
+      }
+    });
     return context;
   }
   const context = await newContext();

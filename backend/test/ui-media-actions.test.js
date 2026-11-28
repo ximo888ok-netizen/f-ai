@@ -159,7 +159,7 @@ test('media actions publish and apply image export specifications, process sourc
   assert.equal((await read(batchPath + '/' + rendered.id)).items[0].state, 'succeeded');
 });
 
-test('media actions edit and reorder storyboard shots, open the prompt view and exercise both native confirmation choices', options, async t => {
+test('media actions edit and reorder storyboard shots, open the prompt view and exercise both confirmation choices', options, async t => {
   const { page, api, read, open, act } = await createStudioFixture(t);
   const [first, second] = await Promise.all([seedImage(api, '分镜一.png'), seedImage(api, '分镜二.png', '#da9928')]);
   let audio;
@@ -207,11 +207,12 @@ test('media actions edit and reorder storyboard shots, open the prompt view and 
     assert.equal(movie.subarray(4, 8).toString(), 'ftyp');
   }
   const deleteButton = page.locator('[data-storyboard-delete]');
-  page.once('dialog', dialog => dialog.dismiss());
-  await act('media.story.delete-cancel', deleteButton);
+  const dialog = page.locator('dialog.ui-dialog[open]');
+  await deleteButton.click();
+  await act('media.story.delete-cancel', dialog.locator('button[value=cancel]'));
   assert.equal((await read(record)).revision, 2);
-  page.once('dialog', dialog => dialog.accept());
-  await act('media.story.delete-confirm', deleteButton, { method: 'DELETE', path: record });
+  await deleteButton.click();
+  await act('media.story.delete-confirm', dialog.locator('button[value=confirm]'), { method: 'DELETE', path: record });
   assert.ok(!(await read(storiesPath)).items.some(item => item.id === created.id));
 });
 
@@ -235,6 +236,16 @@ test('media video export switches format controls, rejects out-of-range frames a
   const source = await api('POST', '/v1/assets', {
     name: '合成视频.mp4', source: 'ffmpeg 合成', purpose: '导出按钮测试', mediaType: 'video/mp4', dataBase64: sampleBytes.toString('base64'),
   });
+  const markVideo = page.locator('[data-mark-video="' + source.id + '"]');
+  const markDialog = page.locator('dialog.ui-dialog[open]');
+  await open('assets', markVideo);
+  await markVideo.click();
+  await act('media.video.export.mark-cancel', markDialog.locator('button[value=cancel]'));
+  await markVideo.click();
+  const marked = await download(page, () => act('media.video.export.mark-confirm', markDialog.locator('button[value=confirm]'),
+    post('/v1/assets/' + source.id + '/video-export', 200)));
+  assert.equal(marked.subarray(4, 8).toString(), 'ftyp');
+  assert.notDeepEqual(marked, sampleBytes);
   const preflight = form(page, 'source-review');
   const review = media + '/videos/' + source.id + '/preflight';
   await open('assets/' + source.id, preflight);
@@ -326,10 +337,11 @@ test('media PSD actions persist layer geometry, preview, download and confirm de
   await act('media.psd.edit', page.getByRole('link', { name: '编辑设计' }), get(record, 200));
   assert.equal(await control(editor, 'caption').inputValue(), 'Local preview');
   const remove = page.locator('[data-psd-delete]');
-  page.once('dialog', dialog => dialog.dismiss());
-  await act('media.psd.delete-cancel', remove);
+  const dialog = page.locator('dialog.ui-dialog[open]');
+  await remove.click();
+  await act('media.psd.delete-cancel', dialog.locator('button[value=cancel]'));
   assert.equal((await read(record)).revision, 1);
-  page.once('dialog', dialog => dialog.accept());
-  await act('media.psd.delete-confirm', remove, { method: 'DELETE', path: record });
+  await remove.click();
+  await act('media.psd.delete-confirm', dialog.locator('button[value=confirm]'), { method: 'DELETE', path: record });
   assert.deepEqual((await read(root)).items, []);
 });

@@ -93,6 +93,9 @@ test('login appearance exposes readable image comparisons and native theme choic
 
   for (const [width, height] of [[1440,900], [1280,720], [390,844], [360,740], [320,720]]) {
     await page.setViewportSize({ width, height });
+    const suffix = width <= 899 ? '-compact.webp' : '-large.webp';
+    await page.waitForFunction(value => [...document.querySelectorAll('[data-entry-scene] picture img')]
+      .every(img => img.complete && img.naturalWidth > 0 && img.currentSrc.endsWith(value)), suffix);
     const bounds = await stage.evaluate(node => {
       const rect = selector => node.querySelector(selector).getBoundingClientRect().toJSON();
       const image = node.querySelector('.entry-scene-raw img');
@@ -106,7 +109,9 @@ test('login appearance exposes readable image comparisons and native theme choic
     });
     assert.ok(bounds.brand.bottom <= bounds.frame.top + 1, 'brand overlaps image at ' + width);
     assert.ok(bounds.frame.bottom <= bounds.tools.top + 1, 'controls overlap image at ' + width);
-    assert.ok(bounds.crop >= (width <= 899 ? .54 : .43), 'text area must be cropped at ' + width);
+    assert.ok(bounds.frame.width > 0 && bounds.frame.height > 0, 'image frame collapsed at ' + width);
+    assert.ok(bounds.crop >= (width <= 899 ? .54 : .43), 'text area must be cropped at ' + width +
+      ' (measured ' + bounds.crop + ')');
     assert.ok(bounds.scrollWidth <= width, 'page overflows at ' + width);
     assert.ok((await toggle.boundingBox()).height >= 44, 'compare target too short at ' + width);
   }

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmation } from '../test-support/ui-confirm.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 const form = (page, name) => page.locator(`[data-form="${name}"]`);
@@ -30,7 +31,7 @@ test('platform owner manages members, access, credits, features, connections and
     },
   });
   cloudAssets.set(session.workspaces[0].id, { check: async () => { checks++; } });
-  page.on('dialog', dialog => dialog.accept());
+  const confirm = confirmation(page, act);
   const memberEmail = randomUUID() + '@example.test';
   const registration = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: await registrationPayload(app, {
     email: memberEmail, password: 'platform-member-fixture', displayName: '平台验收成员', type: 'personal',
@@ -44,7 +45,7 @@ test('platform owner manages members, access, credits, features, connections and
   const invited = await act('生成成员邀请', submit(invitationForm), route('POST', '/v1/invitations'));
   const invitation = await invited.json();
   const inviteTarget = '/v1/invitations/' + invitation.id;
-  const replacement = await act('重发成员邀请', page.locator(`[data-renew="${invitation.id}"]`), route('PUT', inviteTarget + '/token'));
+  const replacement = await confirm('重发成员邀请', page.locator(`[data-renew="${invitation.id}"]`), route('PUT', inviteTarget + '/token'));
   const { token: replacementToken } = await replacement.json();
   assert.notEqual(replacementToken, invitation.token);
   await page.waitForFunction(token => document.querySelector('[data-ticket]')?.value.includes(token), replacementToken);
@@ -81,13 +82,13 @@ test('platform owner manages members, access, credits, features, connections and
     ['member-state', '停用', 'suspended'], ['member-state', '恢复', 'active']]) {
     const attribute = action.endsWith('role') ? 'role' : 'state';
     const button = page.locator(`[data-${action}="${memberId}"]`).filter({ hasText: label });
-    await act(label, button, route('PATCH', attribute === 'role' ? memberPath : memberPath + '/state'));
+    await confirm(label, button, route('PATCH', attribute === 'role' ? memberPath : memberPath + '/state'));
     assert.equal((await read('/v1/members')).items.find(entry => entry.id === memberId)[attribute], expected);
   }
   await type(invitationForm, { email: randomUUID() + '@example.test' });
   const second = await act('生成待撤回邀请', submit(invitationForm), route('POST', '/v1/invitations'));
   const revoked = await second.json();
-  await act('撤回邀请', page.locator(`[data-revoke="${revoked.id}"]`), route('DELETE', '/v1/invitations/' + revoked.id));
+  await confirm('撤回邀请', page.locator(`[data-revoke="${revoked.id}"]`), route('DELETE', '/v1/invitations/' + revoked.id));
   assert.equal((await read('/v1/invitations')).items.find(entry => entry.id === revoked.id).status, 'revoked');
 
   await page.locator(`a[href="#members/limit/${memberId}"]`).click();
@@ -114,11 +115,11 @@ test('platform owner manages members, access, credits, features, connections and
   await named(grant, 'memberId').selectOption(memberId);
   await act('授予项目访问', submit(grant), route('PUT', projectPath + '/members/' + memberId));
   assert.ok((await read(projectPath + '/members')).items.some(entry => entry.id === memberId));
-  await act('撤销项目访问', page.locator(`[data-revoke-access="${memberId}"]`),
+  await confirm('撤销项目访问', page.locator(`[data-revoke-access="${memberId}"]`),
     route('DELETE', projectPath + '/members/' + memberId));
   assert.equal((await read(projectPath + '/members')).items.length, 0);
   for (const [label, archived] of [['归档项目', true], ['恢复项目', false]]) {
-    await act(label, page.getByRole('button', { name: label, exact: true }), route('PATCH', projectPath));
+    await confirm(label, page.getByRole('button', { name: label, exact: true }), route('PATCH', projectPath));
     assert.equal(Boolean((await read(projectPath)).archivedAt), archived);
   }
   await page.getByRole('link', { name: '返回项目清单' }).click();
@@ -149,7 +150,8 @@ test('platform owner manages members, access, credits, features, connections and
       assert.ok(await releaseNotes.getAttribute('open') !== null);
     }
     await named(feature, 'enabled').selectOption(String(enabled));
-    await act(enabled ? '启用企业功能' : '停用企业功能', submit(feature), route('PUT', '/v1/merchant/features/copywriting'));
+    const save = enabled ? act : confirm;
+    await save(enabled ? '启用企业功能' : '停用企业功能', submit(feature), route('PUT', '/v1/merchant/features/copywriting'));
     const saved = (await read('/v1/merchant/features')).items.find(item => item.id === 'copywriting');
     assert.equal(saved.enabled, enabled);
     await feature.waitFor({ state: 'hidden' });
@@ -178,13 +180,13 @@ test('platform owner manages members, access, credits, features, connections and
   assert.equal((await check.json()).checkState, 'reachable');
   assert.equal(checks, 1);
   for (const [label, enabled] of [['断开连接', false], ['启用连接', true]]) {
-    const changed = await act(label + '工作区 WebDAV', webdav.getByRole('button', { name: label, exact: true }), route('PUT', webdavPath));
+    const changed = await confirm(label + '工作区 WebDAV', webdav.getByRole('button', { name: label, exact: true }), route('PUT', webdavPath));
     assert.equal((await changed.json()).enabled, enabled);
     assert.equal((await read('/v1/cloud-assets/status')).available, enabled);
   }
   const model = page.locator('#merchantContent article').filter({ hasText: 'platform-connection' });
   for (const [label, enabled] of [['断开连接', false], ['启用连接', true]]) {
-    const changed = await act(label + '模型别名', model.getByRole('button', { name: label, exact: true }),
+    const changed = await confirm(label + '模型别名', model.getByRole('button', { name: label, exact: true }),
       route('PUT', '/v1/merchant/connections/model/platform-connection'));
     assert.equal((await changed.json()).enabled, enabled);
     assert.equal((await read('/v1/models')).items.some(item => item.id === 'platform-connection'), enabled);
