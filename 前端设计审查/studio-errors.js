@@ -5,6 +5,8 @@ const errorLabels = {
   FEATURE_NOT_AVAILABLE: '当前成员或版本未开放此功能', MEMBER_SUSPENDED: '你在当前企业的访问已停用',
   CONNECTION_DISABLED: '本企业已断开该服务',
   CAPABILITY_CONFIGURATION_CHANGED: '任务使用的能力契约已变更，需要按新版本重新提交',
+  MODEL_ALIAS_CONFLICT: '该模型别名已被内置配置或其他工作区占用，请更换别名',
+  MODEL_KEY_UNREADABLE: '本地密钥文件已变更，请重新输入并保存 API Key',
   MODEL_NOT_SUPPORTED: '所选模型不支持此能力', CONSENT_REQUIRED: '素材需要有效的授权记录',
   MODEL_STREAM_UNAVAILABLE: '所选模型未启用流式回复', TASK_STREAM_BUSY: '实时回复连接繁忙，请稍候',
   MODEL_RESPONSE_INCOMPLETE: '模型回复中断，未能完成任务', MODEL_CONTENT_BLOCKED: '模型未能返回这条回复',

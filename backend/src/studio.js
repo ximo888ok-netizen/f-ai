@@ -13,7 +13,7 @@ const scripts = ['studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'adm
   'live-video-quick.js', 'live-video-quick-view.js', 'live-video-quick-media.js',
   'live-video-workflow.js', 'live-video-director.js', 'live-video-director-view.js', 'live-video-director-plan.js',
   'live-rights.js', 'live-skills.js', 'live-copy-review.js', 'live-copy-drafts.js', 'live-files.js', 'live-media.js', 'live-media-controls.js', 'live-image-presets.js',
-  'live-image-studio.js', 'live-storyboards.js', 'live-task-stream.js', 'live-knowledge-tools.js', 'live-experts.js', 'merchant-credit-limit.js', 'merchant-readiness.js', 'live-copy-suggestions.js', 'live-record-tools.js', 'live-task-intake.js', 'live-task-edit.js', 'live-onboarding.js', 'live-text-delivery.js', 'live-nav-search.js', 'live-commerce-report.js', 'live-settings.js', 'live-task-trace.js', 'live-voice.js', 'liquid-glass.js', 'studio-wallpaper.js', 'dot-matrix-switch.js'];
+  'live-image-studio.js', 'live-storyboards.js', 'live-task-stream.js', 'live-knowledge-tools.js', 'live-experts.js', 'merchant-credit-limit.js', 'merchant-readiness.js', 'live-copy-suggestions.js', 'live-record-tools.js', 'live-task-intake.js', 'live-task-edit.js', 'live-onboarding.js', 'live-text-delivery.js', 'live-nav-search.js', 'live-commerce-report.js', 'live-settings.js', 'live-model-settings.js', 'live-task-trace.js', 'live-voice.js', 'liquid-glass.js', 'studio-wallpaper.js', 'dot-matrix-switch.js'];
 const types = new Map([
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],

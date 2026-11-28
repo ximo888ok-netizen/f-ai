@@ -12,7 +12,7 @@ import { utilityCapabilities, runUtility } from './model-utilities.js';
 import { pollVideo, startVideo, videoInputLimits } from './model-video.js';
 import { configuredVideoOptions, validateVideoOptions, videoInputModes } from './video-options.js';
 
-const protocols = {
+export const supportedProtocols = {
   'openai-embeddings': 'embedding', 'cohere-rerank': 'rerank', 'openai-transcription': 'transcription', 'openai-speech': 'speech',
   'chat-completions': 'text', responses: 'text', 'anthropic-messages': 'text', 'gemini-content': 'text',
   'cohere-chat': 'text', 'ollama-chat': 'text', 'openai-images': 'image', 'gemini-image': 'image',
@@ -90,87 +90,92 @@ function headersFor(config, key) {
   return { authorization: 'Bearer ' + key };
 }
 
+export function createModelAdapter(entry, { key, workspaceId, runtime = false } = {}) {
+  if (!entry || typeof entry.id !== 'string' || !new RegExp(idPattern).test(entry.id)) throw new Error('Invalid model alias');
+  if (typeof entry.model !== 'string' || !entry.model.trim() || entry.model.length > 256) throw new Error('Invalid upstream model name');
+  if (entry.protocol === 'json-http') validateMapping(entry.mapping);
+  else if (!Object.hasOwn(supportedProtocols, entry.protocol)) throw new Error('Unknown model protocol');
+  if (entry.apiKeyHeader && (entry.protocol !== 'chat-completions' || entry.apiKeyHeader !== 'api-key')) throw new Error('Unsupported model key header');
+  const kind = entry.protocol === 'json-http' ? entry.mapping.kind : supportedProtocols[entry.protocol];
+  const { base, loopback } = modelBaseUrl(entry.baseUrl);
+  if (!key && (!loopback || entry.keyEnv)) throw new Error('Missing credentials for model ' + entry.id);
+  const supported = allowed(entry.protocol, kind);
+  if (entry.protocol === 'json-http' && !entry.capabilities) throw new Error('Specify the supported capabilities for a mapped model');
+  const capabilities = entry.capabilities ?? supported;
+  if (!Array.isArray(capabilities) || !capabilities.length || capabilities.some(id => !supported.includes(id))) throw new Error('Invalid capabilities for model ' + entry.id);
+  const config = { id: entry.id, model: entry.model, protocol: entry.protocol, kind, mapping: entry.mapping, apiKeyHeader: entry.apiKeyHeader };
+  const videoOptions = configuredVideoOptions(config, entry.videoOptions, capabilities);
+  if (Object.keys(videoOptions).length) config.videoOptions = videoOptions;
+  const headers = headersFor(config, key);
+  if (entry.streamText!==undefined && typeof entry.streamText!=='boolean') throw new Error('streamText must be a boolean');
+  const streaming=entry.streamText===true;
+  if (streaming && (!supportsTextStream(config.protocol) || !capabilities.includes('model.chat'))) {
+    throw new Error('Text streaming requires a supported streaming protocol with model.chat');
+  }
+  const videoLimits = videoInputLimits(config);
+  const info = { id: config.id, model: config.model, protocol: config.protocol, kind, capabilities: [...new Set(capabilities)],
+    ...(videoLimits ? { videoLimits } : {}), ...(config.videoOptions ? { videoOptions } : {}),
+    streamText: streaming, imageQuality: supportsImageQuality(config) };
+  const signatureConfig = { ...config, videoOptions: entry.videoOptions };
+  const signature = createHash('sha256').update(JSON.stringify([base.href,signatureConfig,runtime ? 'runtime' : entry.keyEnv,...(streaming?[true]:[])])).digest('hex');
+  const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,base), {
+    body, headers: { ...headers, ...extra }, repeatable: body === undefined,
+    maxBytes: binary ? 10 * 1024 * 1024 : ['image', 'embedding'].includes(kind) ? 15 * 1024 * 1024 : 512 * 1024,
+    binary,timeout:timeout ?? (body===undefined?30000:90000),
+  });
+  if (entry.checkModels !== undefined && typeof entry.checkModels !== 'boolean') throw new Error('checkModels must be a boolean');
+  if (entry.checkModels && !['chat-completions', 'responses', 'openai-images'].includes(entry.protocol)) {
+    throw new Error('checkModels requires a compatible GET /models endpoint');
+  }
+  const longImageRequest = ['qwen-image', 'seedream-image', 'minimax-h3-image'].includes(config.protocol);
+  const adapter = {
+    info, signature, loopback, ...(longImageRequest ? { runTimeoutMs: 600000 } : {}),
+    ...(workspaceId ? { runtimeWorkspaceId: workspaceId.toLowerCase(), availableIn: ws => ws.toLowerCase() === workspaceId.toLowerCase() } : {}),
+    supports: capability => capabilities.includes(capability.id),
+    validate: (capability, params) => validateParameters(config, capability, params),
+    async run(task,payload,{timeout}={}) {
+      const request=(path,body,extra,binary)=>call(path,body,extra,binary,timeout ?? adapter.runTimeoutMs);
+      if (config.protocol === 'json-http') {
+        const prompt = kind === 'text' ? textPrompt(payload) : payload.parameters.prompt;
+        return runMapped(config,payload,prompt,request);
+      }
+      if (utilityCapabilities[kind]) return runUtility(config,payload,request);
+      if (payload.assets.some(asset => !['image/png', 'image/jpeg'].includes(asset.mediaType))) throw invalid('Expected a PNG or JPEG image');
+      if (kind === 'image') return generateImage(config,payload,request);
+      if (kind === 'video') return startVideo(config,payload,request);
+      return generateText(config,payload,request);
+    },
+  };
+  if (entry.checkModels) {
+    adapter.check = async () => {
+      const result = await call('models', undefined, undefined, false, 5000);
+      if (!Array.isArray(result?.data) || !result.data.some(item => item?.id === config.model)) {
+        throw new Error('Configured model was not listed by the provider');
+      }
+    };
+  }
+  if (streaming) adapter.streamText=async (payload,writeChunk)=>{
+    const [path,body]=textRequest(config,payload.parameters.messages);
+    const content=await requestProviderStream(new URL(path,base),{headers,body:{...body,stream:true}});
+    return streamText(config,content,writeChunk);
+  };
+  if (config.protocol === 'json-http' && entry.mapping.poll) adapter.poll = id => pollMapped(config, id, call);
+  else if (config.protocol !== 'json-http' && kind === 'video') adapter.poll = id => pollVideo(config, id, call);
+  return adapter;
+}
+
 export function installModels(providers, definitions, env = process.env) {
   if (!Array.isArray(definitions)) throw new Error('Model configuration must be an array');
   for (const entry of definitions) {
     if (entry?.enabled === false) continue;
     if (entry?.enabled !== undefined && entry.enabled !== true) throw new Error('Model enabled must be a boolean');
     if (!entry || typeof entry.id !== 'string' || !new RegExp(idPattern).test(entry.id) || providers.has('model:' + entry.id)) throw new Error('Invalid or duplicate model alias');
-    if (typeof entry.model !== 'string' || !entry.model.trim() || entry.model.length > 256) throw new Error('Invalid upstream model name');
-    if (entry.protocol === 'json-http') validateMapping(entry.mapping);
-    else if (!Object.hasOwn(protocols, entry.protocol)) throw new Error('Unknown model protocol');
-    if (entry.apiKeyHeader && (entry.protocol !== 'chat-completions' || entry.apiKeyHeader !== 'api-key')) throw new Error('Unsupported model key header');
-    const kind = entry.protocol === 'json-http' ? entry.mapping.kind : protocols[entry.protocol];
-    const { base, loopback } = modelBaseUrl(entry.baseUrl);
     if (entry.keyEnv !== undefined && (typeof entry.keyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(entry.keyEnv))) throw new Error('Invalid model keyEnv');
     const key = entry.keyEnv && env[entry.keyEnv];
-    if (!key && (!loopback || entry.keyEnv)) throw new Error('Missing credentials for model ' + entry.id);
-    const supported = allowed(entry.protocol, kind);
-    if (entry.protocol === 'json-http' && !entry.capabilities) throw new Error('Specify the supported capabilities for a mapped model');
-    const capabilities = entry.capabilities ?? supported;
-    if (!Array.isArray(capabilities) || !capabilities.length || capabilities.some(id => !supported.includes(id))) throw new Error('Invalid capabilities for model ' + entry.id);
-    const config = { id: entry.id, model: entry.model, protocol: entry.protocol, kind, mapping: entry.mapping, apiKeyHeader: entry.apiKeyHeader };
-    const videoOptions = configuredVideoOptions(config, entry.videoOptions, capabilities);
-    if (Object.keys(videoOptions).length) config.videoOptions = videoOptions;
-    const headers = headersFor(config, key);
-    if (entry.streamText!==undefined && typeof entry.streamText!=='boolean') throw new Error('streamText must be a boolean');
-    const streaming=entry.streamText===true;
-    if (streaming && (!supportsTextStream(config.protocol) || !capabilities.includes('model.chat'))) {
-      throw new Error('Text streaming requires a supported streaming protocol with model.chat');
-    }
-    const videoLimits = videoInputLimits(config);
-    const info = { id: config.id, model: config.model, protocol: config.protocol, kind, capabilities: [...new Set(capabilities)],
-      ...(videoLimits ? { videoLimits } : {}), ...(config.videoOptions ? { videoOptions } : {}),
-      streamText: streaming, imageQuality: supportsImageQuality(config) };
-    const signatureConfig = { ...config, videoOptions: entry.videoOptions };
-    const signature = createHash('sha256').update(JSON.stringify([base.href,signatureConfig,entry.keyEnv,...(streaming?[true]:[])])).digest('hex');
-    const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,base), {
-      body, headers: { ...headers, ...extra }, repeatable: body === undefined,
-      maxBytes: binary ? 10 * 1024 * 1024 : ['image', 'embedding'].includes(kind) ? 15 * 1024 * 1024 : 512 * 1024,
-      binary,timeout:timeout ?? (body===undefined?30000:90000),
-    });
-    if (entry.checkModels !== undefined && typeof entry.checkModels !== 'boolean') throw new Error('checkModels must be a boolean');
-    if (entry.checkModels && !['chat-completions', 'responses', 'openai-images'].includes(entry.protocol)) {
-      throw new Error('checkModels requires a compatible GET /models endpoint');
-    }
-    const longImageRequest = ['qwen-image', 'seedream-image', 'minimax-h3-image'].includes(config.protocol);
-    const adapter = {
-      info, signature, loopback, ...(longImageRequest ? { runTimeoutMs: 600000 } : {}),
-      supports: capability => capabilities.includes(capability.id),
-      validate: (capability, params) => validateParameters(config, capability, params),
-      async run(task,payload,{timeout}={}) {
-        const request=(path,body,extra,binary)=>call(path,body,extra,binary,timeout ?? adapter.runTimeoutMs);
-        if (config.protocol === 'json-http') {
-          const prompt = kind === 'text' ? textPrompt(payload) : payload.parameters.prompt;
-          return runMapped(config,payload,prompt,request);
-        }
-        if (utilityCapabilities[kind]) return runUtility(config,payload,request);
-        if (payload.assets.some(asset => !['image/png', 'image/jpeg'].includes(asset.mediaType))) throw invalid('Expected a PNG or JPEG image');
-        if (kind === 'image') return generateImage(config,payload,request);
-        if (kind === 'video') return startVideo(config,payload,request);
-        return generateText(config,payload,request);
-      },
-    };
-    if (entry.checkModels) {
-      adapter.check = async () => {
-        const result = await call('models', undefined, undefined, false, 5000);
-        if (!Array.isArray(result?.data) || !result.data.some(item => item?.id === config.model)) {
-          throw new Error('Configured model was not listed by the provider');
-        }
-      };
-    }
-    if (streaming) adapter.streamText=async (payload,writeChunk)=>{
-      const [path,body]=textRequest(config,payload.parameters.messages);
-      const content=await requestProviderStream(new URL(path,base),{headers,body:{...body,stream:true}});
-      return streamText(config,content,writeChunk);
-    };
-    if (config.protocol === 'json-http' && entry.mapping.poll) adapter.poll = id => pollMapped(config, id, call);
-    else if (config.protocol !== 'json-http' && kind === 'video') adapter.poll = id => pollVideo(config, id, call);
-    providers.set('model:' + config.id, adapter);
+    providers.set('model:' + entry.id, createModelAdapter(entry, { key }));
   }
   return providers;
 }
-
 export function registerModels(app, providers, db) {
   httpRoute(app, 'GET', '/v1/models', {
     tags: ['Models'], summary: 'List configured upstream model aliases for task submission',

@@ -57,6 +57,7 @@ import { registerDeskShops } from './desk-shops.js';
 import { taobaoSettings, registerShopAuth } from './shop-authorization.js';
 
 import { registerCopywritingDrafts } from './copywriting-drafts.js';
+import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
 
 export async function buildApp({
   integrations = {}, integrationRunner, mediaRuntime, shopAuth = taobaoSettings(), shopTokenExchange,
@@ -64,7 +65,7 @@ export async function buildApp({
   dedicatedDatabases = new Map(), packagedStudio = false,
   trustProxy = [], publicOpenApi = true,
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
-  videoDelivery = null, customerAnswer = null, loopbackOnly = false,
+  videoDelivery = null, customerAnswer = null, loopbackOnly = false, stateDir = null,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
   const app = Fastify({
@@ -193,7 +194,12 @@ export async function buildApp({
   registerSkillRuns(app,workspaceDb,providers,shops);
   registerRightsNotices(app,workspaceDb);
   registerWorkspaceDiagnostics(app, workspaceDb, requiredMigrations);
-  registerWebSearch(app, webSearch);
+  const webSearchRegistry = createWebSearchRegistry(webSearch);
+  const modelVault = await createModelVault({ stateDir });
+  for (const targetDb of [db, ...dedicatedDatabases.values()]) {
+    try { await loadRuntimeModelConfigs(targetDb, providers, modelVault, webSearchRegistry); } catch {}
+  }
+  registerWebSearch(app, webSearchRegistry);
   registerAssets(app, workspaceDb);
   registerImageStudio(app,workspaceDb);
   const retryProductImageTask = registerProductImagePlans(app, workspaceDb, providers, shops);
@@ -211,6 +217,7 @@ export async function buildApp({
   registerIntegrations(app, workspaceDb, integrations, runtimes, integrationRunner, shopAuth);
   registerMediaSkills(app,workspaceDb,providers,mediaDirectory);
   registerModels(app, providers, workspaceDb);
+  registerRuntimeModels(app, workspaceDb, providers, modelVault, webSearchRegistry);
   registerRealtimeVoice(app, workspaceDb, realtimeVoice);
   registerTasks(app, workspaceDb, providers, shops, retryProductImageTask);
   registerSchedules(app, workspaceDb, providers);
