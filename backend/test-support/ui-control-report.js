@@ -22,7 +22,7 @@ export async function watchControls(t, context) {
     const clean = value => String(value ?? '').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, ':id')
       .replace(/\s+/g, ' ').trim().slice(0, 150);
     function describe(node) {
-      const main = node.closest('#main,#merchantContent,#commerce-directory');
+      const main = node.closest('#main,#merchantContent,#platformContent,#commerce-directory');
       const view = location.pathname + (main ? '#' + clean(location.hash.slice(1) || 'home') : '#(shell)');
       const form = clean(node.form?.dataset.form);
       const attr = Array.from(node.attributes).filter(a => a.name.startsWith('data-') && a.name !== 'data-pending');

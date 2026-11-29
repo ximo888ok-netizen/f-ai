@@ -11,7 +11,7 @@ export async function accountsPage(ctx) {
   if (query) params.set('query',query);
   if (type) params.set('type',type);
   const records = await ctx.api('/accounts?'+params);
-  const filters = '<form class="merchant-filter" data-form="account-filter">' +
+  const filters = '<form class="live-form merchant-filter platform-filter" data-form="account-filter">' +
     field('账号搜索',input('query','type="search" maxlength="254" placeholder="显示名称、账号编号或完整邮箱" value="'+h(query)+'"')) +
     field('账号类型',select('type',[['','全部类型'],...Object.entries(types)],type)) +
     filterActions('查找账号','platform-account-reset',Boolean(query || type)) + '</form>';

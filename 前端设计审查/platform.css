@@ -106,6 +106,8 @@
 #platformContent .merchant-table { min-width: 570px; }
 #platformContent .merchant-table :is(td,th):nth-child(2) { white-space: normal; }
 #platformContent [aria-label="操作审计"] .merchant-table :is(td,th):nth-child(2) { white-space: nowrap; }
+#platformContent [aria-label="操作审计"] .merchant-table :is(td,th):nth-child(3),
+#platformContent [aria-label="平台账号"] .merchant-table :is(td,th):nth-child(2) { min-inline-size: 9rem; }
 #platformContent .merchant-table :is(td,th) { vertical-align: top; }
 #platformContent .merchant-table th { white-space: nowrap; }
 .platform-policy-dialog form { gap: 0; text-align: start; }

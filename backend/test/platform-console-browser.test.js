@@ -58,6 +58,8 @@ test('platform controls a customer feature through the real shell while customer
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   const auditAction = page.getByRole('cell',{name:'平台暂停前台功能',exact:true});
   assert.equal(await auditAction.evaluate(cell=>getComputedStyle(cell).whiteSpace),'nowrap');
+  const actor = page.getByRole('row').filter({has:auditAction}).getByRole('cell').nth(2);
+  assert.ok(await actor.evaluate(cell=>cell.getBoundingClientRect().width>=144));
 
   const context = await browser.newContext({reducedMotion:'reduce'});
   await seedStudioSession(context,origin,customer.token,workspace);

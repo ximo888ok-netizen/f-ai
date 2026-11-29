@@ -83,7 +83,7 @@ function context(signal, route, search, operator) {
   const api = (endpoint, options) => requestStudio('/v1/platform' + endpoint, { ...options, accountId: operator.id, signal });
   const go = (params = new URLSearchParams()) => {
     const hash = '#' + route + (params.size ? '?' + params : '');
-    if (hash === location.hash) void render();
+    if (hash === location.hash) void render({ focusHeading: true });
     else location.hash = hash;
   };
   return {
@@ -147,7 +147,7 @@ function login(signal) {
   } }, main, false, session => { rememberAccount(session); void render(); });
 }
 
-async function render() {
+async function render({ focusHeading = false } = {}) {
   currentRender?.abort();
   currentRender = new AbortController();
   const { signal } = currentRender;
@@ -156,7 +156,7 @@ async function render() {
   const [page, workspaceId, section] = hashRoute.split('/');
   const route = page === 'customers' ? hashRoute : page === 'accounts' ? 'accounts' : 'overview';
   const requestedLocation = location.hash;
-  const moveFocus = previousRoute !== undefined && previousRoute !== requestedLocation;
+  const moveFocus = focusHeading || (previousRoute !== undefined && previousRoute !== requestedLocation);
   main.setAttribute('aria-busy', 'true');
   show('<p role="status">正在读取平台数据…</p>');
   let authorized = false;
@@ -214,7 +214,7 @@ async function render() {
 
 document.addEventListener('click', async event => {
   const retry = event.target.closest('[data-retry]');
-  if (retry && main.contains(retry)) void render();
+  if (retry && main.contains(retry)) void render({ focusHeading: true });
   const signOut = event.target.closest('[data-sign-out]');
   if (!signOut || signOut.disabled || !accountId) return;
   signOut.disabled = true;
