@@ -2,7 +2,7 @@
 const StudioGlass = (() => {
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const desktop = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('desktopTrial') === '1';
+  const desktop = root.hasAttribute('data-desktop-lite');
   const key = 'fai.studio.motion';
   let preferred;
   try { preferred = localStorage.getItem(key); } catch { /* Storage can be disabled for files. */ }
