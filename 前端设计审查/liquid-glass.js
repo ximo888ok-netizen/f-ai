@@ -126,10 +126,65 @@ function bindMouseHighlight() {
     contrast.addEventListener('change', clear);
     new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
 }
+function bindDesktopComposerGlow() {
+    const main = document.querySelector('#main');
+    if (!main)
+        return;
+    const forcedColors = matchMedia('(forced-colors: active)');
+    let composer, frame = 0, x = 0, y = 0;
+    function clear() {
+        if (frame)
+            cancelAnimationFrame(frame);
+        frame = 0;
+        composer?.style.removeProperty('--glow-opacity');
+        composer = undefined;
+    }
+    main.addEventListener('pointermove', event => {
+        const target = event.target instanceof Element && event.target.closest('.agent-composer.glass-glow-item');
+        if (!target || event.pointerType === 'touch' || forcedColors.matches || ['off', 'reduced'].includes(root.dataset.motion)) {
+            clear();
+            return;
+        }
+        if (target !== composer) {
+            clear();
+            composer = target;
+        }
+        x = event.clientX;
+        y = event.clientY;
+        if (frame)
+            return;
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            if (!composer?.isConnected) {
+                clear();
+                return;
+            }
+            const bounds = composer.getBoundingClientRect();
+            composer.style.setProperty('--mx', (x - bounds.left).toFixed(1) + 'px');
+            composer.style.setProperty('--my', (y - bounds.top).toFixed(1) + 'px');
+            composer.style.setProperty('--glow-opacity', '1');
+        });
+    }, { passive: true });
+    main.addEventListener('pointerout', event => {
+        if (composer?.contains(event.target) && !(event.relatedTarget instanceof Node && composer.contains(event.relatedTarget)))
+            clear();
+    }, { passive: true });
+    main.addEventListener('pointercancel', clear);
+    window.addEventListener('hashchange', clear);
+    window.addEventListener('blur', clear);
+    document.addEventListener('visibilitychange', clear);
+    forcedColors.addEventListener('change', clear);
+    new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
+}
+
 export function initLiquidGlass() {
     if (initialized)
         return;
     initialized = true;
+    if (root.hasAttribute('data-desktop-lite')) {
+        bindDesktopComposerGlow();
+        return;
+    }
     injectRefraction();
     markSurfaces(document.body);
     bindMouseHighlight();

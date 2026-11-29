@@ -16,6 +16,7 @@ export function loginScene(merchant) {
 export function bindLoginScene(stage, signal) {
   const button = stage.querySelector('[data-scene-compare]');
   let x = 0, y = 0, targetX = 0, targetY = 0, frame = 0;
+  const desktop = document.documentElement.hasAttribute('data-desktop-lite');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const clear = () => {
     cancelAnimationFrame(frame);
@@ -23,7 +24,7 @@ export function bindLoginScene(stage, signal) {
     stage.removeAttribute('data-spot');
   };
   function paint() {
-    const speed = reduced.matches ? 1 : 0.34;
+    const speed = reduced.matches || desktop ? 1 : 0.34;
     x += (targetX - x) * speed;
     y += (targetY - y) * speed;
     stage.style.setProperty('--entry-x', x + 'px');
@@ -40,7 +41,7 @@ export function bindLoginScene(stage, signal) {
       y = targetY;
       stage.setAttribute('data-spot','');
     }
-    if (!frame) paint();
+    if (!frame) frame = requestAnimationFrame(paint);
   }, {signal});
   stage.addEventListener('pointerleave', clear, {signal});
   button.addEventListener('click', () => {

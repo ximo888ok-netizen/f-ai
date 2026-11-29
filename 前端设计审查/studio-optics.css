@@ -467,6 +467,26 @@ dialog.admin-dialog,
 .desktop-window-controls [data-window-command="close"]:hover { color: #fff; background: #b62e3e; }
 .desktop-window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.15; }
 
+/* Keep inexpensive glass styling on the desktop without blurring every surface. */
+:root[data-desktop-lite] {
+  --studio-panel-filter: none;
+  --card-optics: none;
+  --popup-optics: none;
+}
+:root[data-desktop-lite] :is(.titlebar, .sidebar, .glass-card, .card, .live-panel, .quick-image-form,
+  .composerShell, .studio-popover, .ui-dialog, .entry-form, .entry-scene, .quick-float) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[data-desktop-lite] :is(.mobius-flow, .mobius-digit, .orb-float, .aurora-field),
+:root[data-desktop-lite] .composerShell::before,
+:root[data-desktop-lite] .composerShell::after {
+  animation: none !important;
+}
+:root[data-desktop-lite] .mobius-flow {
+  filter: none;
+}
+
 #studio :is(.live-muted, .live-intro, .live-row > small, .live-item > p, .entry-intro, .nav-section-label) {
   color: var(--text-secondary);
 }

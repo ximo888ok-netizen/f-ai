@@ -15,6 +15,8 @@ VIAddVersionKey "FileVersion" "${VERSION}测试"
 VIAddVersionKey "LegalCopyright" "See bundled license notices"
 !define APP_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\F-AI-Studio"
 !define MUI_ABORTWARNING
+!define MUI_ICON "${APP_ICON}"
+!define MUI_UNICON "${APP_ICON}"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\F-AI Studio.exe"
@@ -53,6 +55,7 @@ Section "F-AI Studio"
   File /r "${PAYLOAD_DIR}\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\F-AI Studio.lnk" "$INSTDIR\F-AI Studio.exe"
+  CreateShortcut "$DESKTOP\F-AI Studio.lnk" "$INSTDIR\F-AI Studio.exe"
   WriteRegStr HKCU "${APP_KEY}" "DisplayName" "F-AI Studio"
   WriteRegStr HKCU "${APP_KEY}" "DisplayVersion" "${VERSION}测试"
   WriteRegStr HKCU "${APP_KEY}" "DisplayIcon" "$INSTDIR\F-AI Studio.exe"
@@ -64,6 +67,7 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\F-AI Studio.lnk"
+  Delete "$DESKTOP\F-AI Studio.lnk"
   DeleteRegKey HKCU "${APP_KEY}"
   !include /CHARSET=UTF8 "${UNINSTALL_FILES}"
   Delete "$INSTDIR\Uninstall.exe"

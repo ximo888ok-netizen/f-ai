@@ -6,7 +6,7 @@ import { attachImage, respond } from './live-agent-dialogue.js';
 import { agentControls, bindAgentControls } from './live-agent-controls.js';
 import { addReference } from './live-agent-sources.js';
 import { referencedChat } from './live-agent-model.js';
-import { uploadMedia } from './live-workspace.js';
+import { uploadMedia } from './live-files.js';
 
 const starters = [
   ['查商品', '查看我的商品', 'products'], ['建拼多多草稿', '新建商品草稿', 'copywriting'], ['做方形主图', '做方形主图', 'image'], ['看最近任务', '查看最近任务', 'tasks'],

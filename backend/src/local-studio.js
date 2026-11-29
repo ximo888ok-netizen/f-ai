@@ -13,6 +13,11 @@ import { createRealtimeBindings } from './realtime-provider.js';
 import { createSmsBindings } from './tencent-sms.js';
 
 const port = Number(process.env.FAI_LOCAL_STUDIO_PORT ?? 8080);
+const measure = process.env.FAI_DESKTOP_MEASURE === '1';
+const mark = phase => {
+  if (measure) console.log('Studio timing ' + phase + '=' + Math.round(performance.now()));
+};
+mark('backend-imports');
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('Invalid FAI_LOCAL_STUDIO_PORT');
 
 const stateDir = process.env.FAI_DESKTOP_STATE_DIR;
@@ -24,10 +29,12 @@ const db = new PGlite(stateDir ? join(stateDir,'database') : undefined);
 let app;
 try {
   await migrate(db);
+  mark('backend-database');
   const dependencies = { db, providers: installModels(createProviders(), modelDefinitions()), shops: new Map(),
     realtimeVoice: createRealtimeBindings(), sms: createSmsBindings() };
   app = await buildApp({ ...dependencies, integrations: loadIntegrations(), videoDelivery: createVideoDelivery(),
     loopbackOnly: true, stateDir, desktopTrial: process.env.FAI_DESKTOP_TRIAL === '1' });
+  mark('backend-routes');
   const location = await app.listen({ host: '127.0.0.1', port });
   const stopWorker = startWorker(dependencies, app.log);
   let closing = false;

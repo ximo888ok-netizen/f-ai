@@ -13,6 +13,18 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
         async run(task, payload) { calls.push({id, messages:payload.parameters.messages}); return {type:'text', text:answer}; },
       });
     } });
+    await page.addInitScript(() => {
+      const root = () => {
+        if (!document.documentElement) return false;
+        document.documentElement.dataset.desktopLite = 'true';
+        return true;
+      };
+      if (!root()) {
+        const observer = new MutationObserver(() => { if (root()) observer.disconnect(); });
+        observer.observe(document, {childList:true});
+      }
+    });
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const base = await api('POST','/v1/knowledge/bases',{name:'春季资料'});
     const doc = await api('POST','/v1/knowledge/bases/'+base.id+'/documents',{name:'上新简报',content:'本季主打亚麻和苔绿色。'});
     const project = await api('POST','/v1/projects',{name:'春季推广'});
@@ -20,6 +32,20 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     await page.goto(origin + '/#chat/new', {waitUntil:'domcontentloaded',timeout:60000});
     await page.locator('.composer-add').waitFor({timeout:30000});
     const input = page.locator('.agent-home textarea');
+    const box = await input.boundingBox();
+    assert.ok(box);
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2);
+    const left = await page.waitForFunction(() => {
+      const form = document.querySelector('.agent-composer.glass-glow-item');
+      return Number(getComputedStyle(form.querySelector('.glow-rim-core')).opacity) > 0.05 &&
+        parseFloat(form.style.getPropertyValue('--mx'));
+    });
+    const leftX = await left.jsonValue();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2);
+    await page.waitForFunction(x => parseFloat(document.querySelector('.agent-composer').style.getPropertyValue('--mx')) > x + 40, leftX);
+    await page.mouse.move(2,2);
+    await page.waitForFunction(() => !document.querySelector('.agent-composer').style.getPropertyValue('--glow-opacity'));
+    assert.equal(await page.locator('#glassFilters filter').count(),0);
     const panel = page.locator('#composer-context');
     const openCategory = async name => {
       await page.locator('.composer-add').click();

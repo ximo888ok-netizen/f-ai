@@ -7,7 +7,7 @@ import { row } from './db.js';
 import { modelBaseUrl, requestProviderStream, requestUpstream } from './model-http.js';
 import { merchantModelTransport } from './merchant-model-transport.js';
 import { supportsTextStream, streamText } from './model-stream.js';
-import { generateImage, supportsImageQuality } from './model-image.js';
+import { generateImage, qwenNativeImagePath, supportsImageQuality } from './model-image.js';
 import { pollMapped, runMapped, validateMappedMedia, validateMapping } from './model-mapping.js';
 import { generateText, textCapabilities, textPrompt, textRequest } from './model-text.js';
 import { utilityCapabilities, runUtility } from './model-utilities.js';
@@ -137,6 +137,7 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     const capabilities = entry.capabilities ?? supported;
     if (!Array.isArray(capabilities) || !capabilities.length || capabilities.some(id => !supported.includes(id))) throw new Error('Invalid capabilities for model ' + entry.id);
     const config = { id: entry.id, model: entry.model, protocol: entry.protocol, kind, mapping: entry.mapping, apiKeyHeader: entry.apiKeyHeader };
+    if (config.protocol === 'qwen-image') config.nativeImagePath = qwenNativeImagePath(base,config.model);
     const videoOptions = configuredVideoOptions(config, entry.videoOptions, capabilities);
     if (Object.keys(videoOptions).length) config.videoOptions = videoOptions;
     const headers = headersFor(config, key);
@@ -154,7 +155,7 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,base), {
       body, headers: { ...headers, ...extra }, repeatable: body === undefined,
       maxBytes: binary ? 10 * 1024 * 1024 : ['image', 'embedding'].includes(kind) ? 15 * 1024 * 1024 : 512 * 1024,
-      binary,timeout:timeout ?? (body===undefined?30000:90000),fetcher,
+      binary,timeout:timeout ?? (body===undefined?30000:90000),fetcher,withErrorCode:Boolean(config.nativeImagePath),
     });
     if (entry.checkModels !== undefined && typeof entry.checkModels !== 'boolean') throw new Error('checkModels must be a boolean');
     if (entry.checkModels && !supportsModelCheck(entry.protocol)) {

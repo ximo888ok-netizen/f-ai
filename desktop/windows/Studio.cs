@@ -9,6 +9,9 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
+[assembly: System.Reflection.AssemblyVersion("0.3.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.3.4.0")]
+
 internal static class Program
 {
     internal const string MutexName = @"Local\FAI.Studio.Desktop";
@@ -68,10 +71,16 @@ internal sealed class StudioWindow : Form
     private readonly Uri local = new Uri("http://127.0.0.1:18261/");
     private Process backend;
     private volatile bool stopping;
+    private readonly Stopwatch startup = Stopwatch.StartNew();
+    private readonly bool measure = Environment.GetEnvironmentVariable("FAI_DESKTOP_MEASURE") == "1";
+    private readonly object logLock = new object();
+    private bool loggedView;
 
     internal StudioWindow()
     {
         Text = "F-AI Studio";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ShowIcon = true;
         FormBorderStyle = FormBorderStyle.None;
         Size = new Size(1360, 880);
         MinimumSize = new Size(840, 620);
@@ -139,12 +148,25 @@ internal sealed class StudioWindow : Form
         var environment = await CoreWebView2Environment.CreateAsync(null, profile, null);
         if (IsDisposed) return;
         await web.EnsureCoreWebView2Async(environment);
-        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.3");
+        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.4");
         if (!IsDisposed && !File.Exists(refresh))
         {
             await web.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-            File.WriteAllText(refresh, "0.3.3");
+            File.WriteAllText(refresh, "0.3.4");
         }
+        RecordTiming("webview-ready");
+    }
+
+    private void RecordTiming(string phase, string backendTiming = null)
+    {
+        if (!measure) return;
+        try
+        {
+            lock (logLock) File.AppendAllText(Path.Combine(Program.State, "desktop-startup.log"),
+                phase + "=" + startup.ElapsedMilliseconds + (backendTiming == null ? "" : " " + backendTiming) + Environment.NewLine);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private async void LoadWorkspace(object sender, EventArgs args)
@@ -173,6 +195,7 @@ internal sealed class StudioWindow : Form
                 else if (status.Visible && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     ShowFailure("工作台页面加载失败。");
             };
+            RecordTiming("navigate");
             web.Source = new Uri(local, "?desktopTrial=1");
         }
         catch (WebView2RuntimeNotFoundException)
@@ -200,6 +223,11 @@ internal sealed class StudioWindow : Form
         if (command == "minimize") WindowState = FormWindowState.Minimized;
         if (command == "maximize") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
         if (command == "close") Close();
+        if (command == "view-ready" && !loggedView)
+        {
+            loggedView = true;
+            RecordTiming("view-ready");
+        }
     }
 
     private void OpenExternal(object sender, CoreWebView2NewWindowRequestedEventArgs e)
@@ -231,6 +259,7 @@ internal sealed class StudioWindow : Form
         start.EnvironmentVariables.Remove("NODE_PATH");
         start.EnvironmentVariables["FAI_DESKTOP_STATE_DIR"] = Path.Combine(Program.State, "data");
         start.EnvironmentVariables["FAI_DESKTOP_TRIAL"] = "1";
+        start.EnvironmentVariables["NODE_COMPILE_CACHE"] = Path.Combine(Program.State, "node-compile-cache");
         start.EnvironmentVariables["FAI_LOCAL_STUDIO_PORT"] = local.Port.ToString();
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
         start.EnvironmentVariables["VIDEO_FFPROBE_PATH"] = Path.Combine(tools, "ffprobe.exe");
@@ -240,7 +269,12 @@ internal sealed class StudioWindow : Form
         backend = new Process { StartInfo = start, EnableRaisingEvents = true };
         backend.OutputDataReceived += (sender, e) => {
             if (e.Data == "Studio desktop ready at " + local.GetLeftPart(UriPartial.Authority))
+            {
+                RecordTiming("backend-ready");
                 ready.TrySetResult(true);
+            }
+            else if (e.Data != null && e.Data.StartsWith("Studio timing ", StringComparison.Ordinal))
+                RecordTiming("backend", e.Data.Substring("Studio timing ".Length));
         };
         backend.ErrorDataReceived += (sender, e) => {
             if (String.IsNullOrEmpty(e.Data)) return;

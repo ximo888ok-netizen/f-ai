@@ -5,6 +5,7 @@ import { row, rows } from './db.js';
 import { ApiError, bool, choice, invalid, notFound, object, route, text } from './http.js';
 import { modelBaseUrl, ProviderError, requestUpstream } from './model-http.js';
 import { createModelAdapter, modelIdSchema, supportedProtocols } from './models.js';
+import { qwenNativeImagePath } from './model-image.js';
 import { supportsTextStream } from './model-stream.js';
 import { createExaSearch } from './web-search.js';
 import { cleanCatalogUrl, discoverRuntimeModels } from './runtime-model-discovery.js';
@@ -231,6 +232,32 @@ async function probeConfig(record, key) {
     apiKeyHeader: record.api_key_header || undefined,
   }, { key, runtime: true });
   const { base } = modelBaseUrl(record.base_url);
+  const nativeImagePath = record.protocol === 'qwen-image' && qwenNativeImagePath(base,record.model);
+  if (nativeImagePath) {
+    const rejectedEmptyInput = value => /^(?:InvalidParameter|MissingParameter|InputRequired)(?:[._-]|$)/i.test(value ?? '');
+    let code, status;
+    try {
+      const data = await requestUpstream(new URL(nativeImagePath,base), {
+        headers:{authorization:'Bearer ' + key},
+        body:{model:record.model,input:{messages:[]}},
+        timeout:10000,withErrorCode:true,
+      });
+      code = data?.code;
+      status = 200;
+    } catch (error) {
+      if (!(error instanceof ProviderError) || !error.status) throw error;
+      code = error.providerCode;
+      status = error.status;
+    }
+    if ([200,400,422].includes(status) && rejectedEmptyInput(code)) {
+      return {ok:true,mode:'image-endpoint',message:'阿里云百炼原生出图接口已进入参数校验，测试未提交图片生成。'};
+    }
+    const safeCode = typeof code === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.test(code) ? ' · ' + code : '';
+    if (status === 401 || status === 403) {
+      return {ok:false,code:'IMAGE_PROVIDER_AUTH',message:'百炼拒绝了图像接口鉴权（HTTP ' + status + safeCode + '），请核对密钥、业务空间和模型权限。'};
+    }
+    return {ok:false,code:'IMAGE_PROBE_REJECTED',message:'百炼出图接口探测返回 HTTP ' + status + safeCode + '。'};
+  }
   if (['chat-completions', 'responses', 'openai-images'].includes(record.protocol)) {
     const authHeader = record.api_key_header === 'api-key'
       ? (key ? { 'api-key': key } : {})

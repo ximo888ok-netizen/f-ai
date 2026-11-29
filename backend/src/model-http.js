@@ -16,9 +16,28 @@ export function modelBaseUrl(raw) {
   return { base, loopback };
 }
 
+async function readErrorCode(response) {
+  if (!/^application\/json(?:\s*;|\s*$)/i.test(response.headers.get('content-type') ?? '')) {
+    await response.body?.cancel();
+    return;
+  }
+  try {
+    const chunks = [];
+    let bytes = 0;
+    for await (const value of response.body) {
+      bytes += value.byteLength;
+      if (bytes > 8192) return;
+      chunks.push(value);
+    }
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const code = body?.error?.code ?? body?.code;
+    if (typeof code === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.test(code)) return code;
+  } catch { /* Retain the HTTP status when the provider body is missing or invalid. */ }
+}
+
 // Polling and idempotent gateways can repeat a transport failure. A native
 // creation request with an ambiguous outcome must not be submitted twice.
-async function openUpstream(url,{headers,body,repeatable,timeout,fetcher=fetch}) {
+async function openUpstream(url,{headers,body,repeatable,timeout,fetcher=fetch,withErrorCode=false}) {
   let response;
   try {
     const multipart = body instanceof FormData;
@@ -32,9 +51,14 @@ async function openUpstream(url,{headers,body,repeatable,timeout,fetcher=fetch})
     throw new ProviderError(repeatable ? 'PROVIDER_UNREACHABLE' : 'PROVIDER_OUTCOME_UNKNOWN', repeatable);
   }
   if (!response.ok) {
-    await response.body?.cancel();
-    if (!repeatable && response.status >= 500) throw new ProviderError('PROVIDER_OUTCOME_UNKNOWN');
-    throw new ProviderError('PROVIDER_REJECTED', response.status === 429 || (repeatable && response.status >= 500), response.status);
+    if (!repeatable && response.status >= 500) {
+      await response.body?.cancel();
+      throw new ProviderError('PROVIDER_OUTCOME_UNKNOWN');
+    }
+    const error = new ProviderError('PROVIDER_REJECTED', response.status === 429 || (repeatable && response.status >= 500), response.status);
+    if (withErrorCode) error.providerCode = await readErrorCode(response);
+    else await response.body?.cancel();
+    throw error;
   }
   return response;
 }
@@ -48,8 +72,8 @@ export async function requestProviderStream(url,{headers,body,timeout=90000,fetc
   return response.body;
 }
 
-export async function requestUpstream(url,{headers,body,repeatable=false,maxBytes=512*1024,timeout=45000,binary=false,fetcher}) {
-  const response=await openUpstream(url,{headers,body,repeatable,timeout,fetcher});
+export async function requestUpstream(url,{headers,body,repeatable=false,maxBytes=512*1024,timeout=45000,binary=false,fetcher,withErrorCode}) {
+  const response=await openUpstream(url,{headers,body,repeatable,timeout,fetcher,withErrorCode});
   try {
     const chunks = [];
     let size = 0;

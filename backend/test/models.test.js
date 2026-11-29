@@ -133,6 +133,27 @@ test('Qwen text generation omits image, includes a selected reference when editi
   assert.equal(requests.length,3);
 });
 
+test('official DashScope image calls use the native endpoint and store returned PNG bytes', async t => {
+  const image = 'data:image/png;base64,' + png;
+  const output = {output:{choices:[{message:{content:[{image}]}}]}};
+  const requests = mockWire(t, [
+    output, output, Response.json({code:'Model.AccessDenied'}, {status:404}),
+  ]);
+  const model = adapter('qwen-image', {
+    model:'qwen-image-3.0-pro', baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1/',
+  });
+  const input = payload('image.main-image', {prompt:'合成陶瓷杯',ratio:'1:1'});
+  assert.equal((await model.run({},input)).bytes.toString('base64'),png);
+  await model.run({}, {...input,assets:[{mediaType:'image/png',dataBase64:png}]});
+  const [text, edit] = requests;
+  assert.equal(text.url.href,'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation');
+  assert.deepEqual(text.json.input.messages,[{role:'user',content:[{text:'合成陶瓷杯'}]}]);
+  assert.deepEqual(text.json.parameters,{n:1,response_format:'b64_json',size:'1024*1024'});
+  assert.deepEqual(edit.json.input.messages[0].content,[{image},{text:'合成陶瓷杯'}]);
+  await assert.rejects(model.run({},input),{code:'IMAGE_PROVIDER_AUTH',status:404});
+  assert.equal(requests.length,3);
+});
+
 const videoCases = [
   ['runway-video', { id: 'vid-1' }, { status: 'THROTTLED' }, { status: 'SUCCEEDED', output: ['https://media.test/a.mp4'] }, 'text_to_video', 'tasks/vid-1'],
   ['ark-video', { id: 'vid-1' }, { status: 'running' }, { status: 'succeeded', content: { video_url: 'https://media.test/a.mp4' } }, 'contents/generations/tasks', 'contents/generations/tasks/vid-1'],

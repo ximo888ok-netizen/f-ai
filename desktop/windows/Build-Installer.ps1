@@ -69,6 +69,31 @@ foreach ($file in ($files | Sort-Object -Unique)) {
     Copy-Item -LiteralPath (Join-Path (Join-Path $repo $studio) $file) -Destination $destination
 }
 
+# Compile the desktop workbench's layered styles in original cascade order.
+$utf8 = [Text.UTF8Encoding]::new($false)
+$workbenchHtml = Join-Path $root 'ai.html'
+$markup = [IO.File]::ReadAllText($workbenchHtml)
+$importBlock = [regex]::Match($markup,'(?s)<style>(@import url\("/studio/[^"]+"\) layer\(business\);.*?)</style>')
+if (!$importBlock.Success) { throw 'The desktop stylesheet import block was not found' }
+$imported = [regex]::Matches($importBlock.Groups[1].Value,'@import url\("/studio/([a-zA-Z0-9/_-]+\.css)"\) layer\(business\);')
+if (!$imported.Count -or ($importBlock.Groups[1].Value -replace '@import url\("/studio/([a-zA-Z0-9/_-]+\.css)"\) layer\(business\);','').Trim()) {
+    throw 'An unexpected stylesheet directive is present in the desktop workbench'
+}
+$parts = foreach ($entry in $imported) {
+    $file = $entry.Groups[1].Value
+    if ($files -notcontains $file) { throw "Desktop style $file is outside the workbench allowlist" }
+    $css = [IO.File]::ReadAllText((Join-Path $root $file))
+    if ($file -eq 'themes.css') {
+        $palettes = [IO.File]::ReadAllText((Join-Path $root 'theme-palettes.css'))
+        $css = $css.Replace('@import url("theme-palettes.css");',$palettes)
+    }
+    if ($css -match '@import\s|@charset\s') { throw "Unhandled at-rule in $file" }
+    "/* $file */" + [Environment]::NewLine + $css
+}
+[IO.File]::WriteAllText((Join-Path $root 'desktop-styles.css'),"@layer business {`n" + ($parts -join "`n") + "`n}`n",$utf8)
+$markup = $markup.Remove($importBlock.Index,$importBlock.Length).Insert($importBlock.Index,'<link rel="stylesheet" href="/studio/desktop-styles.css">')
+[IO.File]::WriteAllText($workbenchHtml,$markup,$utf8)
+
 Copy-Item -LiteralPath (Join-Path $NodeDirectory 'node.exe') -Destination $app
 Copy-Item -LiteralPath (Join-Path $NodeDirectory 'LICENSE') -Destination (Join-Path $licenses 'Node.txt')
 $node = Join-Path $app 'node.exe'
@@ -105,13 +130,15 @@ Copy-Item -LiteralPath (Join-Path $WebViewSdk 'LICENSE.txt') -Destination (Join-
 Copy-Item -LiteralPath (Join-Path $WebViewSdk 'NOTICE.txt') -Destination (Join-Path $licenses 'WebView2-notice.txt')
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $launcher = Join-Path $payload 'F-AI Studio.exe'
+$appIcon = Join-Path $PSScriptRoot 'Studio.ico'
+if ($tracked -notcontains 'desktop/windows/Studio.ico') { throw 'The desktop icon must come from the tracked source' }
 $references = @(
     '/reference:System.Windows.Forms.dll'
     '/reference:System.Drawing.dll'
     "/reference:$payload\Microsoft.Web.WebView2.Core.dll"
     "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll"
 )
-& $csc /nologo /codepage:65001 /target:winexe /platform:x64 "/out:$launcher" @references (Join-Path $PSScriptRoot 'Studio.cs')
+& $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references (Join-Path $PSScriptRoot 'Studio.cs')
 if ($LASTEXITCODE) { throw 'Desktop launcher compilation failed' }
 
 $version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | ConvertFrom-Json).version
@@ -132,7 +159,7 @@ $commands = foreach ($entry in (Get-ChildItem -LiteralPath $payload -Force -Recu
     $verb+' "$INSTDIR\'+$name+'"'
 }
 $commands | Set-Content -LiteralPath $uninstall -Encoding utf8
-$definitions = @("/DVERSION=$version", "/DOUTPUT_FILE=$output", "/DPAYLOAD_DIR=$payload", "/DUNINSTALL_FILES=$uninstall")
+$definitions = @("/DVERSION=$version", "/DOUTPUT_FILE=$output", "/DPAYLOAD_DIR=$payload", "/DUNINSTALL_FILES=$uninstall", "/DAPP_ICON=$appIcon")
 & $MakeNsis /V3 /INPUTCHARSET UTF8 @definitions (Join-Path $PSScriptRoot 'Studio.nsi')
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath $output)) { throw 'Installer compilation failed' }
 Get-Item -LiteralPath $output

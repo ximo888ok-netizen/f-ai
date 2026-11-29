@@ -9,3 +9,22 @@ export async function downloadFile(ctx,url,name,options={}) {
   anchor.click();
   setTimeout(()=>URL.revokeObjectURL(objectUrl),3000);
 }
+
+const mimeByExtension = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', mp4:'video/mp4', mp3:'audio/mpeg',
+  m4a:'audio/mp4', webm:'audio/webm', psd:'application/vnd.adobe.photoshop' };
+export async function uploadMedia(ctx, data) {
+  const file = data.get('file');
+  if (!file.size || file.size > 10 * 1024 * 1024) throw new Error('请选择 10 MiB 以内的文件。');
+  const mediaType = mimeByExtension[file.name.split('.').at(-1).toLowerCase()];
+  if (!mediaType) throw new Error('支持 PNG、JPEG、MP4、MP3、M4A、WebM 和 PSD。');
+  const content = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const payload = { name: file.name, mediaType, source: data.get('source'), purpose: data.get('purpose'), dataBase64: content };
+  if (data.get('consentReference')) payload.consentReference = data.get('consentReference');
+  if (data.get('consentExpiresAt')) payload.consentExpiresAt = new Date(data.get('consentExpiresAt')).toISOString();
+  return ctx.api('/v1/assets', {method:'POST',body:payload});
+}

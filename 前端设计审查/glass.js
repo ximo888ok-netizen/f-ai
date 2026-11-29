@@ -101,7 +101,7 @@ const StudioGlass = (() => {
     groups.forEach(group=>group.classList.add('glass-segment'));
     const liveLenses=new Set();
     const surfaces='.quickFloat,.node,.medium,.composerShell,.glass-segment:is(.hubTabs,.modes,.medium,.tabs,.slideTabs),.rail,.topline,.card,.deskTile,.example,.hubLink,.guideBar,.miniStats button,.quickGrid button,.toolList button,dialog[open],.editorTools,.review-guide section,[data-optical-surface]';
-    const targets = definitions ? [...document.querySelectorAll(surfaces)].filter(element => !element.classList.contains('liquid-glass')) : [];
+    const targets = definitions && !desktop ? [...document.querySelectorAll(surfaces)].filter(element => !element.classList.contains('liquid-glass')) : [];
     for(const element of targets) {
       liveLenses.add(applyLens(element));
     }

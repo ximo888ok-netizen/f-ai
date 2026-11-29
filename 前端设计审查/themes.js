@@ -9,6 +9,9 @@
   const root = document.documentElement;
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
   const params = new URLSearchParams(location.search);
+  if (location.hostname === '127.0.0.1' && location.port === '18261' && params.get('desktopTrial') === '1') {
+    root.dataset.desktopLite = 'true';
+  }
   let cached = {};
   try {
     cached = JSON.parse(localStorage.getItem(key)) ?? { studioTheme: localStorage.getItem('fai.studio.theme.v1') };

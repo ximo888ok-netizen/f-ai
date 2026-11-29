@@ -46,11 +46,11 @@ function adminConnectionPolicy(origins = '') {
   return allowed.length ? baselinePolicy.replace("connect-src 'self'", "connect-src 'self' " + [...new Set(allowed)].join(' ')) : baselinePolicy;
 }
 
-export function registerStudio(app,packaged=false) {
+export function registerStudio(app,packaged=false,desktop=false) {
   const workbenchPolicy = adminConnectionPolicy(process.env.STUDIO_ADMIN_CONNECT_ORIGINS);
   const directory = new URL(packaged?'../public/':'../../前端设计审查/',import.meta.url);
   const schema = { hide: true };
-  const textResource = { schema, compress: { threshold: 1024 } };
+  const textResource = { schema, compress: desktop ? false : { threshold: 1024 } };
   const page = (file, portableName) => async (_request, reply) => reply
     .header('content-security-policy', file === workbenchPage ? workbenchPolicy : baselinePolicy).header('referrer-policy', 'no-referrer')
     .type('text/html; charset=utf-8').send(await readFile(new URL(packaged && portableName ? portableName + '.html' : file, directory)));
@@ -72,6 +72,9 @@ export function registerStudio(app,packaged=false) {
     return reply.header('cache-control', 'public, max-age=300').type(type).send(bytes);
   };
   app.get('/native-glass-design.css', textResource, resource('', 'native-glass-design.css'));
+  if (desktop) app.get('/studio/desktop-styles.css', textResource, async (_request, reply) =>
+    reply.header('cache-control', 'public, max-age=300').type('text/css; charset=utf-8')
+      .send(await readFile(new URL('desktop-styles.css', directory))));
   app.get('/studio/:name', textResource, resource(''));
   app.get('/studio/fonts/:name', { schema }, resource('fonts/'));
   app.get('/studio/image-generation/:name', textResource, resource('image-generation/'));

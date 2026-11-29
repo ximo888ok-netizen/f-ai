@@ -12,6 +12,8 @@ import { registerProjects } from './merchant-projects.js';
 
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
+import createValidatorBuilder from '@fastify/ajv-compiler';
+import createSerializerBuilder from '@fastify/fast-json-stringify-compiler';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
@@ -66,6 +68,22 @@ import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
 import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
 
+function reuseCompiledSchemas(compile, keyOf) {
+  const compiled = new Map();
+  return input => {
+    const key = JSON.stringify(keyOf(input));
+    if (!compiled.has(key)) compiled.set(key, compile(input));
+    return compiled.get(key);
+  };
+}
+
+const desktopCompilers = {
+  buildValidator: (schemas, options) => reuseCompiledSchemas(
+    createValidatorBuilder()(schemas, options), input => [input.httpPart, input.schema]),
+  buildSerializer: (schemas, options) => reuseCompiledSchemas(
+    createSerializerBuilder()(schemas, options), input => input.schema),
+};
+
 export async function buildApp({
   integrations = {}, integrationRunner, mediaRuntime, shopAuth = taobaoSettings(), shopTokenExchange,
   db, authVerification = createAuthDelivery(), providers = createProviders(), shops = new Map(), origins = [], logger = false, webSearch = null,
@@ -82,6 +100,7 @@ export async function buildApp({
     logController: new Fastify.LogController({ disableRequestLogging: true }),
     bodyLimit: 15000000,
     ajv: { customOptions: { removeAdditional: false } },
+    ...(loopbackOnly && stateDir ? { schemaController: { compilersFactory: desktopCompilers } } : {}),
   });
   await app.register(cors, {
     origin: origins,
@@ -168,7 +187,7 @@ export async function buildApp({
   });
   if (publicOpenApi) app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
 
-  registerStudio(app, packagedStudio);
+  registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir));
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
   registerAuth(app, db, authVerification, trialEnabled);

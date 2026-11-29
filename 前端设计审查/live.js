@@ -2,87 +2,86 @@ import { bindRecordSearch } from './live-record-tools.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { commerceHome, productionSection } from './studio-workflows.js';
 import { mountStudioAuth } from './studio-auth.js';
-import { dashboard } from './live-home.js';
 import { agentHome } from './live-agent-home.js';
 import { workspaceNavigation } from './live-navigation.js';
 import { listenWorkspaceUpdates } from './workspace-updates.js';
-import { adminPage, forgetAdminCredentials } from './studio-admin.js';
+import { forgetAdminCredentials } from './admin-data.js';
 import { bindAccountMenu } from './live-account-menu.js';
-import { capabilityCenter } from './live-capability-center.js';
-import { dataCenter } from './live-data-center.js';
 import { requestStudio, workspaceKey } from './studio-session.js';
 import { describeError } from './studio-errors.js';
 export { describeError } from './studio-errors.js';
 import { action, field, h, heading, notice, select } from './live-ui.js';
 export * from './live-ui.js';
 
-import { workspacePages } from './live-workspace.js';
-import { taskPages } from './live-tasks.js';
-import { customerPage } from './live-customer.js';
-import { operationsPage } from './live-operations.js';
-import { listingDrafts } from './live-drafts.js';
-import { productPages } from './live-products.js';
-import { psdPage } from './live-psd.js';
-import { cloudAssetsPage, feishuPage } from './live-connectors.js';
-import { skillsPage } from './live-skills.js';
-import { copyReviewPage } from './live-copy-review.js';
-import { copyDrafts } from './live-copy-drafts.js';
-import { productImagePlans } from './image-generation/product-plans.js';
-import { rightsPage } from './live-rights.js';
-import { mediaPage } from './live-media.js';
-
 const main = document.querySelector('#main');
 const desktopTestLogin = location.hostname === '127.0.0.1' && location.port === '18261' &&
   new URLSearchParams(location.search).get('desktopTrial') === '1';
-if (desktopTestLogin && window.chrome?.webview) {
+const desktopBridge = desktopTestLogin ? window.chrome?.webview : undefined;
+if (desktopBridge) {
   const controls = document.querySelector('[data-window-controls]');
   if (controls) {
     document.documentElement.dataset.nativeWindow = 'true';
     controls.hidden = false;
     controls.addEventListener('click', event => {
       const button = event.target.closest('[data-window-command]');
-      if (button) window.chrome.webview.postMessage(button.dataset.windowCommand);
+      if (button) desktopBridge.postMessage(button.dataset.windowCommand);
     });
   }
 }
 bindRecordSearch(main);
 document.querySelector('[data-about]').onclick = () => document.querySelector('#studio-about').showModal();
 const roleNames = { owner: '所有者', admin: '管理员', member: '成员' };
+const loadPage = (read, name) => async ctx => {
+  const module = await read();
+  if (ctx.active()) await module[name](ctx);
+};
+const taskPage = name => async ctx => {
+  const {taskPages} = await import('./live-tasks.js');
+  if (ctx.active()) await taskPages[name](ctx);
+};
+const workspacePage = name => async ctx => {
+  const {workspacePages} = await import('./live-workspace.js');
+  if (ctx.active()) await workspacePages[name](ctx);
+};
+const productPage = name => async ctx => {
+  const {productPages} = await import('./live-products.js');
+  if (ctx.active()) await productPages[name](ctx);
+};
 const pages = {
   home: ['电商工作台', commerceHome],
   chat: ['AI 对话', agentHome],
-  capabilities: ['能力中心', capabilityCenter],
-  data: ['资料库', dataCenter],
-  desk: ['生产工作台', dashboard],
-  create: ['创作台', taskPages.create],
-  library: ['工具库', taskPages.library],
-  skills: ['技能运行', skillsPage],
-  'copy-review': ['平台文案校验', copyReviewPage],
-  'copy-drafts': ['文案草稿', copyDrafts],
-  models: ['模型对话', taskPages.conversation],
-  media: ['图片与视频处理', mediaPage],
-  rights: ['权利通知', rightsPage],
-  assets: ['素材库', workspacePages.assets],
-  psd: ['分层设计', psdPage],
-  'image-plans': ['商品组图方案', productImagePlans],
-  'cloud-assets': ['网盘备份', cloudAssetsPage],
-  feishu: ['飞书消息', feishuPage],
-  tasks: ['任务记录', taskPages.tasks],
-  commerce: ['拼多多运营', operationsPage],
-  drafts: ['拼多多草稿', listingDrafts],
-  products: ['商品档案', productPages.products],
-  roi: ['投放收益测算', productPages.roi],
-  schedules: ['定时任务', taskPages.schedules],
-  projects: ['我的项目', workspacePages.projects],
-  team: ['企业邀请', workspacePages.team],
-  resources: ['知识库与记忆', workspacePages.resources],
-  customer: ['客服工作台', customerPage],
-  shops: ['店铺运营', taskPages.shops],
-  manager: ['插件能力', taskPages.manager],
-  inbox: ['消息中心', workspacePages.inbox],
-  account: ['账户与积分', workspacePages.account],
-  settings: ['设置与诊断', workspacePages.settings],
-  admin: ['管理员控制台', adminPage],
+  capabilities: ['能力中心', loadPage(() => import('./live-capability-center.js'), 'capabilityCenter')],
+  data: ['资料库', loadPage(() => import('./live-data-center.js'), 'dataCenter')],
+  desk: ['生产工作台', loadPage(() => import('./live-home.js'), 'dashboard')],
+  create: ['创作台', taskPage('create')],
+  library: ['工具库', taskPage('library')],
+  skills: ['技能运行', loadPage(() => import('./live-skills.js'), 'skillsPage')],
+  'copy-review': ['平台文案校验', loadPage(() => import('./live-copy-review.js'), 'copyReviewPage')],
+  'copy-drafts': ['文案草稿', loadPage(() => import('./live-copy-drafts.js'), 'copyDrafts')],
+  models: ['模型对话', taskPage('conversation')],
+  media: ['图片与视频处理', loadPage(() => import('./live-media.js'), 'mediaPage')],
+  rights: ['权利通知', loadPage(() => import('./live-rights.js'), 'rightsPage')],
+  assets: ['素材库', workspacePage('assets')],
+  psd: ['分层设计', loadPage(() => import('./live-psd.js'), 'psdPage')],
+  'image-plans': ['商品组图方案', loadPage(() => import('./image-generation/product-plans.js'), 'productImagePlans')],
+  'cloud-assets': ['网盘备份', loadPage(() => import('./live-connectors.js'), 'cloudAssetsPage')],
+  feishu: ['飞书消息', loadPage(() => import('./live-connectors.js'), 'feishuPage')],
+  tasks: ['任务记录', taskPage('tasks')],
+  commerce: ['拼多多运营', loadPage(() => import('./live-operations.js'), 'operationsPage')],
+  drafts: ['拼多多草稿', loadPage(() => import('./live-drafts.js'), 'listingDrafts')],
+  products: ['商品档案', productPage('products')],
+  roi: ['投放收益测算', productPage('roi')],
+  schedules: ['定时任务', taskPage('schedules')],
+  projects: ['我的项目', workspacePage('projects')],
+  team: ['企业邀请', workspacePage('team')],
+  resources: ['知识库与记忆', workspacePage('resources')],
+  customer: ['客服工作台', loadPage(() => import('./live-customer.js'), 'customerPage')],
+  shops: ['店铺运营', taskPage('shops')],
+  manager: ['插件能力', taskPage('manager')],
+  inbox: ['消息中心', workspacePage('inbox')],
+  account: ['账户与积分', workspacePage('account')],
+  settings: ['设置与诊断', workspacePage('settings')],
+  admin: ['管理员控制台', loadPage(() => import('./studio-admin.js'), 'adminPage')],
 };
 const updateNavigation = workspaceNavigation(pages);
 const updateAccount = bindAccountMenu(error => toast(describeError(error)));
@@ -292,7 +291,7 @@ async function start() {
   const oauthError = callback.searchParams.get('error');
   if (oauthState && (oauthCode || oauthError)) history.replaceState(null,'',location.pathname+'#desk/operations/shops');
   try {
-    await request('/ready', { auth: false });
+    if (!desktopBridge) await request('/ready', { auth: false });
     connection.textContent = '服务已连接';
     connection.dataset.connected = 'yes';
     try { setIdentity(await request('/v1/auth/me', { auth: false })); }
@@ -313,5 +312,6 @@ async function start() {
     if (error.code !== 'UNAUTHENTICATED') toast(describeError(error));
   }
   await render();
+  if (desktopBridge) requestAnimationFrame(() => requestAnimationFrame(() => desktopBridge.postMessage('view-ready')));
 }
 void start();

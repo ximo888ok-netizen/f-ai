@@ -1,5 +1,5 @@
 import { imageSize } from 'image-size';
-import { mediaUrl, ProviderError } from './model-http.js';
+import { mediaUrl, ProviderError, requestUpstream } from './model-http.js';
 import { GeneratedFile } from './model-file.js';
 
 export const supportsImageQuality = config => config.protocol === 'openai-images' &&
@@ -11,6 +11,19 @@ const imageRejections = {
   401: 'IMAGE_PROVIDER_AUTH', 403: 'IMAGE_PROVIDER_AUTH', 404: 'IMAGE_PROVIDER_ENDPOINT',
   429: 'IMAGE_PROVIDER_THROTTLED',
 };
+
+export function qwenNativeImagePath(base, model) {
+  if (!/^qwen-image-3\.0(?:-pro)?$/.test(model) || base.protocol !== 'https:' || base.port) return undefined;
+  const legacy = /^dashscope(?:-intl|-us)?\.aliyuncs\.com$/.test(base.hostname);
+  const regional = /^[a-z0-9-]+\.(?:cn-beijing|cn-hongkong|ap-southeast-1|ap-northeast-1|eu-central-1|us-east-1)\.maas\.aliyuncs\.com$/.test(base.hostname);
+  if (legacy || regional) return '/api/v1/services/aigc/multimodal-generation/generation';
+}
+
+function nativeImageFailure(code) {
+  if (/^(?:InvalidApiKey|AccessDenied|Model\.AccessDenied|Unauthorized)(?:\.|$)/i.test(code ?? '')) return 'IMAGE_PROVIDER_AUTH';
+  if (/^(?:ModelNotFound|InvalidModel|UnsupportedModel|Model\.NotFound)(?:\.|$)/i.test(code ?? '')) return 'IMAGE_PROVIDER_ENDPOINT';
+  if (/^(?:Throttling|RateLimit)(?:\.|$)/i.test(code ?? '')) return 'IMAGE_PROVIDER_THROTTLED';
+}
 
 function validateQwenReference(asset) {
   const bytes = Buffer.from(asset.dataBase64, 'base64');
@@ -42,11 +55,34 @@ async function generateJsonImage(route, payload, call) {
   return GeneratedFile.image(data?.data?.[0]?.b64_json, format === 'jpg' ? 'image/jpeg' : 'image/png');
 }
 
+async function generateQwenNative(route, payload, call) {
+  const { prompt, ratio } = payload.parameters;
+  const content = payload.assets.map(asset => ({image:'data:' + asset.mediaType + ';base64,' + asset.dataBase64}));
+  content.push({text:prompt});
+  const data = await call(route.nativeImagePath, {
+    model:route.model,
+    input:{messages:[{role:'user',content}]},
+    parameters:{n:1,response_format:'b64_json',...(ratio ? {size:imageSizes[ratio].replace('x','*')} : {})},
+  });
+  if (data?.code) throw new ProviderError(nativeImageFailure(data.code) ?? 'IMAGE_PROVIDER_INPUT_REJECTED');
+  const image = data?.output?.choices?.[0]?.message?.content?.find(part => typeof part.image === 'string')?.image;
+  const embedded = /^data:(image\/(?:png|jpeg));base64,([a-zA-Z0-9+/=]+)$/.exec(image ?? '');
+  if (embedded) return GeneratedFile.image(embedded[2], embedded[1]);
+
+  const url = new URL(mediaUrl(image));
+  if (url.port || !/^dashscope-result-[a-z0-9-]+\.oss-[a-z0-9-]+\.aliyuncs\.com$/.test(url.hostname)) {
+    throw new ProviderError('INVALID_PROVIDER_IMAGE');
+  }
+  const bytes = await requestUpstream(url, {headers:{},repeatable:true,binary:true,maxBytes:10 * 1024 * 1024,timeout:30000});
+  return new GeneratedFile(bytes,'image/png');
+}
+
 export function generateImage(route, payload, call) {
   if (route.protocol === 'qwen-image') payload.assets.forEach(validateQwenReference);
   const request = async (...args) => {
     try { return await call(...args); } catch (error) {
-      const code = error instanceof ProviderError && imageRejections[error.status];
+      const code = error instanceof ProviderError &&
+        ((route.nativeImagePath && nativeImageFailure(error.providerCode)) ?? imageRejections[error.status]);
       if (code) throw new ProviderError(code, error.retryable, error.status);
       throw error;
     }
@@ -58,6 +94,7 @@ async function generate(route, payload, call) {
   const { prompt, ratio, format } = payload.parameters;
   const expected = format ? { png: 'image/png', jpg: 'image/jpeg' }[format] : undefined;
 
+  if (route.nativeImagePath) return generateQwenNative(route,payload,call);
   if (['qwen-image', 'seedream-image', 'minimax-h3-image'].includes(route.protocol)) return generateJsonImage(route, payload, call);
 
   if (route.protocol === 'openai-images') {
