@@ -4,12 +4,12 @@ import Fastify from 'fastify';
 import { registerStudio, studioPublicFiles } from '../src/studio.js';
 
 // Fetch the same URLs a browser resolves, including lazy modules and nested CSS imports.
-test('both workbench entry points serve their complete static dependency graph', async t => {
+test('workbench, merchant and platform entry points serve their complete static dependency graph', async t => {
   const app = Fastify();
   t.after(() => app.close());
   registerStudio(app);
   const origin = 'http://studio.test';
-  const queue = new Set(['/', '/merchant']);
+  const queue = new Set(['/', '/merchant', '/platform']);
   for (const path of queue) {
     const response = await app.inject({ method: 'GET', url: path });
     assert.equal(response.statusCode, 200, path);
@@ -33,7 +33,7 @@ test('both workbench entry points serve their complete static dependency graph',
     }
   }
   for (const path of ['/studio/image-generation/product-plans.js', '/studio/media-skill-desk.js',
-    '/studio/live-commerce-sdk.js', '/studio/live-copy-drafts.js', '/studio/merchant.js', '/studio/dot-matrix-switch.js']) {
+    '/studio/live-commerce-sdk.js', '/studio/live-copy-drafts.js', '/studio/merchant.js', '/studio/dot-matrix-switch.js', '/studio/platform-console.js']) {
     assert.ok(queue.has(path), 'Entry points must reach ' + path);
   }
   t.diagnostic('Validated ' + queue.size + ' page and asset URLs');
@@ -42,10 +42,10 @@ test('customer HTML and scripts contain no merchant dashboard destinations', asy
   const app = Fastify();
   t.after(() => app.close());
   registerStudio(app);
-  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !f.startsWith('merchant')))) {
+  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !/^(merchant|platform)/.test(f)))) {
     const response = await app.inject({ method:'GET', url:file === 'ai.html' ? '/' : '/studio/' + file });
     assert.equal(response.statusCode,200,file);
-    assert.ok(!/["'`]\/(?:merchant|platform-admin)(?:[#/?"'`]|$)|id="merchantLink"/.test(response.body), file + ' exposes an admin destination');
+    assert.ok(!/["'`]\/(?:merchant|platform(?:-admin)?)(?:[#/?"'`]|$)|id="merchantLink"/.test(response.body), file + ' exposes an admin destination');
   }
   assert.equal((await app.inject({url:'/merchant'})).statusCode,200);
   for (const url of ['/', '/studio/live-account-menu.js', '/studio/live-settings.js']) {

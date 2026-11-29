@@ -84,8 +84,8 @@ export async function library(ctx) {
 export async function manager(ctx) {
   const plugins = await getCatalog(ctx);
   ctx.html(heading('插件能力', '查看当前工作区可用的功能。') + grid(...plugins.map(plugin => panel(plugin.name,
-    item(plugin.enabled ? '已启用' : '已停用', plugin.capabilities.filter(cap => cap.available).length + ' 项已配置能力',
-      ctx.manager && !ctx.enterprise ? action(plugin.enabled ? '停用' : '启用', 'plugin-state', plugin.id) : '') +
+    item(plugin.platformDisabled ? '平台已暂停' : plugin.enabled ? '已启用' : '已停用', plugin.capabilities.filter(cap => cap.available).length + ' 项已配置能力',
+      ctx.manager && !ctx.enterprise && !plugin.platformDisabled ? action(plugin.enabled ? '停用' : '启用', 'plugin-state', plugin.id) : '') +
     link('查看能力', 'create/' + plugin.id)))));
   ctx.click('plugin-state', async id => {
     const plugin = plugins.find(plugin => plugin.id === id);

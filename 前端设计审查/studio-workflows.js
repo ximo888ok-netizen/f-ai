@@ -138,10 +138,10 @@ export async function commerceHome(ctx) {
     const plugin = plugins.get(id), policy = features.get(id);
     if (!plugin) { card.remove(); continue; }
     const button = card.querySelector('[data-switch-scene]');
-    const status = policy?.enabled ?? plugin.enabled;
+    const status = !plugin.platformDisabled && (policy?.enabled ?? plugin.enabled);
     button.setAttribute('aria-checked',String(status));
-    button.disabled = !ctx.manager;
-    card.querySelector('[data-scene-count]').textContent = plugin.capabilities.length + ' 项能力';
+    button.disabled = !ctx.manager || plugin.platformDisabled;
+    card.querySelector('[data-scene-count]').textContent = plugin.platformDisabled ? '平台已暂停' : plugin.capabilities.length + ' 项能力';
     button.addEventListener('click', async () => {
       if (button.disabled) return;
       const enabled = !status;

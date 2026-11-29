@@ -24,7 +24,7 @@ function nonblank(value) {
 }
 
 async function enabled(db, workspaceId) {
-  const settings = await row(db, "SELECT enabled FROM plugin_settings WHERE workspace_id = $1 AND plugin_id = 'customer-service'", [workspaceId]);
+  const settings = await row(db, "SELECT enabled AND NOT platform_disabled AS enabled FROM plugin_settings WHERE workspace_id = $1 AND plugin_id = 'customer-service'", [workspaceId]);
   if (settings?.enabled === false) throw new ApiError(409, 'PLUGIN_DISABLED', 'Customer service plugin is disabled for this workspace');
 }
 
@@ -137,7 +137,7 @@ async function sendMessage(db,context,id,body,answer) {
     const current=await conversation(tx,context,id,true);
     const outcome={created:turn.created,state:current.state,assistant:null};
     if (current.state!=='assistant') return outcome;
-    const setting=await row(tx,"SELECT enabled FROM plugin_settings WHERE workspace_id=$1 AND plugin_id='customer-service'",[workspaceId]);
+    const setting=await row(tx,"SELECT enabled AND NOT platform_disabled AS enabled FROM plugin_settings WHERE workspace_id=$1 AND plugin_id='customer-service'",[workspaceId]);
     if (setting?.enabled===false) return outcome;
     const latest=await row(tx,`SELECT id::text FROM service_messages WHERE workspace_id=$1 AND conversation_id=$2
       AND sender='customer' ORDER BY service_messages.id DESC LIMIT 1`,[workspaceId,id]);

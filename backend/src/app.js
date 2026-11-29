@@ -61,6 +61,9 @@ import { registerDeskShops } from './desk-shops.js';
 import { taobaoSettings, registerShopAuth } from './shop-authorization.js';
 
 import { registerCopywritingDrafts } from './copywriting-drafts.js';
+import { platformOperator, platformOperators, registerPlatformControls } from './platform-controls.js';
+import { registerPlatformDirectory } from './platform-directory.js';
+import { registerPlatformActivity } from './platform-activity.js';
 
 export async function buildApp({
   integrations = {}, integrationRunner, mediaRuntime, shopAuth = taobaoSettings(), shopTokenExchange,
@@ -68,6 +71,7 @@ export async function buildApp({
   dedicatedDatabases = new Map(), packagedStudio = false, trustProxy = [], publicOpenApi = true,
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
   videoDelivery = null, customerAnswer = null, loopbackOnly = false,
+  platformOperatorIds = platformOperators(),
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
   const app = Fastify({
@@ -166,6 +170,10 @@ export async function buildApp({
   registerStudio(app, packagedStudio);
   registerVersionHelp(app);
   registerAuth(app, db, authVerification);
+  const platform = {control:db,router:databaseRouter,requireOperator:platformOperator(platformOperatorIds),providers,realtimeVoice};
+  registerPlatformControls(app, platform);
+  registerPlatformDirectory(app, platform);
+  registerPlatformActivity(app, platform);
   app.decorate('verifyFeature', (context, plugin) => {
     const capability = catalog.get(plugin);
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);

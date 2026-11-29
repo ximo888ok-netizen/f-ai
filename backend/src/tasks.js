@@ -184,7 +184,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
       memberFeatureSettings(db, request.context), modelProviders(db, request.context.workspaceId, providers),
     ]);
     const describe = plugin => ({
-      ...plugin, enabled: featureAllowed(settings.get(plugin.id)),
+      ...plugin, enabled: featureAllowed(settings.get(plugin.id)), platformDisabled: settings.get(plugin.id)?.platformDisabled === true,
       capabilities: [...catalog.values()].filter(capability => capability.pluginId === plugin.id).map(capability => {
         const { execution, ...contract } = capability;
         return { ...contract, available: featureAllowed(settings.get(plugin.id), capability.id) &&

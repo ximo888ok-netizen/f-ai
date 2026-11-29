@@ -32,7 +32,7 @@ export function featureReleases(input = '[]') {
 }
 
 export async function readSettings(db, context, plugin, lock) {
-  return row(db, `SELECT enabled,revision,release_mode AS mode,release_version AS version,release_capabilities AS capabilities,
+  return row(db, `SELECT enabled,platform_disabled AS "platformDisabled",revision,release_mode AS mode,release_version AS version,release_capabilities AS capabilities,
     EXISTS (SELECT 1 FROM merchant_plugin_members m
       WHERE m.workspace_id=s.workspace_id AND m.plugin_id=s.plugin_id AND m.account_id=$3) AS included
     FROM plugin_settings s WHERE workspace_id=$1 AND plugin_id=$2` + (lock ? ' FOR UPDATE OF s' : ''),
@@ -40,12 +40,12 @@ export async function readSettings(db, context, plugin, lock) {
 }
 
 export function featureAllowed(state, capability) {
-  return state?.enabled !== false && (state?.mode !== 'trial' || state.included) &&
+  return state?.enabled !== false && !state?.platformDisabled && (state?.mode !== 'trial' || state.included) &&
     (!capability || !state?.capabilities || state.capabilities.includes(capability));
 }
 
 export async function memberFeatureSettings(db, {workspaceId, accountId}) {
-  const settings = await rows(db, `SELECT plugin_id,enabled,release_mode AS mode,release_capabilities AS capabilities,
+  const settings = await rows(db, `SELECT plugin_id,enabled,platform_disabled AS "platformDisabled",release_mode AS mode,release_capabilities AS capabilities,
     EXISTS (SELECT 1 FROM merchant_plugin_members m WHERE m.workspace_id=s.workspace_id AND m.plugin_id=s.plugin_id
       AND m.account_id=$2) AS included FROM plugin_settings s WHERE workspace_id=$1`, [workspaceId, accountId]);
   return new Map(settings.map(setting => [setting.plugin_id, setting]));
@@ -56,7 +56,7 @@ export async function requireFeature(db, context, plugin, capability, lock = fal
     [context.workspaceId, plugin]);
   const state = await readSettings(db, context, plugin, lock);
   if (!featureAllowed(state, capability)) {
-    const code = state.enabled === false ? 'PLUGIN_DISABLED' : 'FEATURE_NOT_AVAILABLE';
+    const code = state.enabled === false || state.platformDisabled ? 'PLUGIN_DISABLED' : 'FEATURE_NOT_AVAILABLE';
     throw new ApiError(409, code, 'This capability is unavailable for this member');
   }
   return state?.version ?? 'builtin';
@@ -74,6 +74,9 @@ export async function updateFeature(db, request, directory, legacy = false) {
   return db.transaction(async tx => {
     await tx.query('INSERT INTO plugin_settings(workspace_id,plugin_id,enabled) VALUES($1,$2,true) ON CONFLICT DO NOTHING', [workspaceId, plugin]);
     const current = await readSettings(tx, request.context, plugin, true);
+    if (legacy && current.platformDisabled) {
+      throw new ApiError(409, 'PLUGIN_DISABLED', 'The platform has paused this capability');
+    }
     if (request.body.revision !== undefined && request.body.revision !== current.revision) {
       throw new ApiError(409, 'FEATURE_CHANGED', 'The feature policy changed. Reload before retrying');
     }
@@ -114,7 +117,7 @@ export function registerMerchantFeatures(app, db, providers, directory) {
   route(app, 'GET', '/v1/merchant/features', { ...options, summary: 'List workspace feature policies and published releases' }, async request => {
     const { workspaceId } = request.context;
     const [settings, available] = await Promise.all([
-      rows(db, `SELECT s.plugin_id AS id,s.enabled,s.revision,s.release_mode AS mode,COALESCE(s.release_version,'builtin') AS version,
+      rows(db, `SELECT s.plugin_id AS id,s.enabled,s.platform_disabled AS "platformDisabled",s.revision,s.release_mode AS mode,COALESCE(s.release_version,'builtin') AS version,
         ARRAY(SELECT m.account_id FROM merchant_plugin_members m
           WHERE m.workspace_id=s.workspace_id AND m.plugin_id=s.plugin_id ORDER BY m.account_id) AS "memberIds"
         FROM plugin_settings s WHERE s.workspace_id=$1`, [workspaceId]),
@@ -122,7 +125,7 @@ export function registerMerchantFeatures(app, db, providers, directory) {
     ]);
     const byId = new Map(settings.map(setting => [setting.id, setting]));
     return { items: featurePlugins.map(plugin => ({
-      ...plugin, enabled: true, revision: 0, mode: 'all', version: 'builtin', memberIds: [], ...byId.get(plugin.id),
+      ...plugin, enabled: true, platformDisabled: false, revision: 0, mode: 'all', version: 'builtin', memberIds: [], ...byId.get(plugin.id),
       releases: directory.get(plugin.id),
       provisioned: [...catalog.values()].some(capability => capability.pluginId === plugin.id &&
         (capability.execution === 'endpoint' || matchingProviders(available, capability).length > 0)),

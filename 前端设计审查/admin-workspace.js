@@ -14,6 +14,7 @@ export const auditActions = {
   'connection.checked': '检查连接',
   'connection.state-changed': '调整连接状态',
   'feature.policy-changed': '更新企业功能设置',
+  'platform.feature-availability': '平台功能状态变更',
   'project.created': '创建项目',
   'project.updated': '更新项目',
   'project.access-granted': '授予项目访问权限',

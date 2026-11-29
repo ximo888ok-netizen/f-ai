@@ -1,0 +1,133 @@
+.platform-layout {
+  display: grid;
+  position: relative;
+  z-index: 1;
+  grid-template-columns: 206px minmax(0, 1fr);
+  gap: 24px;
+  max-width: 1340px;
+  margin-inline: auto;
+  padding: 28px 24px;
+}
+.platform-layout:has(.platform-menu[hidden]) { grid-template-columns: minmax(0, 680px); justify-content: center; }
+.platform-layout:has(.entry-split) { grid-template-columns: minmax(0, 1fr); max-width: none; }
+#platformContent { min-width: 0; }
+#platformContent h1 { overflow-wrap: anywhere; }
+
+#studio .platform-menu, #studio #platformContent .card {
+  background: var(--frost-surface);
+  border: 1px solid var(--edge);
+  border-radius: var(--panel-radius);
+  box-shadow: var(--studio-panel-shadow);
+  -webkit-backdrop-filter: var(--studio-panel-filter);
+  backdrop-filter: var(--studio-panel-filter);
+}
+.platform-menu {
+  display: grid;
+  gap: 12px;
+  height: auto;
+  padding: 16px;
+  align-self: start;
+  top: 16px;
+  color: var(--ink);
+}
+.platform-menu > button { justify-self: start; }
+.platform-operator { display: grid; gap: 2px; padding: 0 4px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.platform-operator small { color: var(--sub); }
+#platformNav { display: grid; gap: 3px; }
+#studio #platformNav a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  margin: 0;
+  color: var(--sub);
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  font-size: 13px;
+  font-weight: 550;
+  text-decoration: none;
+}
+#platformNav .studio-icon { flex: 0 0 16px; width: 16px; height: 16px; }
+#studio #platformNav a:is([aria-current],:hover), #studio .platform-tabs a[aria-current] {
+  color: var(--accent);
+  background: var(--studio-inset);
+  border-color: var(--line-strong);
+  font-weight: 650;
+}
+.platform-tools, .platform-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-start; align-items: center; }
+.platform-breadcrumb, .platform-tabs { margin-bottom: 16px; }
+.platform-app .primary[href], .platform-app .smallbtn[href] { display: inline-flex; align-items: center; text-decoration: none; }
+#studio #platformContent .primary:not(:disabled) {
+  background: var(--studio-action);
+  color: var(--studio-on-action);
+  border: 1px solid var(--studio-action);
+  border-radius: var(--control-radius);
+}
+.platform-app .entry-login-modes:has(> :only-child) { display: none; }
+.platform-app .entry-split .entry-alternate { justify-content: flex-start; }
+
+.platform-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.platform-metrics > div { display: grid; gap: 10px; padding: 16px; }
+.platform-metrics dt, .platform-usage-summary dt { color: var(--sub); }
+.platform-metrics dd, .platform-usage-summary dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.platform-metrics dd { font: 600 clamp(1.4rem, 1.2rem + 1vw, 2rem)/1.2 var(--font-display); }
+.platform-usage-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px;
+  background: var(--studio-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
+}
+.platform-usage-summary dd { font-weight: 650; }
+.platform-fact-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 12px; margin-bottom: 12px; }
+.platform-fact-grid > section { align-self: stretch; margin-bottom: 0; }
+#studio .platform-fact-grid > .live-panel::before { content: none; }
+.platform-id {
+  display: block;
+  max-inline-size: 30rem;
+  margin-top: 2px;
+  color: var(--sub);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.platform-id + .smallbtn { margin-top: 6px; }
+.platform-audit-detail { margin-top: 6px; }
+.platform-audit-detail summary { color: var(--accent); cursor: pointer; }
+#platformContent .ui-table-scroll { max-width: 100%; overscroll-behavior-x: contain; }
+#platformContent .merchant-table { min-width: 570px; }
+#platformContent .merchant-table :is(td,th):nth-child(2) { white-space: normal; }
+#platformContent [aria-label="操作审计"] .merchant-table :is(td,th):nth-child(2) { white-space: nowrap; }
+#platformContent .merchant-table :is(td,th) { vertical-align: top; }
+#platformContent .merchant-table th { white-space: nowrap; }
+.platform-policy-dialog form { gap: 0; text-align: start; }
+.platform-policy-dialog .ui-dialog-footer { justify-content: flex-start; flex-wrap: wrap; }
+.platform-policy-dialog .ui-dialog-body :is(label,p) { margin: 0; }
+.platform-policy-dialog .live-error:empty { display: none; }
+#platformNotice { z-index: 10; max-width: calc(100vw - 24px); overflow-wrap: anywhere; }
+
+@media (max-width: 820px) {
+  .platform-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 12px; }
+  .platform-menu { position: static; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px; }
+  .platform-operator { border: 0; padding: 0; }
+  #platformNav { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #studio #platformNav a { justify-content: center; padding: 6px 4px; }
+  .platform-app :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),
+  .platform-menu > button, .platform-policy-dialog .ui-dialog-footer button { min-height: 42px; }
+  .platform-tabs a { flex: 0 1 auto; }
+}
+@media (max-width: 480px) {
+  .platform-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-app .live-panel { padding: 14px; }
+  .platform-filter { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .platform-filter label:has([type="search"]) { grid-column: 1/-1; }
+  .platform-tabs a { flex-basis: calc(50% - 4px); justify-content: center; }
+}

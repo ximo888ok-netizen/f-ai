@@ -25,8 +25,13 @@ const types = new Map([
 ]);
 const workbenchPage = 'ai.html';
 const merchantPage = '商家管理后台.html';
+const platformPage = 'platform.html';
+types.set('platform.css', 'text/css; charset=utf-8');
+for (const script of ['platform-console.js','platform-customers.js','platform-activity.js','platform-accounts.js']) {
+  types.set(script, 'text/javascript; charset=utf-8');
+}
 const artwork = ['login-cup-raw-large.webp','login-cup-refined-large.webp','login-cup-raw-compact.webp','login-cup-refined-compact.webp', 'library-scenes.webp', 'optic-wave.webp', 'leather.webp', 'citrus.webp', 'audio.webp'];
-export const studioPublicFiles = [workbenchPage, merchantPage, ...types.keys(), ...artwork.map(name => 'assets/' + name)];
+export const studioPublicFiles = [workbenchPage, merchantPage, platformPage, ...types.keys(), ...artwork.map(name => 'assets/' + name)];
 const baselinePolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 function adminConnectionPolicy(origins = '') {
@@ -52,6 +57,7 @@ export function registerStudio(app,packaged=false) {
   app.get('/', textResource, page(workbenchPage));
   app.get('/ai.html', textResource, page(workbenchPage));
   app.get('/merchant', textResource, page(merchantPage, 'merchant'));
+  app.get('/platform', textResource, page(platformPage));
   app.get('/studio/assets/:name', { schema }, async (request, reply) => {
     const { name } = request.params;
     if (!artwork.includes(name)) throw notFound('Studio artwork');

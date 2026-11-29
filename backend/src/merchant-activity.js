@@ -64,19 +64,25 @@ SELECT jsonb_build_object('count',count(*)::text,'reserved',COALESCE(sum(reserve
   (SELECT COALESCE(jsonb_agg(timed ORDER BY "createdAt" DESC,id DESC,"memberId",execution),'[]'::jsonb) FROM timed) AS items
 FROM billed`;
 
+export const activitySchema = {
+  querystring: object({ ...page.properties, member: text(100), state, pluginId: text(100), modelId: text(256),
+    from: timestamp, until: timestamp, taskId: uuid }, []),
+  response: { 200: object({ items: array(record, 100), totals: object({ count: tally, reserved: tally, settled: tally, released: tally }),
+    plugins: array(object({ id: text(100), name: text(100) }), 100) }) },
+};
+
+export async function readWorkspaceActivity(db, workspaceId, query) {
+  const { member, state, pluginId, modelId, from, until, taskId } = query;
+  if (from && until && Date.parse(from) >= Date.parse(until)) throw invalid('Choose an end date after the start date');
+  const report = await row(db, activityQuery, [workspaceId, member?.trim() || null, state ?? null, pluginId ?? null,
+    modelId ?? null, from ?? null, until ?? null, ...paginate(query), publicErrors, taskId ?? null]);
+  return { ...report, plugins: directory, items: report.items.map(item => ({ ...item,
+    capabilityName: item.execution === 'realtime' ? '实时语音' : catalog.get(item.capabilityId)?.name ?? item.capabilityId })) };
+}
+
 export function registerMerchantActivity(app, db) {
   route(app, 'GET', '/v1/merchant/activity', {
-    manager: true, enterprise: true, tags: ['Merchant'], summary: 'List enterprise task and realtime session usage with credit ledger totals',
-    querystring: object({ ...page.properties, member: text(100), state, pluginId: text(100), modelId: text(256),
-      from: timestamp, until: timestamp, taskId: uuid }, []),
-    response: { 200: object({ items: array(record, 100), totals: object({ count: tally, reserved: tally, settled: tally, released: tally }),
-      plugins: array(object({ id: text(100), name: text(100) }), 100) }) },
-  }, async request => {
-    const { member, state, pluginId, modelId, from, until, taskId } = request.query;
-    if (from && until && Date.parse(from) >= Date.parse(until)) throw invalid('Choose an end date after the start date');
-    const report = await row(db, activityQuery, [request.context.workspaceId, member?.trim() || null, state ?? null, pluginId ?? null,
-      modelId ?? null, from ?? null, until ?? null, ...paginate(request.query), publicErrors, taskId ?? null]);
-    return { ...report, plugins: directory, items: report.items.map(item => ({ ...item,
-      capabilityName: item.execution === 'realtime' ? '实时语音' : catalog.get(item.capabilityId)?.name ?? item.capabilityId })) };
-  });
+    ...activitySchema, manager: true, enterprise: true, tags: ['Merchant'],
+    summary: 'List enterprise task and realtime session usage with credit ledger totals',
+  }, request => readWorkspaceActivity(db, request.context.workspaceId, request.query));
 }

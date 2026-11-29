@@ -31,7 +31,7 @@ export async function featuresPage(ctx) {
       releaseControl(feature) + '<fieldset data-trial-members' + (feature.mode === 'trial' ? '' : ' hidden') +
       '><legend>试用名单</legend><div class="merchant-list">' + (memberInputs || notice('暂无可选成员。')) + '</div></fieldset>';
     return '<details name="merchant-feature-editor" class="merchant-feature-row"><summary><strong>' + h(feature.name) +
-      '</strong><span>' + badge(feature.enabled ? 'active' : 'suspended') + '</span><span>' +
+      '</strong><span>' + badge(feature.platformDisabled ? '平台已暂停' : feature.enabled ? 'active' : 'suspended') + '</span><span>' +
       (feature.provisioned ? '能力已配置' : '服务未配置') + '</span><span>' +
       (feature.mode === 'trial' ? '试用 · ' + selected.size + ' 人' : '全企业') + '</span><span class="merchant-feature-toggle">设置</span></summary>' +
       form('feature-' + feature.id, controls, '保存功能设置') + capabilityList + '</details>';

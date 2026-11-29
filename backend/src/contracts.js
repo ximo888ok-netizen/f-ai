@@ -39,7 +39,7 @@ const memberState = enumOf('active', 'suspended');
 const invite = shape({ id: uuid, email: string, role: memberRoles, revision: count, createdAt: date, expiresAt: date,
   status: enumOf('pending', 'accepted', 'expired', 'revoked') });
 const featureRelease = shape({ version: string, notes: string, capabilities: nullable(items(string)) });
-const featurePolicy = shape({ id: string, name: string, enabled: bool, revision: count,
+const featurePolicy = shape({ id: string, name: string, enabled: bool, platformDisabled: bool, revision: count,
   mode: enumOf('all', 'trial'), version: string, releases: items(featureRelease), memberIds: items(uuid), provisioned: bool });
 const connectionState = shape({ kind: enumOf('model', 'shop', 'feishu', 'webdav'), id: string, enabled: bool,
   revision: count, checkState: enumOf('unverified', 'reachable', 'failed'), checkedAt: nullable(date) });
@@ -75,7 +75,7 @@ const pluginCapability = shape({
 });
 pluginCapability.properties.endpoint = string;
 const plugin = shape({
-  id: string, name: string, enabled: bool, capabilities: items(pluginCapability),
+  id: string, name: string, enabled: bool, platformDisabled: bool, capabilities: items(pluginCapability),
 });
 const draftSummary = { id: uuid, title: string, revision: count, updatedAt: date };
 export const listingDraft = shape({ ...draftSummary, category: string, description: string, specification: string, sku: string,

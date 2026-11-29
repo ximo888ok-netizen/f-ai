@@ -17,7 +17,8 @@ export function audit(tx, request, scope, action, targetId, detail) {
 }
 
 function auditPage(db, workspace, scope, query, limit) {
-  return rows(db, `SELECT id,actor_id AS "actorId",scope,action,target_id AS "targetId",detail,
+  return rows(db, `SELECT id,actor_id AS "actorId",scope,action,target_id AS "targetId",
+    CASE WHEN action='platform.feature-availability' THEN detail-'reason' ELSE detail END AS detail,
     request_id AS "requestId",occurred_at AS "occurredAt" FROM merchant_events
     WHERE workspace_id=$1 AND scope=$2 AND ($3::text IS NULL OR action=$3)
     AND ($4::timestamptz IS NULL OR occurred_at >= $4) AND ($8::text IS NULL OR target_id=$8)
