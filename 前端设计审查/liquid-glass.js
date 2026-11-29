@@ -47,7 +47,10 @@ function bindMouseHighlight() {
         active?.style.removeProperty('--my');
         active = null;
     }
+    let glowNeedsClearing = true;
     function clearGlowItems() {
+        if (!glowNeedsClearing) return;
+        glowNeedsClearing = false;
         for (const el of document.querySelectorAll('.glass-glow-item')) {
             el.style.setProperty('--glow-opacity', '0');
         }
@@ -61,6 +64,7 @@ function bindMouseHighlight() {
         clearGlowItems();
     }
     function paintGlowItems() {
+        glowNeedsClearing = true;
         const proximity = 220;
         for (const el of document.querySelectorAll('.glass-glow-item')) {
             const bounds = el.getBoundingClientRect();

@@ -49,7 +49,10 @@ function bindMouseHighlight(): void {
     active = null;
   }
 
+  let glowNeedsClearing = true;
   function clearGlowItems(): void {
+    if (!glowNeedsClearing) return;
+    glowNeedsClearing = false;
     for (const el of document.querySelectorAll<HTMLElement>('.glass-glow-item')) {
       el.style.setProperty('--glow-opacity', '0');
     }
@@ -64,6 +67,7 @@ function bindMouseHighlight(): void {
   }
 
   function paintGlowItems(): void {
+    glowNeedsClearing = true;
     const proximity = 220;
     for (const el of document.querySelectorAll<HTMLElement>('.glass-glow-item')) {
       const bounds = el.getBoundingClientRect();

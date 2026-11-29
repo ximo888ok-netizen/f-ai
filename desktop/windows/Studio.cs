@@ -98,7 +98,7 @@ internal sealed class StudioWindow : Form
                 else if (status.Visible && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
                     ShowFailure("工作台页面加载失败。");
             };
-            web.Source = local;
+            web.Source = new Uri(local, "?desktopTrial=1");
         }
         catch (WebView2RuntimeNotFoundException)
         {

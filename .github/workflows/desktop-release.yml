@@ -1,0 +1,62 @@
+name: Windows desktop installer
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (Get-Content backend/package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version测试") { throw 'Tag and package version differ' }
+          $dir = $env:RUNNER_TEMP
+          function Expand-Verified($url, $file, $sha) {
+            $archive = Join-Path $dir $file
+            curl.exe --fail --location --retry 3 --output $archive $url
+            if ((Get-FileHash $archive).Hash -ne $sha) { throw "Unexpected digest for $file" }
+            tar -xf $archive -C $dir
+          }
+          Expand-Verified 'https://nodejs.org/dist/v24.16.0/node-v24.16.0-win-x64.zip' 'node.zip' 'edaca9bd58ec8e92037dac4e877d52f6b8f430b81c18b57e264b4e2fb111cd56'
+          $media = 'ffmpeg-n9.0.2-61-gd59078794d-win64-lgpl-shared-9.0'
+          $source = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-21-12-37/$media.zip"
+          Expand-Verified $source 'media.zip' '499fa5e468f9ea6a4d38647f81f9ca4a9ac33655f30faf54b7a800ca9f4d6e5f'
+          nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive
+          $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+          if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
+          ./desktop/windows/Build-Installer.ps1 -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory "$dir/$media" -MediaSource $source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/dist/*
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: windows-installer
+          path: dist
+      - uses: actions/checkout@v6
+        with:
+          path: source
+      - name: Publish internal test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "source/docs/${GITHUB_REF_NAME}-更新说明.md" dist/release-notes.md
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes-file dist/release-notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber

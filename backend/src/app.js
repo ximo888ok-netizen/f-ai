@@ -170,7 +170,7 @@ export async function buildApp({
 
   registerStudio(app, packagedStudio);
   registerVersionHelp(app);
-  registerAuth(app, db, authVerification);
+  registerAuth(app, db, authVerification, loopbackOnly && Boolean(stateDir));
   const platform = {control:db,router:databaseRouter,requireOperator:platformOperator(platformOperatorIds),providers,realtimeVoice};
   registerPlatformControls(app, platform);
   registerPlatformDirectory(app, platform);

@@ -108,7 +108,31 @@ async function insertWorkspaceAccount(connection, { username, phone, email, pass
   return account;
 }
 
-export function registerAuth(app, db, verification) {
+export function registerAuth(app, db, verification, desktopTrial = false) {
+  if (desktopTrial) {
+    app.post('/v1/auth/desktop-trial', async (request, reply) => {
+      requireStudioTransport(request);
+      const session = await db.transaction(async tx => {
+        const id = '56f2b7e6-ac62-41d8-843c-31c30a65160e';
+        await tx.query('LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE');
+        let account = await row(tx, 'SELECT id,email,display_name,account_type FROM accounts WHERE id=$1', [id]);
+        if (!account) {
+          if (await row(tx, 'SELECT id FROM accounts LIMIT 1')) {
+            throw new ApiError(409, 'EXISTING_ACCOUNTS', 'Sign in with your existing account');
+          }
+          account = await row(tx, `INSERT INTO accounts (id,email,password_hash,display_name,account_type)
+            VALUES ($1,$2,$3,$4,'enterprise') RETURNING id,email,display_name,account_type`,
+            [id, 'trial@desktop.invalid', await hashPassword(secret()), '本机体验用户']);
+          const workspaceId = randomUUID();
+          await tx.query("INSERT INTO workspaces (id,kind,name) VALUES ($1,'enterprise',$2)", [workspaceId,'本机内测工作区']);
+          await tx.query("INSERT INTO memberships (workspace_id,account_id,role) VALUES ($1,$2,'owner')", [workspaceId,id]);
+          await tx.query('INSERT INTO wallets (workspace_id,account_id) VALUES ($1,$2)', [workspaceId,id]);
+        }
+        return createSession(tx, account);
+      });
+      return sessionResponse(request, reply, session);
+    });
+  }
   registerAuthVerification(app, db, verification);
   app.decorateRequest('account', null);
   app.decorateRequest('sessionHash', null);

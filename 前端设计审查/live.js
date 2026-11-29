@@ -270,7 +270,13 @@ async function start() {
     connection.textContent = '服务已连接';
     connection.dataset.connected = 'yes';
     try { setIdentity(await request('/v1/auth/me', { auth: false })); }
-    catch (error) { if (error.status !== 401) throw error; }
+    catch (error) {
+      if (error.status !== 401) throw error;
+      if (callback.searchParams.get('desktopTrial') === '1') {
+        try { setIdentity(await request('/v1/auth/desktop-trial', { auth: false, method: 'POST' })); }
+        catch (trialError) { if (trialError.code !== 'EXISTING_ACCOUNTS') throw trialError; }
+      }
+    }
     if (oauthState && (oauthCode || oauthError)) {
       if (oauthError) toast('平台授权已取消。');
       else if (!workspace) toast('请登录工作区后，从店铺管理重新发起授权。');

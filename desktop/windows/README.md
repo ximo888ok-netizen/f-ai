@@ -1,6 +1,6 @@
 # F-AI Studio Windows 安装包
 
-适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装，开始菜单中打开 **F-AI Studio**。本机后端只监听 `127.0.0.1:18261`，随工作台窗口启动和关闭。首次启动可创建本地工作台账号，商品草稿、素材和运营台账等数据保存在 `%LOCALAPPDATA%\F-AI Studio\data`。卸载保留该目录和 WebView2 用户配置。桌面包包含 Node.js 和视频处理工具，打开本机工作台与导出已上传的 MP4 无需配置第三方账号。
+适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装，开始菜单中打开 **F-AI Studio**。本机后端只监听 `127.0.0.1:18261`，随工作台窗口启动和关闭。首次使用空数据库时自动进入本机内测工作区，无需短信或邮箱验证码。再次启动沿用同一工作区。已有普通账号的数据库沿用原登录流程，商品草稿、素材和运营台账等数据保存在 `%LOCALAPPDATA%\F-AI Studio\data`。卸载保留该目录和 WebView2 用户配置。桌面包包含 Node.js 和视频处理工具，打开本机工作台与导出已上传的 MP4 无需配置第三方账号。
 
 ## 构建
 
@@ -22,3 +22,7 @@ $build = @{
 将 `MediaSource` 替换为所使用的 FFmpeg 下载链接。使用全新的构建目录及目标文件。脚本按后端的锁文件安装依赖，并按工作台的 HTTP 路由打包前端运行文件。构建输出保存在源代码目录之外。安装包内含 `build-info.json`，记录源码提交、是否含有本地跟踪文件变更和构建时间。安装包旁边生成 SHA-256 校验文件。
 
 可用 `F-AI-Studio-Setup-x64.exe /S` 静默安装。安装前先关闭正在运行的工作台。常规构建生成的安装包未做 Authenticode 签名。
+
+## 内测分发
+
+在 GitHub Actions 手动运行 Windows desktop installer，从 windows-installer 下载 EXE 和 SHA-256 文件。推送与 backend/package.json 版本匹配的 v号测试 标签时，工作流还会把文件附到 GitHub 预发布版本，供内测分发。
