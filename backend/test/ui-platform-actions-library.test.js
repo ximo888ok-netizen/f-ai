@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 const form = (page, id) => page.locator(`[data-form="${id}"]`);
@@ -25,7 +25,6 @@ test('custom skills, experts and teams can be edited and applied in Chrome', opt
       },
     });
   } });
-  page.on('dialog', dialog => dialog.accept());
   await open('skills', page.getByRole('button', {name:'管理技能'}));
   await page.getByRole('button', {name:'管理技能'}).click();
   await act('打开自定义技能编辑器', page.getByRole('link', { name: '新增技能' }));
@@ -91,11 +90,11 @@ test('custom skills, experts and teams can be edited and applied in Chrome', opt
   await act('将专家团带入模型对话', page.getByRole('link', { name: '带入模型对话' }), route('GET', '/v1/plugins'));
   await page.waitForURL('**/#models/expert/' + team.id);
   await open('library/experts/' + team.id, '[data-expert-delete]');
-  await act('删除专家团', page.locator('[data-expert-delete]'), route('DELETE', teamPath));
+  await act('删除专家团', await confirmationButton(page,page.locator('[data-expert-delete]')), route('DELETE', teamPath));
   await open('library/experts/' + expert.id, '[data-expert-delete]');
-  await act('删除自定义专家', page.locator('[data-expert-delete]'), route('DELETE', expertPath));
+  await act('删除自定义专家', await confirmationButton(page,page.locator('[data-expert-delete]')), route('DELETE', expertPath));
   await open('skills/' + skill.id, '[data-skill-delete]');
-  await act('删除自定义技能', page.locator('[data-skill-delete]'), route('DELETE', skillPath));
+  await act('删除自定义技能', await confirmationButton(page,page.locator('[data-skill-delete]')), route('DELETE', skillPath));
   const remaining = (await read(library)).items;
   assert.ok(!remaining.some(item => [skill.id, expert.id, team.id].includes(item.id)));
 });

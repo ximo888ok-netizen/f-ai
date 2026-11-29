@@ -153,8 +153,14 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
       const otherButtons = [...root.querySelectorAll('[data-auth-view],[data-auth-back],[data-refresh-captcha]')];
       otherButtons.forEach(button => { button.disabled = true; });
       try {
-        const session = await api('/v1/auth/' + mode, { method: 'POST', body });
-        if (!session?.token) throw new Error('服务端未返回会话，请重试。');
+        const established = await api('/v1/auth/' + mode, { method: 'POST', body });
+        const session = await api('/v1/auth/me').catch(error => {
+          if (error.status === 401) throw new Error('浏览器会话未建立，请确认允许此站点使用 Cookie 后重试。');
+          throw error;
+        });
+        if (!session?.account?.id || session.account.id !== established?.account?.id || !Array.isArray(session.workspaces)) {
+          throw new Error('无法确认当前登录账号，请重试。');
+        }
         if (!signal.aborted) signedIn(session);
       } catch (error) {
         if (!signal.aborted) errorBox.textContent = authError(error, mode);

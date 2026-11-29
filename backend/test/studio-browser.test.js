@@ -138,7 +138,8 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     const session = await registerFromPage(page, app, randomUUID()+'@example.test','browser-fixture-password','玻璃联调企业');
     const workspace = session.workspaces[0].id;
     await provisionCredits(db, workspace, session.account.id, 100, 'studio-browser-integration');
-    const headers = { authorization: 'Bearer ' + session.token, 'x-workspace-id': workspace };
+    const headers = { 'x-fai-studio-session': 'cookie', 'x-fai-studio-account': session.account.id, 'x-workspace-id': workspace };
+    assert.equal(session.token, null);
     const read = async path => {
       const response = await page.request.get(origin + path, { headers });
       assert.equal(response.status(), 200, path);

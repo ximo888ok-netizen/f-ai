@@ -10,7 +10,7 @@ import { adminPage, forgetAdminCredentials } from './studio-admin.js';
 import { bindAccountMenu } from './live-account-menu.js';
 import { capabilityCenter } from './live-capability-center.js';
 import { dataCenter } from './live-data-center.js';
-import { requestStudio, sessionKey as tokenKey, workspaceKey } from './studio-session.js';
+import { requestStudio, workspaceKey } from './studio-session.js';
 import { describeError } from './studio-errors.js';
 export { describeError } from './studio-errors.js';
 import { action, field, h, heading, notice, select } from './live-ui.js';
@@ -83,7 +83,6 @@ const workspaceAliases = { workbench: 'home', 'home/new': 'chat/new', welcome: '
   'desk-roi': 'roi', 'desk-cloud': 'shops', 'desk-publish': 'create/operations/operations.publish',
   'desk-products': 'products', 'desk-categories': 'products/categories', 'desk-imports': 'products/transfers',
   'desk-exports': 'products/transfers', 'desk-saved': 'library', 'desk-history': 'tasks' };
-let token = sessionStorage.getItem(tokenKey);
 let identity = null;
 let workspace = null;
 let currentRender;
@@ -98,14 +97,16 @@ export function toast(message) {
 }
 
 async function request(url, options = {}) {
-  const { auth = true, tenant = true, workspaceId = workspace?.id, ...rest } = options;
-  const sentToken = auth ? token : null;
+  const { auth = true, tenant = true, accountId = identity?.account.id, workspaceId = workspace?.id, ...rest } = options;
+  const sentIdentity = auth && accountId === identity?.account.id ? identity : null;
   try {
-    return await requestStudio(url, { ...rest, token: sentToken, workspaceId: auth && tenant ? workspaceId : undefined });
+    return await requestStudio(url, { ...rest, accountId: auth ? accountId : undefined,
+      workspaceId: auth && tenant ? workspaceId : undefined });
   } catch (error) {
-    if (error.status === 401 && sentToken && sentToken === token) {
+    if (error.status === 401 && sentIdentity && sentIdentity === identity) {
       setIdentity(null);
       void render();
+      if (error.code === 'STUDIO_ACCOUNT_CHANGED') toast(describeError(error));
     }
     throw error;
   }
@@ -124,12 +125,9 @@ async function getAll(ctx, endpoint) {
 function setIdentity(data, selected = workspace?.id ?? sessionStorage.getItem(workspaceKey)) {
   const nextWorkspace = data?.workspaces.find(entry => entry.id === selected) ?? data?.workspaces[0] ?? null;
   if (identity?.account.id !== data?.account.id || workspace?.id !== nextWorkspace?.id) forgetAdminCredentials();
-  token = data ? data.token ?? token : null;
   identity = data;
   workspace = nextWorkspace;
-  connectAppearance(token, workspace?.id, identity?.account.id);
-  if (token) sessionStorage.setItem(tokenKey, token);
-  else sessionStorage.removeItem(tokenKey);
+  connectAppearance(workspace?.id, identity?.account.id);
   if (workspace) sessionStorage.setItem(workspaceKey, workspace.id);
   else sessionStorage.removeItem(workspaceKey);
 }
@@ -173,7 +171,8 @@ function viewContext(controller, routeArgs, section) {
     navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => id !== 'admin').map(([id,[label]])=>[label,id])),
     manager: selected?.role === 'owner' || selected?.role === 'admin',
     enterprise: selected?.kind === 'enterprise',
-    api: (url, options) => request(url, { signal: controller.signal, workspaceId: selected?.id, ...options }),
+    api: (url, options) => request(url, { signal: controller.signal, workspaceId: selected?.id,
+      ...options, accountId: session?.account.id ?? null }),
     all: url => getAll(ctx, url),
     html: body => {
       if (!active()) return;
@@ -270,9 +269,8 @@ async function start() {
     await request('/ready', { auth: false });
     connection.textContent = '服务已连接';
     connection.dataset.connected = 'yes';
-    if (token) {
-      setIdentity(await request('/v1/auth/me', { tenant: false }));
-    }
+    try { setIdentity(await request('/v1/auth/me', { auth: false })); }
+    catch (error) { if (error.status !== 401) throw error; }
     if (oauthState && (oauthCode || oauthError)) {
       if (oauthError) toast('平台授权已取消。');
       else if (!workspace) toast('请登录工作区后，从店铺管理重新发起授权。');

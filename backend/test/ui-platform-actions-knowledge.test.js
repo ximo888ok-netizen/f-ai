@@ -2,7 +2,7 @@ import { registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 const form = (page, name) => page.locator(`[data-form="${name}"]`);
@@ -22,7 +22,7 @@ test('knowledge owners edit and grant libraries, manage memories and search thro
       return [{ title: '合成检索结果', url: 'https://example.test/reference', excerpt: '本机测试摘要' }];
     },
   });
-  page.on('dialog', dialog => dialog.accept());
+  const confirm = trigger => confirmationButton(page,trigger);
   const email = randomUUID() + '@example.test';
   const registration = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: await registrationPayload(app, {
     email, password: 'knowledge-member-fixture', displayName: '知识库验收成员', type: 'personal',
@@ -55,7 +55,7 @@ test('knowledge owners edit and grant libraries, manage memories and search thro
   const grantPath = endpoint + '/grants/' + member.account.id;
   await act('授予知识库访问', submit(grant), route('PUT', grantPath));
   assert.ok((await read(endpoint + '/grants')).items.some(item => item.accountId === member.account.id));
-  await act('撤销知识库访问', page.locator(`[data-remove-grant="${member.account.id}"]`), route('DELETE', grantPath));
+  await act('撤销知识库访问', await confirm(page.locator(`[data-remove-grant="${member.account.id}"]`)), route('DELETE', grantPath));
   assert.equal((await read(endpoint + '/grants')).items.length, 0);
 
   await page.getByRole('link', { name: '文档分类' }).click();
@@ -72,7 +72,7 @@ test('knowledge owners edit and grant libraries, manage memories and search thro
     route('GET', endpoint + '/documents'));
   await page.getByText('此分类暂无文档。', { exact: true }).waitFor();
   await page.getByRole('link', { name: '返回分类' }).click();
-  await act('删除空知识库分类', page.locator(`[data-remove-category="${category.id}"]`),
+  await act('删除空知识库分类', await confirm(page.locator(`[data-remove-category="${category.id}"]`)),
     route('DELETE', categories + '/' + category.id));
   assert.equal((await read(categories)).items.length, 0);
 
@@ -103,9 +103,9 @@ test('knowledge owners edit and grant libraries, manage memories and search thro
   assert.ok((await hits.json()).items.some(item => item.documentId === document.id));
   await page.locator('#search-results').getByRole('link', { name: '查看文档' }).waitFor();
   await open('resources/' + base.id + '/manage', page.locator('[data-delete-document]'));
-  await act('删除知识库文档', page.locator(`[data-delete-document="${document.id}"]`), route('DELETE', documentPath));
+  await act('删除知识库文档', await confirm(page.locator(`[data-delete-document="${document.id}"]`)), route('DELETE', documentPath));
   assert.equal((await read(documents)).items.length, 0);
-  await act('删除临时知识库', page.locator('[data-delete-base]'), route('DELETE', endpoint));
+  await act('删除临时知识库', await confirm(page.locator('[data-delete-base]')), route('DELETE', endpoint));
   assert.ok(!(await read(basePath)).items.some(item => item.id === base.id));
 
   for (const scope of ['personal', 'enterprise']) {
@@ -116,7 +116,7 @@ test('knowledge owners edit and grant libraries, manage memories and search thro
     await act('保存' + scope + '记忆', submit(memory), route('POST', '/v1/memory'));
     const entry = (await read('/v1/memory?scope=' + scope)).items.find(item => item.content === content);
     await page.getByText(content, { exact: true }).waitFor();
-    await act('删除' + scope + '记忆', page.locator(`[data-delete-memory="${entry.id}"]`), route('DELETE', '/v1/memory/' + entry.id));
+    await act('删除' + scope + '记忆', await confirm(page.locator(`[data-delete-memory="${entry.id}"]`)), route('DELETE', '/v1/memory/' + entry.id));
     assert.ok(!(await read('/v1/memory?scope=' + scope)).items.some(item => item.id === entry.id));
   }
 

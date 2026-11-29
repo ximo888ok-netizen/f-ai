@@ -119,11 +119,17 @@ export async function restoreDatabases(settings,folder,bin=process.env.FAI_PG_BI
     throw new Error('The manifest does not match the configured database set');
   }
   const known=await migrationFiles();
+  // Both parents shipped migrations before the histories were combined.
+  const auditIndexes='022_audit_indexes.sql';
+  const baselines=[known,
+    known.filter(name=>name<='034_merchant_draft_reviews.sql' && name!==auditIndexes),
+    known.filter(name=>name<='020_merchant.sql' || name==='021_desk_shops.sql' || name===auditIndexes),
+  ];
   const archives=[];
   for (const [index,target] of entries.entries()) {
     const recorded=manifest.archives[index];
     if (recorded?.name!==target.name || recorded.file!==target.file || !Array.isArray(recorded.migrations)
-      || !recorded.migrations.length || !recorded.migrations.every((name,i)=>known[i]===name)) {
+      || !recorded.migrations.length || !baselines.some(baseline=>recorded.migrations.every((name,i)=>baseline[i]===name))) {
       throw new Error('Archive database alias or migration baseline does not match this application');
     }
     const file=join(source,target.file);

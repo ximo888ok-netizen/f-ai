@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { dispatchFeishuReply } from '../src/feishu-channel.js';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 160000 };
 
@@ -72,11 +72,9 @@ test('cloud backup cancellation, confirmed upload, byte-exact download and resto
   const backup = '/v1/cloud-assets/'+asset.id;
   const button = page.locator('[data-cloud-backup="'+asset.id+'"]');
   await open('assets',button);
-  page.once('dialog',d=>d.dismiss());
-  await button.click();
+  await (await confirmationButton(page,button,'取消')).click();
   assert.equal((await read('/v1/cloud-assets')).items.length,0);
-  page.once('dialog',d=>d.accept());
-  await act('备份到网盘',button,{method:'PUT',path:backup});
+  await act('备份到网盘',await confirmationButton(page,button),{method:'PUT',path:backup});
   const [file] = await Promise.all([page.waitForEvent('download'),act('下载备份',page.locator('[data-cloud-download]'),{method:'GET',path:backup+'/content'})]);
   assert.deepEqual(await readFile(await file.path()),image);
   await api('DELETE','/v1/assets/'+asset.id);

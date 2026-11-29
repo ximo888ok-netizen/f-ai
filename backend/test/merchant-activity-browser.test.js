@@ -4,6 +4,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 test('the owner traces immediate and scheduled member tasks from the workbench to settled merchant activity',
   { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 }, async t => {
@@ -22,11 +23,7 @@ test('the owner traces immediate and scheduled member tasks from the workbench t
     const memberContext = await browser.newContext({ reducedMotion: 'reduce' });
     t.after(() => memberContext.close().catch(() => {}));
     await memberContext.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await memberContext.addInitScript(({ origin, token, workspace }) => {
-      if (location.origin !== origin) return;
-      sessionStorage.setItem('fai.live.session', token);
-      sessionStorage.setItem('fai.live.workspace', workspace);
-    }, { origin, token: member.token, workspace });
+    await seedStudioSession(memberContext, origin, member.token, workspace);
     const customer = await memberContext.newPage();
     customer.setDefaultTimeout(60000);
     customer.on('pageerror', error => t.diagnostic('Workbench error: ' + error.message));

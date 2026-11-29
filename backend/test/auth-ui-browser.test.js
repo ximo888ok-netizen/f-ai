@@ -160,8 +160,9 @@ test('reference login uses the local comparison images and keeps the live passwo
   skip: !playwrightPath, timeout: 120000,
 }, async t => {
   const {page, origin} = await browserSetup(t, false);
+  page.setDefaultTimeout(30000);
   for (const route of ['/', '/merchant']) {
-    await page.goto(origin + route);
+    await page.goto(origin + route, {waitUntil:'commit',timeout:30000});
     await page.locator('[data-captcha-image]:visible').waitFor();
     const stage=page.locator('[data-entry-scene]');
     assert.equal(await stage.count(),1);

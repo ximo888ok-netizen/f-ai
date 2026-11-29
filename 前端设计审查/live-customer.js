@@ -1,4 +1,4 @@
-import { action, field, form, h, heading, input, item, link, list, notice, panel, path, result, textarea } from './live-ui.js';
+import { confirmDialog, action, field, form, h, heading, input, item, link, list, notice, panel, path, result, textarea } from './live-ui.js';
 import { bindCustomerAgent, integrationSlot } from './live-agent-integrations.js';
 import { sceneDesk } from './studio-workflows.js';
 import { bindShopPane, shopPane, storesFor } from './desk-shops.js';
@@ -66,7 +66,7 @@ async function quickReplies(ctx) {
     ctx.reload();
   });
   ctx.click('delete-reply', async id => {
-    if (!window.confirm('删除这条快捷话术？')) return;
+    if (!await confirmDialog('确认操作', '删除这条快捷话术？')) return;
     await ctx.api(route + '/' + path(id), { method:'DELETE' });
     ctx.reload();
   });

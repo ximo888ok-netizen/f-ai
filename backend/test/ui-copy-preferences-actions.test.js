@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { setStudioCookie } from '../test-support/studio-browser-session.js';
 
 test('catalog favorites cover each capability; personal workspace plugin switches and a failed detail can recover', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 340000,
@@ -38,10 +39,8 @@ test('catalog favorites cover each capability; personal workspace plugin switche
   })});
   assert.equal(member.statusCode,201,member.body);
   const {token,workspaces}=member.json();
-  await page.evaluate(({token,workspace})=>{
-    sessionStorage.setItem('fai.live.session',token);
-    sessionStorage.setItem('fai.live.workspace',workspace);
-  },{token,workspace:workspaces[0].id});
+  await setStudioCookie(page.context(), origin, token);
+  await page.evaluate(workspace=>sessionStorage.setItem('fai.live.workspace',workspace),workspaces[0].id);
   await page.goto('about:blank');
   await open('manager',page.locator('[data-plugin-state]').first());
   for(const plugin of [...catalog.items,catalog.models]){

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
 import { operationForms } from '../src/operation-forms.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
@@ -25,7 +25,7 @@ function controls(fixture) {
   const link = name => page.getByRole('link', { name, exact: true });
   const button = name => page.getByRole('button', { name, exact: true });
   const visible = text => page.getByText(text, { exact: true }).first().waitFor();
-  const submit = async (name, values, request) => {
+  const submit = async (name, values, request, needsConfirmation = false) => {
     const editor = form(name);
     for (const [key, value] of Object.entries(values)) {
       const field = editor.locator('[name="' + key + '"]');
@@ -35,12 +35,10 @@ function controls(fixture) {
       else if (control.type === 'checkbox') await field.setChecked(value);
       else await field.fill(String(value));
     }
-    return act(name, editor.locator('button[type=submit], button:not([type])').last(), request);
+    const trigger = editor.locator('button[type=submit], button:not([type])').last();
+    return act(name, needsConfirmation ? await confirmationButton(page,trigger) : trigger, request);
   };
-  const confirmed = (label, locator, request) => {
-    page.once('dialog', dialog => dialog.accept());
-    return act(label, locator, request);
-  };
+  const confirmed = async (label, locator, request) => act(label, await confirmationButton(page,locator), request);
   const download = async (label, locator, request) => {
     const [file] = await Promise.all([page.waitForEvent('download'), act(label, locator, request)]);
     return readFile(await file.path());
@@ -506,9 +504,8 @@ test('knowledge, workspace support and rights forms persist changes and enforce 
     ['forward-counter', 'counter_forwarded'], ['uphold', 'upheld'], ['restore', 'restored'],
   ];
   for (const [action, state] of transitions) {
-    if (['restrict', 'uphold', 'restore'].includes(action)) page.once('dialog', dialog => dialog.accept());
     const outcome = await (await submit('rights-action', { action, explanation: '合成处理说明 ' + action },
-      { method: 'POST', path: target + '/actions' })).json();
+      { method: 'POST', path: target + '/actions' }, ['restrict', 'uphold', 'restore'].includes(action))).json();
     assert.equal(outcome.state, state);
     await page.getByText('版本 ' + outcome.revision, { exact: false }).waitFor();
     if (action === 'restrict' || action === 'restore') {
@@ -524,9 +521,8 @@ test('knowledge, workspace support and rights forms persist changes and enforce 
   const dismissed = await (await submit('rights-submit', {
     assetId: asset.id, statement: '合成驳回声明', evidenceReference: '合成驳回引用',
   }, { method: 'POST', path: rights, status: 201 })).json();
-  page.once('dialog', dialog => dialog.accept());
   const closed = await (await submit('rights-action', { action: 'dismiss', explanation: '合成驳回处理' },
-    { method: 'POST', path: rights + '/' + dismissed.id + '/actions' })).json();
+    { method: 'POST', path: rights + '/' + dismissed.id + '/actions' }, true)).json();
   assert.equal(closed.state, 'dismissed');
 
   await open('resources/' + knowledge.id + '/manage', form('add-doc'));

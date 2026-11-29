@@ -5,6 +5,7 @@ import { installModels } from '../src/models.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { browserTest, confirm, dialogOf } from '../test-support/admin-console-controls.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 test('merchant model switches govern the customer image, video and chat selectors', browserTest, async t => {
   const probes=[];
@@ -58,7 +59,7 @@ test('merchant model switches govern the customer image, video and chat selector
 });
 
 test('merchant wallet and limits read back in the member workbench and enterprise overview', browserTest, async t => {
-  const {page,open,app,origin,api,workspace,act} = await createStudioFixture(t);
+  const {page,browser,open,app,origin,api,workspace,act} = await createStudioFixture(t);
   page.setDefaultTimeout(30000);
   const email='merchant-wallet@example.test';
   const invite=await api('POST','/v1/invitations',{email,role:'member'});
@@ -84,9 +85,9 @@ test('merchant wallet and limits read back in the member workbench and enterpris
   await open('/merchant#overview','.adm-kpi-grid');
   assert.deepEqual(await page.locator('.adm-kpi-val').allTextContents(), ['2','0','500','0']);
   await page.getByText('分配或收回积分',{exact:false}).last().waitFor();
-  const memberTab=await page.context().newPage();
-  await memberTab.goto(origin+'/health');
-  await memberTab.evaluate(token => sessionStorage.setItem('fai.live.session',token),token);
+  const memberContext=await browser.newContext({reducedMotion:'reduce'});
+  await seedStudioSession(memberContext, origin, token, workspace);
+  const memberTab=await memberContext.newPage();
   await memberTab.goto(origin+'/#account');
   await memberTab.getByText('21 可用积分',{exact:true}).waitFor();
   await memberTab.getByText(/额度上限 8/).waitFor();

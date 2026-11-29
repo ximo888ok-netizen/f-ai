@@ -1,4 +1,4 @@
-import { date, field, form, grid, h, heading, input, item, link, list, panel, path, result, retryKey, select, textarea } from './live-ui.js';
+import { confirmDialog, date, field, form, grid, h, heading, input, item, link, list, panel, path, result, retryKey, select, textarea } from './live-ui.js';
 
 const root='/v1/rights/notices';
 const states={
@@ -60,7 +60,7 @@ async function noticeDetail(ctx,id) {
     const action=data.get('action');
     const explanation=data.get('explanation').trim();
     if (['restrict','restore','uphold','dismiss'].includes(action) &&
-        !confirm('确认'+rightsActions[action]+'？')) return;
+        !await confirmDialog('确认操作', '确认'+rightsActions[action]+'？')) return;
     const body={action,explanation,revision:record.revision};
     const saved=await ctx.api(target+'/actions',{method:'POST',body:{...body,eventId:key(body)}});
     ctx.notify(states[saved.state] ?? '案件已更新');

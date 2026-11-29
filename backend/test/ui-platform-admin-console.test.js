@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { setStudioCookie } from '../test-support/studio-browser-session.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { installModels } from '../src/models.js';
 
@@ -221,13 +222,8 @@ test(
     });
     assert.equal(identity.statusCode, 201, identity.body);
     const { token, workspaces } = identity.json();
-    await page.evaluate(
-      ({ token, workspace }) => {
-        sessionStorage.setItem('fai.live.session', token);
-        sessionStorage.setItem('fai.live.workspace', workspace);
-      },
-      { token, workspace: workspaces[0].id }
-    );
+    await setStudioCookie(page.context(), origin, token);
+    await page.evaluate(workspace=>sessionStorage.setItem('fai.live.workspace',workspace),workspaces[0].id);
     await page.reload();
     await page.getByRole('alert').filter({ hasText: '仅供企业工作区' }).waitFor();
     await page.goto(origin + '/#settings');

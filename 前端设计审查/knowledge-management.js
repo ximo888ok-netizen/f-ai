@@ -1,4 +1,4 @@
-import { action, field, form, grid, h, heading, input, item, link, list, panel, path, select } from './live-ui.js';
+import { action, confirmDialog, field, form, grid, h, heading, input, item, link, list, panel, path, select } from './live-ui.js';
 import { uploadDocumentForm, saveKnowledgeDocument } from './knowledge-forms.js';
 
 export async function manageKnowledgeBase(ctx, id, prefix = 'resources') {
@@ -42,17 +42,17 @@ export async function manageKnowledgeBase(ctx, id, prefix = 'resources') {
     ctx.reload();
   });
   ctx.click('remove-grant', async member => {
-    if (!confirm('撤销该成员对「' + base.name + '」的访问？')) return;
+    if (!await confirmDialog('确认操作', '撤销该成员对「' + base.name + '」的访问？')) return;
     await ctx.api(endpoint + '/grants/' + path(member), {method:'DELETE'});
     ctx.reload();
   });
   ctx.click('delete-document', async doc => {
-    if (!confirm('删除该文档及检索索引？')) return;
+    if (!await confirmDialog('确认操作', '删除该文档及检索索引？')) return;
     await ctx.api(documents + '/' + path(doc), {method:'DELETE'});
     ctx.reload();
   });
   ctx.click('delete-base', async () => {
-    if (!confirm('删除「' + base.name + '」及其中全部文档？')) return;
+    if (!await confirmDialog('确认操作', '删除「' + base.name + '」及其中全部文档？')) return;
     await ctx.api(endpoint, {method:'DELETE'});
     ctx.go(prefix);
   });

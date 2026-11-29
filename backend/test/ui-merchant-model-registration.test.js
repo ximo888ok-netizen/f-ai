@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 const cases = [
   ['text', 'chat-completions', '商户对话'],
@@ -29,7 +30,7 @@ function environment(t, name, value) {
   });
 }
 
-async function memberTab({ app, api, page, workspace, origin }) {
+async function memberTab({ app, api, browser, workspace, origin }) {
   const email = randomUUID() + '@example.test';
   const registered = await app.inject({ method:'POST', url:'/v1/auth/register', payload:await registrationPayload(app, {
     type:'personal', displayName:'模型成员', email, password:'isolated-models-pass',
@@ -40,13 +41,10 @@ async function memberTab({ app, api, page, workspace, origin }) {
   const joined = await app.inject({ method:'POST', url:'/v1/invitations/accept',
     headers:{ authorization:'Bearer ' + member.token }, payload:{token:invite.token} });
   assert.equal(joined.statusCode, 200, joined.body);
-  const tab = await page.context().newPage();
+  const context = await browser.newContext({reducedMotion:'reduce'});
+  await seedStudioSession(context, origin, member.token, workspace);
+  const tab = await context.newPage();
   tab.setDefaultTimeout(30000);
-  await tab.goto(origin + '/health');
-  await tab.evaluate(({ token, workspace }) => {
-    sessionStorage.setItem('fai.live.session', token);
-    sessionStorage.setItem('fai.live.workspace', workspace);
-  }, { token:member.token, workspace });
   return { tab, accountId:member.account.id };
 }
 
@@ -122,6 +120,7 @@ test('owner registers all seven model types and members select their workspace m
         await memberForm.waitFor();
         if (media) await memberForm.locator('[name=prompt]').fill('成员正在编辑的提示词');
       }
+      await page.bringToFront();
       await add.click();
       await fill(kind, protocol, label);
       const stream = dialog.getByLabel('流式输出对话回复');
@@ -142,6 +141,7 @@ test('owner registers all seven model types and members select their workspace m
       await dialog.waitFor({state:'detached'});
       const row = page.getByRole('row').filter({ hasText:label });
       await row.getByRole('switch', { name:'启用模型 byo-' + kind }).waitFor();
+      await tab.bringToFront();
       if (kind === 'text') {
         await row.getByText('未验证').waitFor();
         await row.locator('summary').click();

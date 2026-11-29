@@ -6,6 +6,7 @@ import { dispatchFeishuReply } from '../src/feishu-channel.js';
 import { ProviderError } from '../src/model-http.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 
@@ -27,11 +28,7 @@ async function createMember(t, { app, api, browser, origin, workspace }) {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     t.after(() => context.close().catch(() => {}));
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await context.addInitScript(({ origin, token, workspace }) => {
-      if (location.origin !== origin) return;
-      sessionStorage.setItem('fai.live.session', token);
-      sessionStorage.setItem('fai.live.workspace', workspace);
-    }, { origin, token, workspace });
+    await seedStudioSession(context, origin, token, workspace);
     const page = await context.newPage();
     page.setDefaultTimeout(60000);
     page.on('pageerror', error => t.diagnostic('Member workbench error: ' + error.message));

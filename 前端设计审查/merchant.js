@@ -3,7 +3,7 @@ import { studioIcon } from './studio-icons.js';
 import { bindNavigationSearch, findNavigation } from './live-nav-search.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { listenWorkspaceUpdates } from './workspace-updates.js';
-import { requestStudio, sessionKey, workspaceKey } from './studio-session.js';
+import { requestStudio, workspaceKey } from './studio-session.js';
 import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
@@ -66,7 +66,8 @@ const errors = {
   KNOWLEDGE_CATEGORY_CONFLICT: '分类名称重复或仍有关联文档。',
   FEEDBACK_REPLIED: '已有管理员回复，请刷新查看。',
   CREDIT_LIMIT_CHANGED: '成员额度已被其他管理员修改，请刷新后重新设置。',
-  UNAUTHENTICATED: '会话已过期，请重新登录。', FORBIDDEN: '当前账号缺少该操作权限。',
+  UNAUTHENTICATED: '会话已过期，请重新登录。',
+  STUDIO_ACCOUNT_CHANGED: '浏览器登录账号已切换，请核对当前账号后重试。', FORBIDDEN: '当前账号缺少该操作权限。',
   ENTERPRISE_REQUIRED: '请选择有管理权限的企业工作区。', MEMBER_SUSPENDED: '该工作区的成员资格已停用。',
   NOT_FOUND: '当前工作区内找不到该记录。', FEATURE_CHANGED: '功能已被其他管理员更新，刷新后再保存。',
   INVITATION_PENDING: '已有有效邀请，可在邀请记录中重发链接。', INVITATION_USED: '邀请已经被接受。',
@@ -81,8 +82,8 @@ const freshState = () => ({
   projectOffset: 0, projectFilter: 'all', auditFilters: {}, auditCursor: null,
 });
 let state = freshState();
-let session = sessionStorage.getItem(sessionKey);
 let workspaceId = sessionStorage.getItem(workspaceKey);
+let currentAccountId;
 let activeRender;
 let renderedLocation;
 let messageTimer;
@@ -95,9 +96,9 @@ function flash(text) {
   messageTimer = setTimeout(() => { message.classList.remove('show'); message.textContent = ''; }, 4000);
 }
 
-async function request(url, { workspace, auth = true, ...rest } = {}) {
+async function request(url, { workspace, accountId, auth = true, ...rest } = {}) {
   try {
-    return await requestStudio(url, { ...rest, token: auth ? session : null, workspaceId: workspace });
+    return await requestStudio(url, { ...rest, accountId: auth ? accountId : undefined, workspaceId: workspace });
   } catch (error) {
     if (auth) error.message = errors[error.code] ?? error.message;
     throw error;
@@ -108,20 +109,17 @@ function report(error) {
   return error.message + (error.requestId ? '（请求 ' + error.requestId + '）' : '');
 }
 
-function remember(next) {
+function resetSessionView() {
   connectAppearance(null);
-  session = next;
-  if (session) sessionStorage.setItem(sessionKey, session);
-  else {
-    sessionStorage.removeItem(sessionKey);
-    state = freshState();
-  }
+  currentAccountId = undefined;
+  state = freshState();
+  renderedLocation = undefined;
 }
 
 function makeContext(controller, workspace, args, account) {
   const { signal } = controller;
   const active = () => !signal.aborted;
-  const api = (url, options) => request(url, { signal, workspace: workspace?.id, ...options });
+  const api = (url, options) => request(url, { signal, workspace: workspace?.id, ...options, accountId: account?.id });
   const reload = () => { if (active()) void render(); };
   const go = route => {
     if (!active()) return;
@@ -143,7 +141,7 @@ function makeContext(controller, workspace, args, account) {
         await handler(element);
       } catch (error) {
         if (active() && error.name !== 'AbortError') {
-          if (error.status === 401 && workspace) { remember(null); reload(); }
+          if (error.status === 401 && workspace) reload();
           else if (element.matches('form') && element.isConnected) {
             showFormError(element,report(error));
             return;
@@ -184,8 +182,8 @@ function makeContext(controller, workspace, args, account) {
 
 function login(ctx) {
   menu.hidden = true;
-  mountStudioAuth(ctx, main, true, session => {
-    remember(session.token);
+  mountStudioAuth(ctx, main, true, () => {
+    resetSessionView();
     ctx.reload();
   });
 }
@@ -218,13 +216,16 @@ async function render() {
   sharedLinks.disconnect();
   if (['products','commerce','customer','copy-review','rights','feishu'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
-  if (!session) { main.removeAttribute('aria-busy'); renderedLocation = undefined; return login(anonymous); }
   main.setAttribute('aria-busy', 'true');
   main.innerHTML = '<p role="status">正在读取后台数据…</p>';
   let authorized = false;
   try {
-    const { workspaces, account } = await anonymous.api('/v1/auth/me');
+    const { workspaces, account } = await request('/v1/auth/me', { signal: controller.signal, accountId: currentAccountId });
     if (!anonymous.active()) return;
+    if (account.id !== currentAccountId) {
+      resetSessionView();
+      currentAccountId = account.id;
+    }
     const eligible = workspaces.filter(canManage);
     const workspace = eligible.find(item => item.id === workspaceId) ?? eligible[0];
     if (!workspace) {
@@ -241,7 +242,7 @@ async function render() {
     authorized = true;
     workspaceId = workspace.id;
     sessionStorage.setItem(workspaceKey, workspace.id);
-    connectAppearance(session, workspace.id, account.id);
+    connectAppearance(workspace.id, account.id);
     updateMenu(eligible, workspace, page);
     listenWorkspaceUpdates(ctx, true);
     await pages[page][1](ctx);
@@ -257,7 +258,12 @@ async function render() {
     renderedLocation = location.hash;
   } catch (error) {
     if (controller.signal.aborted) return;
-    if (error.status === 401) { remember(null); login(anonymous); return; }
+    if (error.status === 401) {
+      resetSessionView();
+      login(anonymous);
+      if (error.code === 'STUDIO_ACCOUNT_CHANGED') flash(report(error));
+      return;
+    }
     if (!authorized) menu.hidden = true;
     const missing = authorized && args.length && (error.status === 403 || error.status === 404);
     const back = authorized && args.length ? '<a class="smallbtn" href="#' + page + '">返回' + h(pages[page][0]) + '</a>' : '';
@@ -271,12 +277,13 @@ async function render() {
 }
 
 async function logout() {
+  if (!currentAccountId) return;
   try {
-    if (session) await request('/v1/auth/logout', { method: 'POST' });
-    remember(null);
+    await request('/v1/auth/logout', { method: 'POST', accountId: currentAccountId });
+    resetSessionView();
     void render();
   } catch (error) {
-    if (error.status === 401) { remember(null); void render(); }
+    if (error.status === 401) void render();
     else flash(report(error));
   }
 }

@@ -5,6 +5,7 @@ import { workbenchAreas } from '../../前端设计审查/merchant-workbench.js';
 import { merchantGroups } from '../../前端设计审查/merchant-ui.js';
 import { studioRoutes, merchantRoutes } from '../test-support/studio-routes.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 
 test('the merchant directory covers every customer route with an existing management destination', () => {
@@ -21,7 +22,7 @@ test('the merchant directory covers every customer route with an existing manage
 test('separate workbench and merchant tabs share shops and explicitly delivered feedback', {
   skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout:240000,
 }, async t => {
-  const {page,app,api,origin,session,workspace} = await createStudioFixture(t);
+  const {page,browser,app,api,origin,session,workspace} = await createStudioFixture(t);
   page.setDefaultTimeout(30000);
   const member = (await app.inject({method:'POST',url:'/v1/auth/register',payload:await registrationPayload(app,{
     email:'member-'+randomUUID()+'@example.test',password:'merchant-browser-fixture',displayName:'企业测试成员',type:'personal',
@@ -49,14 +50,10 @@ test('separate workbench and merchant tabs share shops and explicitly delivered 
   assert.equal(await page.getByRole('link',{name:'我的消息',exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
   await page.locator('#merchantPage').selectOption('feedback');
-  const front = await page.context().newPage();
+  const memberContext = await browser.newContext({reducedMotion:'reduce'});
+  await seedStudioSession(memberContext, origin, member.token, workspace);
+  const front = await memberContext.newPage();
   front.setDefaultTimeout(30000);
-  await front.addInitScript(({token,workspace,origin})=>{
-    if (location.origin !== origin) return;
-    sessionStorage.setItem('action-fixture-initialized','1');
-    sessionStorage.setItem('fai.live.session',token);
-    sessionStorage.setItem('fai.live.workspace',workspace);
-  },{token:member.token,workspace,origin});
   await front.goto(origin+'/#settings/feedback',{waitUntil:'commit'});
   const entry = front.locator('[data-form=feedback]');
   await entry.waitFor({timeout:30000});
@@ -66,14 +63,14 @@ test('separate workbench and merchant tabs share shops and explicitly delivered 
     await entry.getByRole('button',{name:'提交反馈'}).click();
     await front.locator('[data-feedback-history]').getByText(message,{exact:true}).waitFor();
   }
-  await page.locator('.workspace-refresh-notice').click();
+  await page.getByRole('button',{name:'重新读取',exact:true}).click();
   const shared = page.locator('#merchantContent article').filter({hasText:'发给商家的记录'});
   await shared.getByText('回复成员',{exact:true}).click();
   assert.equal(await page.getByText('仅我自己的记录',{exact:true}).count(),0);
   await shared.getByLabel('回复内容').fill('已核对，请查看新的额度。');
   await shared.getByRole('button',{name:'发送回复'}).click();
   await shared.waitFor({state:'detached'});
-  await front.locator('.workspace-refresh-notice').click();
+  await front.reload({waitUntil:'commit'});
   await front.locator('[data-feedback-history]').getByText('已核对，请查看新的额度。',{exact:true}).waitFor();
   const {items} = await api('GET','/v1/merchant/feedback?state=replied');
   assert.equal(items.length,1);

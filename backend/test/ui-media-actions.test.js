@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
-import { createStudioFixture } from '../test-support/ui-actions.js';
+import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
 import { GeneratedFile } from '../src/model-file.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
@@ -207,11 +207,9 @@ test('media actions edit and reorder storyboard shots, open the prompt view and 
     assert.equal(movie.subarray(4, 8).toString(), 'ftyp');
   }
   const deleteButton = page.locator('[data-storyboard-delete]');
-  page.once('dialog', dialog => dialog.dismiss());
-  await act('media.story.delete-cancel', deleteButton);
+  await act('media.story.delete-cancel', await confirmationButton(page,deleteButton,'取消'));
   assert.equal((await read(record)).revision, 2);
-  page.once('dialog', dialog => dialog.accept());
-  await act('media.story.delete-confirm', deleteButton, { method: 'DELETE', path: record });
+  await act('media.story.delete-confirm', await confirmationButton(page,deleteButton), { method: 'DELETE', path: record });
   assert.ok(!(await read(storiesPath)).items.some(item => item.id === created.id));
 });
 
@@ -326,10 +324,8 @@ test('media PSD actions persist layer geometry, preview, download and confirm de
   await act('media.psd.edit', page.getByRole('link', { name: '编辑设计' }), get(record, 200));
   assert.equal(await control(editor, 'caption').inputValue(), 'Local preview');
   const remove = page.locator('[data-psd-delete]');
-  page.once('dialog', dialog => dialog.dismiss());
-  await act('media.psd.delete-cancel', remove);
+  await act('media.psd.delete-cancel', await confirmationButton(page,remove,'取消'));
   assert.equal((await read(record)).revision, 1);
-  page.once('dialog', dialog => dialog.accept());
-  await act('media.psd.delete-confirm', remove, { method: 'DELETE', path: record });
+  await act('media.psd.delete-confirm', await confirmationButton(page,remove), { method: 'DELETE', path: record });
   assert.deepEqual((await read(root)).items, []);
 });

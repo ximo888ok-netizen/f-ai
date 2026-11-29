@@ -10,6 +10,12 @@ import { createVideoDelivery } from '../src/video-delivery.js';
 import { provisionCredits } from '../src/wallet.js';
 import { startWorker } from '../src/worker.js';
 import { watchControls } from './ui-control-report.js';
+import { seedStudioSession } from './studio-browser-session.js';
+
+export async function confirmationButton(page, trigger, label = '继续') {
+  await trigger.click();
+  return page.locator('dialog.ui-dialog[open]').getByRole('button', {name:label, exact:true});
+}
 
 export async function createStudioFixture(t, { configureProviders, credits = 500, ...appOptions } = {}) {
   const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
@@ -55,12 +61,7 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
   });
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await context.addInitScript(({ origin, token, workspace }) => {
-    if (location.origin !== origin || sessionStorage.getItem('action-fixture-initialized')) return;
-    sessionStorage.setItem('fai.live.session', token);
-    sessionStorage.setItem('fai.live.workspace', workspace);
-    sessionStorage.setItem('action-fixture-initialized', '1');
-  }, { origin, token: session.token, workspace });
+  await seedStudioSession(context, origin, session.token, workspace);
   await watchControls(t, context);
   const page = await context.newPage();
   page.setDefaultTimeout(10000);

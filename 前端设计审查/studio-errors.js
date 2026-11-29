@@ -1,5 +1,6 @@
 const errorLabels = {
   UNAUTHENTICATED: '登录信息无效或会话已过期', FORBIDDEN: '当前账号没有这项权限',
+  STUDIO_ACCOUNT_CHANGED: '浏览器登录账号已切换，请刷新页面并核对账号后重试。',
   NOT_FOUND: '记录不存在或当前工作区无法访问', PROVIDER_NOT_CONFIGURED: '服务端尚未配置该能力',
   CAPABILITY_UNAVAILABLE: '当前没有可执行此能力的服务', PLUGIN_DISABLED: '当前工作区已停用该插件',
   FEATURE_NOT_AVAILABLE: '当前成员或版本未开放此功能', MEMBER_SUSPENDED: '你在当前企业的访问已停用',

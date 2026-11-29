@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { setStudioCookie } from '../test-support/studio-browser-session.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 const bases = '/v1/knowledge/bases';
@@ -9,7 +10,7 @@ const library = '/v1/library';
 const form = (page, name) => page.locator(`[data-form="${name}"]`);
 
 test('merchant knowledge shares only granted enterprise documents with the member reference picker', options, async t => {
-  const { app, page, api, headers, workspace, open, act } = await createStudioFixture(t);
+  const { app, page, origin, api, headers, workspace, open, act } = await createStudioFixture(t);
   page.setDefaultTimeout(30000);
   page.on('dialog', dialog => dialog.accept());
   const email = 'merchant-knowledge-member@example.test';
@@ -68,10 +69,8 @@ test('merchant knowledge shares only granted enterprise documents with the membe
   assert.ok(requests.every(req => !/^\/v1\/(memory|assets)\b/.test(new URL(req.url()).pathname)));
   assert.ok(requests.filter(req => new URL(req.url()).pathname.startsWith(bases))
     .every(req => req.headers()['x-workspace-id'] === workspace));
-  await page.evaluate(({token, workspace}) => {
-    sessionStorage.setItem('fai.live.session',token);
-    sessionStorage.setItem('fai.live.workspace',workspace);
-  }, {token:member.token,workspace});
+  await setStudioCookie(page.context(), origin, member.token);
+  await page.goto('about:blank');
   await open('chat/new', '.composer-add');
   await page.locator('.composer-add').click();
   await page.locator('[data-category=files]').click();

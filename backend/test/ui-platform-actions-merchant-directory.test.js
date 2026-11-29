@@ -6,7 +6,7 @@ import { createStudioFixture } from '../test-support/ui-actions.js';
 
 test('merchant directory controls page records, switch enterprises and handle personal sign-in in Chrome',
   { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 180000 }, async t => {
-    const { page, app, db, session, workspace, open, act } = await createStudioFixture(t);
+    const { page, app, db, origin, session, workspace, open, act } = await createStudioFixture(t);
     const secondWorkspace = randomUUID();
     const personalEmail = randomUUID() + '@example.test';
     const password = 'merchant-personal-qa-only';
@@ -134,4 +134,5 @@ test('merchant directory controls page records, switch enterprises and handle pe
     await act('从无管理权限提示点击切换账号', page.locator('[data-sign-out]'), logoutRoute);
     await login.waitFor();
     assert.equal(await page.evaluate(() => Boolean(sessionStorage.getItem('fai.live.session'))), false);
+    assert.ok(!(await page.context().cookies(origin + '/v1/auth/me')).some(cookie => cookie.name === 'fai_studio_session'));
   });

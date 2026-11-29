@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 test('a workbench member sends a saved revision, a merchant returns it, and the member reads the reason',
   { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 }, async t => {
@@ -43,11 +44,7 @@ test('a workbench member sends a saved revision, a merchant returns it, and the 
     const memberContext = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
     t.after(() => memberContext.close().catch(() => {}));
     await memberContext.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await memberContext.addInitScript(({ origin, token, workspace }) => {
-      if (location.origin !== origin) return;
-      sessionStorage.setItem('fai.live.session', token);
-      sessionStorage.setItem('fai.live.workspace', workspace);
-    }, { origin, token: member.token, workspace });
+    await seedStudioSession(memberContext, origin, member.token, workspace);
     const workbench = await memberContext.newPage();
     workbench.setDefaultTimeout(60000);
     const errors = [];
