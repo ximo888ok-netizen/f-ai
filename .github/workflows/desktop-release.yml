@@ -16,7 +16,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $version = (Get-Content backend/package.json -Raw | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version测试") { throw 'Tag and package version differ' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v${version}测试") { throw 'Tag and package version differ' }
           $dir = $env:RUNNER_TEMP
           function Expand-Verified($url, $file, $sha) {
             $archive = Join-Path $dir $file
