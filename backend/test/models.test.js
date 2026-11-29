@@ -118,6 +118,21 @@ test('GPT Image sends supported quality separately from the original prompt', as
   assert.equal(requests[1].body.get('quality'), 'high');
 });
 
+test('Qwen text generation omits image, includes a selected reference when editing and classifies rejections', async t => {
+  const requests = mockWire(t, [{data:[{b64_json:png}]}, {data:[{b64_json:png}]},
+    Response.json({error:{message:'untrusted upstream response'}}, {status:400})]);
+  const model = adapter('qwen-image', {model:'qwen-image-3.0-pro'});
+  const input = payload('image.main-image', {prompt:'陶瓷杯',ratio:'1:1'});
+  assert.ok(await model.run({},input) instanceof GeneratedFile);
+  const edit = {...input,assets:[{mediaType:'image/png',dataBase64:png}]};
+  assert.ok(await model.run({},edit) instanceof GeneratedFile);
+  assert.equal(Object.hasOwn(requests[0].json,'image'), false);
+  assert.equal(requests[1].json.image,'data:image/png;base64,' + png);
+  await assert.rejects(model.run({},edit), {code:'IMAGE_PROVIDER_INPUT_REJECTED',status:400});
+  await assert.rejects(model.run({}, {...input,assets:[{mediaType:'image/png',dataBase64:'AAAA'}]}), {code:'IMAGE_REFERENCE_INVALID'});
+  assert.equal(requests.length,3);
+});
+
 const videoCases = [
   ['runway-video', { id: 'vid-1' }, { status: 'THROTTLED' }, { status: 'SUCCEEDED', output: ['https://media.test/a.mp4'] }, 'text_to_video', 'tasks/vid-1'],
   ['ark-video', { id: 'vid-1' }, { status: 'running' }, { status: 'succeeded', content: { video_url: 'https://media.test/a.mp4' } }, 'contents/generations/tasks', 'contents/generations/tasks/vid-1'],
@@ -177,6 +192,6 @@ test('ambiguous creation failures, explicit rejections and invalid returned medi
   const p = adapter('openai-images');
   const input = payload('image.main-image', { prompt: 'cup' });
   await assert.rejects(p.run({}, input), { code: 'PROVIDER_OUTCOME_UNKNOWN', retryable: false });
-  await assert.rejects(p.run({}, input), { code: 'PROVIDER_REJECTED', retryable: true });
+  await assert.rejects(p.run({}, input), { code: 'IMAGE_PROVIDER_THROTTLED', retryable: true });
   await assert.rejects(p.run({}, input), { code: 'INVALID_PROVIDER_RESULT' });
 });

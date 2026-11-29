@@ -37,6 +37,7 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     await panel.getByText('暂无已接入的连接器。').waitFor();
     await page.keyboard.press('Escape');
     await page.locator('.composer-model').click();
+    assert.deepEqual(await page.locator('#composer-models [data-model-id]').allTextContents(), ['text-model-writer-a','text-model-writer-b']);
     await page.locator('[data-model-id=writer-b]').click();
     assert.equal(await page.locator('.composer-model').innerText(),'text-model-writer-b');
     await input.fill('做个推广方案');

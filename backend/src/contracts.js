@@ -17,6 +17,7 @@ const none = { type: 'null', description: 'No content' };
 const modelInfo = shape({ id: string, model: string, protocol: string, kind: string,
   capabilities: items(string), streamText: bool, imageQuality: bool });
 modelInfo.properties.videoLimits = shape({ minSeconds: count, frameRatioFromImage: bool });
+modelInfo.properties.preferred = bool;
 modelInfo.properties.name = string;
 modelInfo.properties.source = string;
 const videoModeOptions = shape({ ratios: items(string), resolutions: items(string), durations: items(count), audio: bool });
@@ -33,6 +34,7 @@ const workspace = shape({ id: uuid, name: string, kind: enumOf('personal', 'ente
 const identity = { account, workspaces: items(workspace) };
 const session = shape({ ...identity, token: nullable(string), expiresAt: date });
 const wallet = shape({ balance: count, reserved: count, available: count });
+wallet.properties.localTestFunding = bool;
 const member = shape({ id: uuid, email: string, displayName: string, role: string, state: enumOf('active', 'suspended') });
 const memberRoles = enumOf('owner', 'admin', 'member');
 const memberState = enumOf('active', 'suspended');
@@ -131,6 +133,7 @@ export const contracts = new Map([
   ['/v1/merchant/connections/:kind/:id', { PUT: { 200: connectionState } }],
   ['/v1/invitations/accept', { POST: { 200: shape({ workspaceId: uuid, workspaces: items(workspace) }) } }],
   ['/v1/credits/wallet', { GET: { 200: wallet } }],
+  ['/v1/credits/test-funding', { POST: { 200: wallet } }],
   ['/v1/credits/allocate', { POST: { 200: wallet } }],
   ['/v1/credits/ledger', { GET: { 200: collection(shape({ id: string, reference: string, operation: string, amount: count, createdAt: date })) } }],
   ['/v1/projects', { GET: { 200: collection(project) }, POST: { 201: project } }],

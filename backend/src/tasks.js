@@ -8,7 +8,7 @@ import { needsImageReview } from './image-preflight.js';
 import { capabilityId, capabilityRules, catalog, plugins } from './catalog.js';
 import { row, rows } from './db.js';
 import { ApiError, bool, choice, freeObject, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
-import { modelIdSchema } from './models.js';
+import { accountModelDefaults, defaultKindForTask, modelIdSchema } from './models.js';
 import { matchingProviders, providerFor, taskProvider } from './providers.js';
 import { finishCredits, reserveCredits } from './wallet.js';
 import { accessibleProject } from './merchant-projects.js';
@@ -117,7 +117,14 @@ export async function submitInTransaction(connection, providers, shops, context,
   // Return actionable source errors even on a deployment without an image model.
   if (reviewImages) await taskAssets(connection,context,assetIds,capability);
   const availableProviders = await modelProviders(connection, workspaceId, providers);
-  const providerId = providerFor(availableProviders, capability, input.modelId, id==='model.chat' && parameters.stream===true);
+  const defaultKind = input.modelId === undefined ? defaultKindForTask(capability) : null;
+  const defaultModel = defaultKind ? (await accountModelDefaults(connection, context))[defaultKind] : null;
+  const stream = id === 'model.chat' && parameters.stream === true;
+  if (defaultModel && !matchingProviders(availableProviders, capability).some(providerId =>
+    providerId === 'model:' + defaultModel && (!stream || typeof availableProviders.get(providerId).streamText === 'function'))) {
+    throw new ApiError(422, 'DEFAULT_MODEL_UNAVAILABLE', '默认模型暂不可用于此任务，请选择兼容模型或修改默认设置。');
+  }
+  const providerId = providerFor(availableProviders, capability, input.modelId ?? defaultModel ?? undefined, stream);
   const provider = taskProvider(availableProviders, providerId);
   if (imageQuality !== undefined && (id !== 'image.main-image' || !provider.info?.imageQuality)) {
     throw invalid('The selected model does not support independent main image quality');

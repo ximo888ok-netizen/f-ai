@@ -35,7 +35,7 @@ function readEditor(data, revision) {
 }
 
 export async function psdPage(ctx) {
-  const [id] = ctx.args;
+  const [id, sourceId] = ctx.args;
   if (!id) {
     const items = await ctx.all(endpoint);
     ctx.html(heading('分层设计') + link('新建设计','psd/new') +
@@ -48,9 +48,12 @@ export async function psdPage(ctx) {
     ctx.all('/v1/assets'),
   ]);
   const images = files.filter(file=>['image/png','image/jpeg'].includes(file.mediaType)).map(file=>[file.id,file.name]);
+  const source = id === 'new' && sourceId ? images.find(([assetId]) => assetId === sourceId) : null;
+  if (source) doc.subjectAssetId = source[0];
   const target = endpoint+'/'+path(doc.id);
   ctx.html(heading(doc.title ?? '新建分层设计') + link('返回分层设计','psd') + link('上传图片素材','assets') +
-    grid(panel('图层编辑',images.length ? form('psd-save',editorFields(doc,images),'保存设计') : notice('请先在素材库上传 PNG 或 JPEG 图片。')),
+    grid(panel('图层编辑',(id === 'new' && sourceId && !source ? notice('这张成品已不可用，请选择其他素材。') : '') +
+      (images.length ? form('psd-save',editorFields(doc,images),'保存设计') : notice('请先在素材库上传 PNG 或 JPEG 图片。'))),
       panel('已保存的效果',doc.revision ? action('加载预览','psd-preview') + action('下载分层 PSD','psd-download') +
         '<div data-psd-output aria-live="polite"></div>' + action('删除设计','psd-delete') : notice('保存设计后可以预览和下载。'))));
   ctx.submit('psd-save',async data=>{

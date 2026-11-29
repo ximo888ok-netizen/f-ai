@@ -60,7 +60,7 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
           workerOccupied.resolve();
           await releaseWorker.promise;
         }
-        const text = messages[0].content.includes('意图解析器') ? JSON.stringify({ action: 'answer', value: textReply }) : textReply;
+        const text = textReply;
         return { type: 'text', text };
       } });
     provider(providers, { id: 'platform-transcription', capability: 'model.transcribe', kind: 'transcription', protocol: 'openai-transcription',
@@ -97,14 +97,14 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
   await act('选择本机对话替身', assistant.locator('[data-model-id="platform-chat"]'));
   await assistant.locator('textarea').fill('给我一个简单的验收建议。');
   const assistantTask = await act('发送工作台对话', assistant.getByRole('button', { name: '发送消息' }), request('POST', '/v1/tasks'));
-  await assistant.getByText('模型建议：' + textReply, { exact: true }).waitFor({ timeout: 20000 });
+  await assistant.getByText(textReply, { exact: true }).waitFor({ timeout: 20000 });
   assert.equal((await read('/v1/tasks/' + (await assistantTask.json()).id)).state, 'succeeded');
   await act('为默认模型开始新的对话', assistant.locator('.agent-new'));
   assert.equal(await assistant.locator('.composer-model').innerText(),'platform-chat');
   await assistant.locator('textarea').fill('请给出默认模型验收建议。');
   const autoTask = await act('提交带默认模型编号的对话', assistant.getByRole('button', { name: '发送消息' }), request('POST', '/v1/tasks'));
   assert.equal(autoTask.request().postDataJSON().modelId,'platform-chat');
-  await assistant.getByText('模型建议：' + textReply, { exact: true }).waitFor({ timeout: 20000 });
+  await assistant.getByText(textReply, { exact: true }).waitFor({ timeout: 20000 });
   const autoResult = await read('/v1/tasks/' + (await autoTask.json()).id);
   assert.equal(autoResult.state, 'succeeded');
   assert.equal(autoResult.modelId, 'platform-chat');

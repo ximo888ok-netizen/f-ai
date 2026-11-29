@@ -2,7 +2,8 @@ import { modelProviders } from './merchant-connections.js';
 import { featureAllowed, memberFeatureSettings } from './merchant-features.js';
 import { createHash } from 'node:crypto';
 import { catalog, modelAlias } from './catalog.js';
-import { invalid, object, route as httpRoute, text } from './http.js';
+import { ApiError, invalid, object, route as httpRoute, text } from './http.js';
+import { row } from './db.js';
 import { modelBaseUrl, requestProviderStream, requestUpstream } from './model-http.js';
 import { merchantModelTransport } from './merchant-model-transport.js';
 import { supportsTextStream, streamText } from './model-stream.js';
@@ -197,13 +198,23 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
   return providers;
 }
 
-export function registerModels(app, providers, db) {
-  httpRoute(app, 'GET', '/v1/models', {
-    tags: ['Models'], summary: 'List configured upstream model aliases for task submission',
-    querystring: object({ capabilityId: { type: 'string', enum: [...catalog.keys()] } }, []),
-  }, async request => {
+const modelKinds = ['text', 'image', 'video'];
+const defaultCapabilities = { text: 'model.chat', image: 'image.main-image', video: 'video.compose' };
+
+export async function accountModelDefaults(db, { workspaceId, accountId }) {
+  const settings = await row(db, 'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2', [workspaceId, accountId]);
+  return settings?.preferences?.defaultModels ?? {};
+}
+
+export function defaultKindForTask(capability) {
+  if (capability.execution !== 'gateway' || capability.mediaSkill) return null;
+  if (capability.pluginId === 'image' || capability.pluginId === 'video') return capability.pluginId;
+  return capability.id === 'model.chat' || capability.pluginId === 'copywriting' ? 'text' : null;
+}
+
+async function visibleModelChoices(db, providers, context) {
     const [available, settings] = await Promise.all([
-      modelProviders(db, request.context.workspaceId, providers), memberFeatureSettings(db, request.context),
+      modelProviders(db, context.workspaceId, providers), memberFeatureSettings(db, context),
     ]);
     const items = [];
     for (const {info} of available.values()) {
@@ -212,10 +223,43 @@ export function registerModels(app, providers, db) {
         const capability = catalog.get(id);
         return capability && featureAllowed(settings.get(capability.pluginId), id);
       });
-      if (capabilities.length && (!request.query.capabilityId || capabilities.includes(request.query.capabilityId))) {
+      if (capabilities.length) {
         items.push({ ...info, capabilities, imageQuality: info.imageQuality === true });
       }
     }
-    return {items};
+    return items;
+}
+
+export function registerModels(app, providers, db) {
+  httpRoute(app, 'GET', '/v1/models', {
+    tags: ['Models'], summary: 'List configured upstream model aliases for task submission',
+    querystring: object({ capabilityId: { type: 'string', enum: [...catalog.keys()] } }, []),
+  }, async request => {
+    const [choices, defaults] = await Promise.all([
+      visibleModelChoices(db, providers, request.context), accountModelDefaults(db, request.context),
+    ]);
+    const capabilityId = request.query.capabilityId;
+    const items = choices.filter(item => !capabilityId || item.capabilities.includes(capabilityId));
+    items.sort((a, b) => Number(defaults[b.kind] === b.id) - Number(defaults[a.kind] === a.id));
+    return { items: items.map(item => defaults[item.kind] === item.id ? { ...item, preferred: true } : item) };
+  });
+  const optionalAlias = { ...modelIdSchema, type: ['string', 'null'] };
+  httpRoute(app, 'PUT', '/v1/settings/model-defaults', {
+    tags: ['Models'], summary: 'Persist personal text, image and video defaults in the current workspace',
+    body: object(Object.fromEntries(modelKinds.map(kind => [kind, optionalAlias]))),
+  }, async request => {
+    const defaults = request.body;
+    const { workspaceId, accountId } = request.context;
+    const available = await visibleModelChoices(db, providers, request.context);
+    for (const kind of modelKinds) {
+      if (defaults[kind] && !available.some(model => model.id === defaults[kind] &&
+        model.kind === kind && model.capabilities.includes(defaultCapabilities[kind]))) {
+        throw new ApiError(422, 'DEFAULT_MODEL_UNAVAILABLE', '所选默认模型当前不可用于该类型，请重新选择。');
+      }
+    }
+    await db.query(`INSERT INTO account_settings (workspace_id,account_id,preferences) VALUES ($1,$2,$3::jsonb)
+      ON CONFLICT (workspace_id,account_id) DO UPDATE SET preferences=account_settings.preferences || EXCLUDED.preferences`,
+    [workspaceId, accountId, JSON.stringify({ defaultModels: defaults })]);
+    return { defaults };
   });
 }

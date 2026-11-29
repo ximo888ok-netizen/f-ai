@@ -10,7 +10,7 @@ const settings = {
 
 test('fast main image presets and suites preserve the product brief and requested size', () => {
   const suite = quickRecipes({ ...settings, size: 'custom', width: '480', height: '640', quantity: 'suite',
-    style: '自定义', customStyle: '暖光', price: 'yes' }, true);
+    style: '自定义', customStyle: '暖光', price: 'yes' }, true, true);
   assert.equal(suite.length, 5);
   for (const [index, job] of suite.entries()) {
     assert.equal(job.width, 480);
@@ -21,7 +21,7 @@ test('fast main image presets and suites preserve the product brief and requeste
     assert.match(job.parameters.prompt, /最后一张输入图仅供参考/);
     assert.match(job.parameters.prompt, /风格为「暖光」/);
     assert.match(job.parameters.prompt, /只有在追加要求明确提供价格时才显示具体金额/);
-    assert.match(job.parameters.prompt, /追加要求：保留布纹/);
+    assert.match(job.parameters.prompt, /用户要求：保留布纹/);
   }
 
   const [first] = quickRecipes({ ...settings, size: '1024x1536', quantity: '2' }, false);
@@ -29,6 +29,7 @@ test('fast main image presets and suites preserve the product brief and requeste
   assert.equal(first.height, 1536);
   assert.match(first.parameters.prompt, /不包含价格/);
   assert.doesNotMatch(first.parameters.prompt, /最后一张输入图/);
+  assert.doesNotMatch(first.parameters.prompt, /商品参考图/);
 });
 
 test('fast main image choices reject invalid dimensions and quantity', () => {

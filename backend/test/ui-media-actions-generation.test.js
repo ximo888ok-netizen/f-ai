@@ -88,7 +88,11 @@ test('media actions test quick image input, advanced prompt favorites and Agent 
   const { page, read, open, act } = await createStudioFixture(t, { configureProviders: fixtureProviders });
   const imageInput = mode => page.locator(`[data-image-mode="${mode}"]`);
   const file = { name: '合成商品.png', mimeType: 'image/png', buffer: png() };
-  const uploadProduct = (editor, actionLabel) => chooseFile(page, act, actionLabel, editor.locator('[data-quick-upload=products] button.quick-drop'), file);
+  const uploadProduct = async (editor, actionLabel) => {
+    const references = editor.locator('[data-image-references]');
+    if (await references.getAttribute('open') === null) await references.locator('summary').click();
+    await chooseFile(page, act, actionLabel, editor.locator('[data-quick-upload=products] button.quick-drop'), file);
+  };
   const quick = imageInput('quick');
   await open('desk/image', quick);
   assert.equal(await quick.locator('button[type=submit]').isDisabled(), true);
@@ -98,8 +102,7 @@ test('media actions test quick image input, advanced prompt favorites and Agent 
   assert.equal(await quick.locator('button[type=submit]').isDisabled(), true);
   await uploadProduct(quick, 'media.quick-image.choose-product-again');
   await field(quick, 'useReference').check();
-  await act('media.quick-image.missing-reference', quick.locator('button[type=submit]'));
-  await quick.getByText('请添加一张参考图，或关闭风格参考。').waitFor();
+  await field(quick, 'notes').fill('浅木桌上的合成测试商品');
   await chooseFile(page, act, 'media.quick-image.choose-reference', quick.locator('[data-quick-upload=reference] button.quick-drop'), { ...file, name: '参考.png' });
   await quick.locator('[name=size][value=custom]').check();
   await field(quick, 'width').fill('64');
@@ -116,6 +119,7 @@ test('media actions test quick image input, advanced prompt favorites and Agent 
 
   await open('desk/image', quick);
   await uploadProduct(quick, 'media.quick-image.suite-choose-product');
+  await field(quick, 'notes').fill('制作五张不同视角的合成套图');
   await act('media.quick-image.suite-select', quick.locator('[name=quantity][value=suite]'));
   assert.equal(await quick.locator('[data-quick-suite]').isVisible(), true);
   await quick.locator('[name=size][value=custom]').check();
@@ -157,6 +161,7 @@ test('media actions test quick image input, advanced prompt favorites and Agent 
   await act('media.image.mode.agent', page.getByRole('link', { name: 'Agent 生图', exact: true }));
   const agent = imageInput('agent');
   await uploadProduct(agent, 'media.agent-image.choose-product');
+  await field(agent, 'notes').fill('为合成测试商品制作一张主图');
   await agent.locator('[name=size][value=custom]').check();
   await field(agent, 'width').fill('64');
   await field(agent, 'height').fill('64');

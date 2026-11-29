@@ -47,16 +47,27 @@ function detailValues(form) {
   return values;
 }
 
-export function mountStudioAuth(ctx, root, merchant, signedIn) {
+export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin = false) {
   let view;
-  function show(mode, focus = true) {
+  function show(mode, focus = true, useTestLogin = desktopTestLogin) {
     view?.abort();
     view = new AbortController();
     const signal = AbortSignal.any([ctx.signal, view.signal]);
     const api = (url, options) => ctx.api(url, { ...options, auth: false, signal });
-    ctx.html(studioEntry(mode, merchant));
+    const localLogin = useTestLogin && mode === 'login';
+    ctx.html(studioEntry(mode, merchant, localLogin));
     const form = root.querySelector('form[data-auth-mode]');
     const errorBox = form.querySelector('[data-auth-error]');
+    if (desktopTestLogin && mode === 'login') {
+      const switchLogin = document.createElement('button');
+      switchLogin.type = 'button';
+      switchLogin.className = 'smallbtn';
+      switchLogin.textContent = localLogin ? '登录已有账号' : '使用本机测试账号';
+      errorBox.before(switchLogin);
+      switchLogin.addEventListener('click', () => {
+        if (!form.dataset.submitting) show('login', true, !localLogin);
+      }, {signal});
+    }
     const submit = form.querySelector('[type=submit]');
     const back = form.querySelector('[data-auth-back]');
     const login = mode === 'login';
@@ -72,7 +83,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
       }, {signal});
     }
     const flowId = login ? null : newFlowId();
-    const captcha = login ? bindCaptcha(form, api, signal) : null;
+    const captcha = login && !localLogin ? bindCaptcha(form, api, signal) : null;
     const verification = login ? null : bindVerification(form, api, signal, flowId);
     let details;
     function showStep(checkCodes) {
@@ -107,7 +118,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
       event.target.setCustomValidity('');
       event.target.removeAttribute('aria-invalid');
       errorBox.textContent = '';
-      if (event.target.name === 'identifier') {
+      if (!localLogin && event.target.name === 'identifier') {
         form.querySelector('#entry-identifier-hint').textContent = event.target.value.includes('@') ? oldEmailHint : '';
       }
     });
@@ -132,9 +143,9 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
         }
         return;
       }
-      if (login && !captcha.id()) return;
+      if (captcha && !captcha.id()) return;
       const values = Object.fromEntries(new FormData(form));
-      if (login) {
+      if (login && !localLogin) {
         const hint = identifierError(values.identifier);
         if (hint) {
           form.elements.identifier.setCustomValidity(hint);
@@ -142,7 +153,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
           return;
         }
       }
-      const body = login ? { ...values, identifier: values.identifier.trim(), captchaId: captcha.id() } :
+      const body = login ? { ...values, identifier: values.identifier.trim(), ...(captcha ? { captchaId: captcha.id() } : {}) } :
         { ...details, ...values, flowId };
       form.dataset.submitting = 'true';
       form.setAttribute('aria-busy', 'true');
@@ -153,7 +164,14 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
       const otherButtons = [...root.querySelectorAll('[data-auth-view],[data-auth-back],[data-refresh-captcha]')];
       otherButtons.forEach(button => { button.disabled = true; });
       try {
-        const established = await api('/v1/auth/' + mode, { method: 'POST', body });
+        const established = await api('/v1/auth/' + (localLogin ? 'desktop-trial' : mode), { method: 'POST', body });
+        if (localLogin) {
+          if (!established?.account?.id || !Array.isArray(established.workspaces) || !established.workspaces.length) {
+            throw new Error('无法打开原工作区，请重新登录。');
+          }
+          if (!signal.aborted) signedIn(established);
+          return;
+        }
         const session = await api('/v1/auth/me').catch(error => {
           if (error.status === 401) throw new Error('浏览器会话未建立，请确认允许此站点使用 Cookie 后重试。');
           throw error;
@@ -163,6 +181,10 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
         }
         if (!signal.aborted) signedIn(session);
       } catch (error) {
+        if (localLogin && error.code === 'EXISTING_ACCOUNTS') {
+          errorBox.textContent = '这台电脑已有账号，请点击「登录已有账号」。';
+          return;
+        }
         if (!signal.aborted) errorBox.textContent = authError(error, mode);
       } finally {
         if (!signal.aborted) {
@@ -176,7 +198,8 @@ export function mountStudioAuth(ctx, root, merchant, signedIn) {
         }
       }
     });
-    if (focus) form.querySelector('input').focus();
+    if (localLogin) form.elements.password.focus();
+    else if (focus) form.querySelector('input').focus();
   }
   show('login', false);
 }

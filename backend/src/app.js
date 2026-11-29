@@ -17,7 +17,7 @@ import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
 import swagger from '@fastify/swagger';
 import { registerAssets } from './assets.js';
-import { registerAuth } from './auth.js';
+import { desktopTrialAccountId, registerAuth } from './auth.js';
 import { createAuthDelivery } from './auth-delivery.js';
 import { registerAgency } from './agency.js';
 import { contracts, errorContracts } from './contracts.js';
@@ -72,7 +72,7 @@ export async function buildApp({
   dedicatedDatabases = new Map(), packagedStudio = false, trustProxy = [], publicOpenApi = true,
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
   videoDelivery = null, customerAnswer = null, loopbackOnly = false,
-  platformOperatorIds = platformOperators(), stateDir = null,
+  platformOperatorIds = platformOperators(), stateDir = null, desktopTrial = false,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
   const app = Fastify({
@@ -170,7 +170,8 @@ export async function buildApp({
 
   registerStudio(app, packagedStudio);
   registerVersionHelp(app);
-  registerAuth(app, db, authVerification, loopbackOnly && Boolean(stateDir));
+  const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
+  registerAuth(app, db, authVerification, trialEnabled);
   const platform = {control:db,router:databaseRouter,requireOperator:platformOperator(platformOperatorIds),providers,realtimeVoice};
   registerPlatformControls(app, platform);
   registerPlatformDirectory(app, platform);
@@ -201,7 +202,7 @@ export async function buildApp({
   registerStoryboards(app,workspaceDb,videoDelivery);
   registerListingDrafts(app, workspaceDb);
   registerShopOperations(app, workspaceDb);
-  registerWallet(app, workspaceDb);
+  registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
   registerWorkspaceAdmin(app, workspaceDb);
   registerAgency(app,workspaceDb);
   registerWorkspace(app, workspaceDb);

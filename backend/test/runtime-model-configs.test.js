@@ -22,7 +22,7 @@ async function registerUser(app, email = 'owner@example.com') {
   };
 }
 
-test('runtime model and web search configs persist encrypted and hot-reload across restart', async () => {
+test('runtime model discovery, defaults and web search settings persist across restart', async t => {
   const stateDir = await mkdtemp(join(tmpdir(), 'fai-vault-test-'));
   const db = new PGlite();
   await migrate(db);
@@ -60,6 +60,31 @@ test('runtime model and web search configs persist encrypted and hot-reload acro
     assert.equal(models.statusCode, 200);
     assert.ok(models.json().items.some(m => m.id === 'deepseek-chat' && m.streamText === true));
 
+    const supplierKey = 'sk-synthetic-catalog-1234';
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url.origin, 'https://dashscope.aliyuncs.com');
+      assert.equal(url.pathname, '/api/v1/models');
+      assert.equal(options.headers.authorization, 'Bearer ' + supplierKey);
+      return Response.json({ output:{total:4,models:[
+        {model:'qwen-plus',capabilities:['TG']},
+        {model:'qwen-image-3.0-pro',capabilities:['IG']},
+        {model:'wan3.0-video',capabilities:['VG']},
+        {model:'unknown-image',capabilities:['IG']},
+      ]} });
+    });
+    const discovery = await app.inject({
+      method:'POST',url:'/v1/settings/model-configs/discover',headers,
+      payload:{baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',apiKey:supplierKey},
+    });
+    assert.equal(discovery.statusCode,200,discovery.body);
+    assert.deepEqual(discovery.json().byKind,{text:1,image:1,video:1});
+    assert.equal(discovery.json().unsupported,1);
+    assert.equal(discovery.body.includes(supplierKey),false);
+    const imported = (await app.inject({method:'GET',url:'/v1/models',headers})).json().items.filter(m => m.id.startsWith('auto-'));
+    const defaults = Object.fromEntries(imported.map(m => [m.kind,m.id]));
+    const savedDefaults = await app.inject({method:'PUT',url:'/v1/settings/model-defaults',headers,payload:defaults});
+    assert.equal(savedDefaults.statusCode,200,savedDefaults.body);
+
     // Save Exa web search key and verify /v1/search/web becomes available immediately
     const putSearch = await app.inject({
       method: 'PUT',
@@ -89,6 +114,8 @@ test('runtime model and web search configs persist encrypted and hot-reload acro
     assert.equal(afterRestart.statusCode, 200);
     assert.equal(afterRestart.json().readiness.text, true);
     assert.equal(afterRestart.json().readiness.webSearch, true);
+    const preferred = (await app2.inject({method:'GET',url:'/v1/models',headers})).json().items.filter(item => item.preferred);
+    assert.deepEqual(Object.fromEntries(preferred.map(m => [m.kind,m.id])),defaults);
 
     // Delete config and verify immediate unload
     const del = await app2.inject({ method: 'DELETE', url: '/v1/settings/model-configs/deepseek-chat', headers });

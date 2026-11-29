@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { respond } from '../../前端设计审查/live-agent-dialogue.js';
-import { interpret, referencedChat } from '../../前端设计审查/live-agent-model.js';
+import { referencedChat } from '../../前端设计审查/live-agent-model.js';
 
 test('draft conversations reuse the selected product and keep a stable write ID across retries', async () => {
   const writes = [], thread = { messages: [] };
@@ -38,15 +38,21 @@ test('cancel and failed image rendering do not report an output or lose the edit
   assert.equal(thread.cover, null);
 });
 
-test('the model can propose a known operation but cannot introduce an endpoint', async () => {
-  const ctx = { api:async () => ({id:'model-task',state:'succeeded',result:{text:'{"action":"fetch","value":"/v1/settings"}'}}) };
-  await assert.rejects(interpret(ctx, [{role:'user',text:'请帮忙'}], () => {}), /支持范围/);
-  ctx.api = async (url, options) => {
+test('regular messages send recent conversation to the selected model and show the reply directly', async () => {
+  const thread = {messages:[
+    {role:'user',text:'我要做一款茶杯的主图。'}, {role:'assistant',text:'可以用浅木桌和自然侧光。'},
+    {role:'user',text:'那应该怎么布光？'},
+  ]};
+  const ctx = {api:async (url, options) => {
     assert.equal(url, '/v1/tasks');
     assert.equal(options.body.modelId, 'selected-model');
-    return {id:'model-task',state:'succeeded',result:{text:'{"action":"products","value":"夏季"}'}};
-  };
-  assert.deepEqual(await interpret(ctx, [{role:'user',text:'瞧瞧夏季的货品'}], () => {}, 'selected-model'), {action:'products',value:'夏季'});
+    const [system, ...history] = options.body.parameters.messages;
+    assert.match(system.content,/直接回答/);
+    assert.deepEqual(history, thread.messages.map(({role,text:content}) => ({role,content})));
+    return {id:'model-task',state:'succeeded',result:{text:'把柔光灯放在杯子左后方。'}};
+  }};
+  assert.deepEqual(await respond(ctx, thread, thread.messages.at(-1).text, {modelId:'selected-model'}),
+    {text:'把柔光灯放在杯子左后方。'});
 });
 
 test('gateway enhancement sends a real chat task without a named provider override', async () => {

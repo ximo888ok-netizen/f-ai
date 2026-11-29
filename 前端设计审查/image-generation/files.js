@@ -1,7 +1,7 @@
-import { h } from '../live-ui.js';
+import { h, path } from '../live-ui.js';
 import { uploadMedia } from '../live-workspace.js';
 
-const kinds = { products: ['商品图', 5], reference: ['参考图', 1] };
+const kinds = { products: ['参考图', 5], reference: ['风格参考图', 1] };
 
 export function quickUploadField(kind) {
   const [label, max] = kinds[kind];
@@ -11,7 +11,7 @@ export function quickUploadField(kind) {
     max + ' 张，每张 10 MiB</span></button><ul class="quick-photos" aria-label="已选' + label + '"></ul></div>';
 }
 
-export function bindQuickFiles(ctx, form, onChange, onError) {
+export function bindQuickFiles(ctx, form, onChange, onError, onSelect) {
   const entries = { products: [], reference: [] };
   let current = 'products';
   let locked = false;
@@ -28,17 +28,19 @@ export function bindQuickFiles(ctx, form, onChange, onError) {
       return;
     }
     if (max === 1) entries[kind].splice(0).forEach(entry => URL.revokeObjectURL(entry.url));
-    entries[kind].push(...files.map(file => ({ file, url: URL.createObjectURL(file) })));
+    entries[kind].push(...files.map(file => ({ file, name: file.name, url: URL.createObjectURL(file) })));
     render(kind);
+    onSelect();
   }
 
-  function render(kind) {
+  function render(kind, changed = true) {
     const list = form.querySelector('[data-quick-upload="' + kind + '"] ul');
     list.innerHTML = entries[kind].map((entry, index) =>
-      '<li><img src="' + h(entry.url) + '" alt=""><span title="' + h(entry.file.name) + '">' + h(entry.file.name) +
-      '</span><button type="button" data-remove-quick-file="' + index + '" aria-label="移除 ' + h(entry.file.name) +
+      '<li><img src="' + h(entry.url) + '" alt=""><span title="' + h(entry.name) + '">' + h(entry.name) +
+      '<small> · ' + (entry.id ? '已保存' : '已选，生成时上传') + '</small>' +
+      '</span><button type="button" data-remove-quick-file="' + index + '" aria-label="移除 ' + h(entry.name) +
       '">×</button></li>').join('');
-    onChange();
+    if (changed) onChange();
   }
 
   for (const kind of Object.keys(kinds)) {
@@ -77,7 +79,10 @@ export function bindQuickFiles(ctx, form, onChange, onError) {
 
   document.addEventListener('paste', event => {
     if (!ctx.active() || event.target.closest?.('textarea,input:not([type="file"]),[contenteditable]')) return;
-    const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/'));
+    const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/')).map(file => {
+      if (/\.(png|jpe?g)$/i.test(file.name) || !['image/png','image/jpeg'].includes(file.type)) return file;
+      return new File([file], '粘贴的参考图.' + (file.type === 'image/png' ? 'png' : 'jpg'), {type:file.type});
+    });
     if (!images.length) return;
     event.preventDefault();
     add(form.elements.useReference?.checked ? current : 'products', images);
@@ -88,7 +93,19 @@ export function bindQuickFiles(ctx, form, onChange, onError) {
 
   return {
     count: kind => entries[kind].length,
-    firstPreview: () => entries.products[0]?.url,
+    firstPreview: () => (entries.products[0] ?? entries.reference[0])?.url,
+    async useAsset(id) {
+      const target = '/v1/assets/' + path(id);
+      const asset = await ctx.api(target);
+      if (!['image/png','image/jpeg'].includes(asset.mediaType)) throw new Error('请使用 PNG 或 JPEG 图片。');
+      const response = await ctx.api(target + '/content', {raw:true});
+      const blob = await response.blob();
+      if (!ctx.active()) return;
+      if (entries.products.length >= kinds.products[1]) throw new Error('请移除一张参考图后重新打开成品。');
+      entries.products.unshift({id:asset.id, name:asset.name, url:URL.createObjectURL(blob)});
+      render('products');
+      onSelect();
+    },
     setLocked(value) {
       locked = value;
       if (value) for (const area of form.querySelectorAll('[data-drag-over]')) area.removeAttribute('data-drag-over');
@@ -101,8 +118,10 @@ export function bindQuickFiles(ctx, form, onChange, onError) {
         body.set('file', entry.file);
         const mode = { advanced: '高级模式', agent: 'Agent 生图', quick: '快速模式' }[form.dataset.imageMode];
         body.set('source', '图片生成 · ' + mode);
-        body.set('purpose', entries.reference.includes(entry) ? '风格参考图' : '商品主图输入');
+        const kind = entries.reference.includes(entry) ? 'reference' : 'products';
+        body.set('purpose', kind === 'reference' ? '风格参考图' : '图片生成参考图');
         entry.id = (await uploadMedia(ctx, body)).id;
+        if (ctx.active()) render(kind, false);
       }
       return selected.map(entry => entry.id);
     },

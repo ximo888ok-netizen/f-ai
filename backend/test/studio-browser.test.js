@@ -98,8 +98,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
       run: async (_task, payload) => {
         assert.match(payload.parameters.messages[1].content, /陶瓷杯/);
         const answer = '保留陶瓷杯原色，使用自然侧光表现釉面。';
-        const isAssistant = payload.parameters.messages[0].content.includes('意图解析器');
-        return { type: 'text', text: isAssistant ? JSON.stringify({ action: 'answer', value: answer }) : answer };
+        return { type: 'text', text: answer };
       },
     });
     const videoDelivery = ffmpeg && ffprobe ? createVideoDelivery({ ffmpeg, ffprobe, encoder: 'libx264' }) : null;
@@ -149,7 +148,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.locator('#chatStage .agent-composer').waitFor();
     await page.locator('#profile').click();
     await page.getByRole('link', { name: 'AI 加油站', exact: true }).click();
-    await page.getByText('100 可用积分', { exact: true }).waitFor();
+    await page.locator('[data-fuel-balance]').getByText('100', { exact: true }).waitFor();
     await page.locator('#profile').click();
     await page.getByRole('link', { name: '去邀约', exact: true }).click();
     await page.getByRole('heading', { name: '接受企业邀请' }).waitFor();
@@ -295,7 +294,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     const taskCreated = responseFor(page, 'POST', '/v1/tasks');
     await page.getByRole('button', { name: '发送消息', exact: true }).click();
     const modelTask = await (await taskCreated).json();
-    await page.locator('.agent-log').getByText('模型建议：保留陶瓷杯原色，使用自然侧光表现釉面。', { exact: true }).waitFor();
+    await page.locator('.agent-log').getByText('保留陶瓷杯原色，使用自然侧光表现釉面。', { exact: true }).waitFor();
     assert.equal((await read('/v1/tasks/' + modelTask.id)).state, 'succeeded');
     covered('新建任务提交、后台执行、浏览器显示结果（本地模型替身）');
 

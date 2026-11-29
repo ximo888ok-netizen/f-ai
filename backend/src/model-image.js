@@ -1,3 +1,4 @@
+import { imageSize } from 'image-size';
 import { mediaUrl, ProviderError } from './model-http.js';
 import { GeneratedFile } from './model-file.js';
 
@@ -5,6 +6,20 @@ export const supportsImageQuality = config => config.protocol === 'openai-images
   /^(?:gpt-image-|chatgpt-image-latest$)/.test(config.model);
 
 const imageSizes = { '1:1': '1024x1024', '4:3': '1280x960', '3:4': '960x1280', '16:9': '1280x720', '9:16': '720x1280' };
+const imageRejections = {
+  400: 'IMAGE_PROVIDER_INPUT_REJECTED', 422: 'IMAGE_PROVIDER_INPUT_REJECTED',
+  401: 'IMAGE_PROVIDER_AUTH', 403: 'IMAGE_PROVIDER_AUTH', 404: 'IMAGE_PROVIDER_ENDPOINT',
+  429: 'IMAGE_PROVIDER_THROTTLED',
+};
+
+function validateQwenReference(asset) {
+  const bytes = Buffer.from(asset.dataBase64, 'base64');
+  let dimensions;
+  try { dimensions = imageSize(bytes); } catch { throw new ProviderError('IMAGE_REFERENCE_INVALID'); }
+  const {width, height} = dimensions;
+  if (bytes.length > 10_000_000 || !width || !height || Math.max(width, height) > 8000 ||
+      Math.max(width / height, height / width) > 10) throw new ProviderError('IMAGE_REFERENCE_INVALID');
+}
 
 async function generateJsonImage(route, payload, call) {
   const { prompt, ratio, format } = payload.parameters;
@@ -27,7 +42,19 @@ async function generateJsonImage(route, payload, call) {
   return GeneratedFile.image(data?.data?.[0]?.b64_json, format === 'jpg' ? 'image/jpeg' : 'image/png');
 }
 
-export async function generateImage(route, payload, call) {
+export function generateImage(route, payload, call) {
+  if (route.protocol === 'qwen-image') payload.assets.forEach(validateQwenReference);
+  const request = async (...args) => {
+    try { return await call(...args); } catch (error) {
+      const code = error instanceof ProviderError && imageRejections[error.status];
+      if (code) throw new ProviderError(code, error.retryable, error.status);
+      throw error;
+    }
+  };
+  return generate(route, payload, request);
+}
+
+async function generate(route, payload, call) {
   const { prompt, ratio, format } = payload.parameters;
   const expected = format ? { png: 'image/png', jpg: 'image/jpeg' }[format] : undefined;
 

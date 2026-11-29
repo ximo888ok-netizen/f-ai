@@ -64,6 +64,7 @@ export async function provisionCredits(db, workspaceId, accountId, amount, refer
     const existing = await row(connection, "SELECT amount FROM ledger WHERE workspace_id = $1 AND account_id = $2 AND reference = $3 AND operation = 'credit'", [workspaceId, accountId, reference]);
     if (existing && existing.amount !== amount) throw new ApiError(409, 'CREDIT_REFERENCE_CONFLICT', 'Reference has another amount');
     if (!existing) {
+      if (locked.balance + amount > 2147483647) throw new ApiError(409, 'CREDIT_LIMIT_EXCEEDED', 'Wallet balance limit exceeded');
       await connection.query('UPDATE wallets SET balance = balance + $3 WHERE workspace_id = $1 AND account_id = $2', [workspaceId, accountId, amount]);
       await ledgerEntry(connection, workspaceId, accountId, reference, 'credit', amount);
     }
@@ -71,9 +72,23 @@ export async function provisionCredits(db, workspaceId, accountId, amount, refer
   });
 }
 
-export function registerWallet(app, db) {
-  route(app, 'GET', '/v1/credits/wallet', { tags, summary: 'Get current wallet' }, async request =>
-    row(db, 'SELECT ' + walletFields + ' FROM wallets WHERE workspace_id = $1 AND account_id = $2', [request.context.workspaceId, request.context.accountId]));
+export function registerWallet(app, db, localDesktopTestAccount = null) {
+  route(app, 'GET', '/v1/credits/wallet', { tags, summary: 'Get current wallet' }, async request => {
+    const { workspaceId, accountId } = request.context;
+    const wallet = await row(db, 'SELECT ' + walletFields + ' FROM wallets WHERE workspace_id = $1 AND account_id = $2', [workspaceId, accountId]);
+    return accountId === localDesktopTestAccount && wallet ? { ...wallet, localTestFunding: true } : wallet;
+  });
+
+  if (localDesktopTestAccount) route(app, 'POST', '/v1/credits/test-funding', {
+    tags, summary: 'Add test credits to the installed local test account',
+    body: object({ amount: integer(1, 100000), reference: uuid }),
+    accountRateLimit: 12,
+  }, async request => {
+    const { workspaceId, accountId } = request.context;
+    if (accountId !== localDesktopTestAccount) throw new ApiError(403, 'FORBIDDEN', 'Local test account required');
+    const { amount, reference } = request.body;
+    return provisionCredits(db, workspaceId, accountId, amount, 'desktop-test:' + reference);
+  });
 
   route(app, 'GET', '/v1/credits/limit', { tags, summary: 'Get own task spending limit, cost and reservations',
     response: {200: limitFields} }, request => creditLimit(db, request.context.workspaceId, request.context.accountId));

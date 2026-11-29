@@ -32,6 +32,19 @@ import { rightsPage } from './live-rights.js';
 import { mediaPage } from './live-media.js';
 
 const main = document.querySelector('#main');
+const desktopTestLogin = location.hostname === '127.0.0.1' && location.port === '18261' &&
+  new URLSearchParams(location.search).get('desktopTrial') === '1';
+if (desktopTestLogin && window.chrome?.webview) {
+  const controls = document.querySelector('[data-window-controls]');
+  if (controls) {
+    document.documentElement.dataset.nativeWindow = 'true';
+    controls.hidden = false;
+    controls.addEventListener('click', event => {
+      const button = event.target.closest('[data-window-command]');
+      if (button) window.chrome.webview.postMessage(button.dataset.windowCommand);
+    });
+  }
+}
 bindRecordSearch(main);
 document.querySelector('[data-about]').onclick = () => document.querySelector('#studio-about').showModal();
 const roleNames = { owner: '所有者', admin: '管理员', member: '成员' };
@@ -166,13 +179,26 @@ function viewContext(controller, routeArgs, section) {
   const selected = workspace;
   const session = identity;
   const active = () => !controller.signal.aborted;
+  const pendingReads = new Map();
+  function api(url, options) {
+    const scoped = { signal: controller.signal, workspaceId: selected?.id, ...options, accountId: session?.account.id ?? null };
+    if (options) {
+      if (options.method && options.method !== 'GET') pendingReads.clear();
+      return request(url, scoped);
+    }
+    if (pendingReads.has(url)) return pendingReads.get(url);
+    const result = request(url, scoped).finally(() => {
+      if (pendingReads.get(url) === result) pendingReads.delete(url);
+    });
+    pendingReads.set(url, result);
+    return result;
+  }
   const ctx = {
     args: routeArgs, section, workspaces: session?.workspaces ?? [], workspace: selected, account: session?.account, active, signal: controller.signal,
     navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => id !== 'admin').map(([id,[label]])=>[label,id])),
     manager: selected?.role === 'owner' || selected?.role === 'admin',
     enterprise: selected?.kind === 'enterprise',
-    api: (url, options) => request(url, { signal: controller.signal, workspaceId: selected?.id,
-      ...options, accountId: session?.account.id ?? null }),
+    api,
     all: url => getAll(ctx, url),
     html: body => {
       if (!active()) return;
@@ -226,7 +252,7 @@ function authPage(ctx) {
   mountStudioAuth(ctx, main, false, session => {
     setIdentity(session);
     ctx.reload();
-  });
+  }, desktopTestLogin);
 }
 
 async function render() {
@@ -272,10 +298,6 @@ async function start() {
     try { setIdentity(await request('/v1/auth/me', { auth: false })); }
     catch (error) {
       if (error.status !== 401) throw error;
-      if (callback.searchParams.get('desktopTrial') === '1') {
-        try { setIdentity(await request('/v1/auth/desktop-trial', { auth: false, method: 'POST' })); }
-        catch (trialError) { if (trialError.code !== 'EXISTING_ACCOUNTS') throw trialError; }
-      }
     }
     if (oauthState && (oauthCode || oauthError)) {
       if (oauthError) toast('平台授权已取消。');

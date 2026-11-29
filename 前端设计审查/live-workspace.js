@@ -185,12 +185,31 @@ const operations = { credit:'入账', reserve:'预占', release:'释放', settle
 async function account(ctx) {
   const [wallet, ledger, roster, spending] = await Promise.all([ctx.api('/v1/credits/wallet'), ctx.all('/v1/credits/ledger'), members(ctx), ctx.api('/v1/credits/limit')]);
   const recipients = roster.filter(member => member.id !== ctx.account.id);
-  ctx.html(heading('AI 加油站', '查看工作区积分额度、消费与分配记录。') + grid(panel('当前账号', item(ctx.account.displayName, ctx.account.email, action('退出登录', 'logout'))),
-    panel('积分钱包', item(wallet.available + ' 可用积分', '总额 ' + wallet.balance + ' · 预占 ' + wallet.reserved) + notice('累计任务消费 '+spending.spent+' · 额度上限 '+(spending.limit ?? '不限')) + notice('当前部署未配置在线充值。')),
-    ...(recipients.length ? [panel('分配积分', form('allocate', pickMember(recipients) +
-      field('积分数量', input('amount', 'type="number" min="1" max="1000000" required')), '确认分配'))] : [])) +
-    panel('积分流水', list(ledger, entry => item((operations[entry.operation] ?? entry.operation) + ' · ' + entry.amount, date(entry.createdAt) + ' · ' + entry.reference))));
+  const testing = wallet.localTestFunding === true;
+  ctx.html('<section class="fuel-page">' + heading('AI 加油站', '查看余额、任务消费和积分流水。') +
+    '<div class="fuel-summary"><section><h2>可用积分</h2><p class="fuel-balance" data-fuel-balance>' +
+    h(wallet.available.toLocaleString('zh-CN')) + '</p><dl class="fuel-numbers">' +
+    '<div><dt>总额</dt><dd>' + h(wallet.balance) + '</dd></div><div><dt>预占</dt><dd>' + h(wallet.reserved) + '</dd></div>' +
+    '<div><dt>累计消费</dt><dd>' + h(spending.spent) + '</dd></div><div><dt>额度上限</dt><dd>' + h(spending.limit ?? '不限') + '</dd></div></dl></section>' +
+    '<section class="fuel-controls"><h2>' + (testing ? '给自己加测试积分' : '当前账号') + '</h2>' +
+    (testing ? form('test-credit', field('积分数量', input('amount', 'type="number" min="1" max="100000" step="1" value="100" required')), '增加积分') :
+      notice('当前部署未配置在线充值。')) +
+    '<div class="fuel-account"><span>' + h(ctx.account.displayName) + '</span>' + action('退出登录', 'logout') + '</div></section></div>' +
+    (recipients.length ? '<section class="fuel-ledger"><h2>分配积分</h2>' + form('allocate', pickMember(recipients) +
+      field('积分数量', input('amount', 'type="number" min="1" max="1000000" required')), '确认分配') + '</section>' : '') +
+    '<section class="fuel-ledger"><h2>积分流水</h2>' + list(ledger, entry => item(
+      (entry.operation === 'credit' && entry.reference.startsWith('desktop-test:') ? '本机测试入账' : operations[entry.operation] ?? entry.operation) +
+      ' · ' + entry.amount, date(entry.createdAt))) + '</section></section>');
   ctx.click('logout', ctx.logout);
+  let pendingTestCredit;
+  ctx.submit('test-credit', async data => {
+    const amount = Number(data.get('amount'));
+    if (!pendingTestCredit || pendingTestCredit.amount !== amount) pendingTestCredit = { amount, reference: uid() };
+    await post(ctx, '/v1/credits/test-funding', pendingTestCredit);
+    pendingTestCredit = null;
+    toast('已增加 ' + amount + ' 测试积分。');
+    ctx.reload();
+  });
   let previous;
   ctx.submit('allocate', async data => {
     const values = { memberId: data.get('memberId'), amount: Number(data.get('amount')) };

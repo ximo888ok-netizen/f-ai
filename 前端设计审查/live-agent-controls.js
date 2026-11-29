@@ -1,9 +1,11 @@
-import { h, modelLabel } from './live-ui.js';
+import { h } from './live-ui.js';
 import { onModelAdded } from './workspace-updates.js';
 import { studioIcon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
 import { describeError } from './studio-errors.js';
 import { contextPicker, bindContextPicker } from './live-agent-picker.js';
+
+const modelName = model => model?.model || model?.name || '暂无可用模型';
 
 export function agentControls() {
   return '<div class="composer-references" hidden></div><div class="agent-bar">' + contextPicker() +
@@ -12,7 +14,7 @@ export function agentControls() {
     studioIcon('capabilities') + '<span>强化提示词</span></button>' +
     '<button type="button" class="smallbtn composer-model" popovertarget="composer-models">选择模型</button>' +
     '<section id="composer-models" class="studio-popover composer-popover composer-models" popover aria-label="选择对话模型">' +
-    '<div class="popover-heading"><strong>对话模型</strong><span data-model-note role="status">正在读取模型…</span></div>' +
+    '<div class="popover-heading" data-model-note role="status">正在读取模型…</div>' +
     '<div data-model-options></div></section>' +
     '<button class="primary agent-send" type="submit" aria-label="发送消息" disabled>' +
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-5 5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
@@ -33,8 +35,8 @@ export function bindAgentControls(view, ctx, callbacks) {
   }
   function choose(model) {
     selected = model;
-    trigger.textContent = model?.name || model?.model || '暂无可用模型';
-    trigger.title = model ? modelLabel(model) : '查看对话模型';
+    trigger.textContent = modelName(model);
+    trigger.title = modelName(model);
     for (const item of options.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.modelId === (model?.id ?? '')));
     refresh();
   }
@@ -45,10 +47,11 @@ export function bindAgentControls(view, ctx, callbacks) {
     if (available && !models.length) {
       models = [{id:null, model:'工作区网关'}];
     }
-    options.innerHTML = models.map(m => '<button type="button" title="' + h(modelLabel(m)) + '" data-model-id="' + h(m.id ?? '') + '"><span>' + h(m.name || m.model) + '</span>' +
-      (m.id && m.id !== m.model ? '<small>' + h(m.id) + '</small>' : '') + '</button>').join('');
+    options.innerHTML = models.map(m => '<button type="button" title="' + h(modelName(m)) + '" data-model-id="' + h(m.id ?? '') +
+      '"><span>' + h(modelName(m)) + '</span></button>').join('');
     note.textContent = models.length ? '' : '当前工作区尚未启用对话模型。';
-    choose(models.find(m => m.id === selected?.id) ?? models[0]);
+    note.hidden = models.length > 0;
+    choose(models.find(m => m.id === selected?.id) ?? models.find(m => m.preferred) ?? models[0]);
     position();
   }
   onModelAdded(ctx, showModels, () => busy);
@@ -58,6 +61,7 @@ export function bindAgentControls(view, ctx, callbacks) {
     choose(undefined);
     trigger.textContent = '模型加载失败';
     note.textContent = describeError(error);
+    note.hidden = false;
     position();
   });
   options.addEventListener('click', event => {
@@ -74,7 +78,7 @@ export function bindAgentControls(view, ctx, callbacks) {
   });
   return {
     ready, selection: () => ({model: Boolean(selected), modelId:selected?.id}),
-    reset: () => choose(models[0]),
+    reset: () => choose(models.find(m => m.preferred) ?? models[0]),
     references(entries) {
       references.hidden = !entries.length;
       references.innerHTML = entries.map((r,i) => '<button class="smallbtn" type="button" aria-label="移除引用 ' + h(r.name) +

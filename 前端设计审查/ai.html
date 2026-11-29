@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-material="white"><head>
+<html lang="zh-CN" data-material="white" data-compact-theme><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>寰球 AI 生态平台 · 流动玻璃工作台</title><link rel="icon" href="data:,"><script src="/studio/themes.js"></script>
 <style>@import url("/studio/studio.css") layer(business);
@@ -95,7 +95,6 @@
           <span>寰球 AI</span>
         </a>
         <nav class="menubar" aria-label="快捷菜单">
-          <button class="menu-item" aria-controls="material-overlay" aria-expanded="false" data-theme-open="" data-fixed-label="">外观(V)</button>
           <button class="menu-item" data-about="">关于(A)</button>
         </nav>
       </div>
@@ -134,15 +133,22 @@
           <span class="credit-unit" style="color:var(--text-tertiary);font-size:var(--caption-size)">积分</span>
         </a>
 
-        <button class="material-trigger" aria-controls="material-overlay" aria-expanded="false" title="调节流动速度与玻璃材质" data-theme-open="">
-          <svg width="15" height="15" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h7m4 0h7M3 12h11m4 0h3M3 18h3m4 0h11"></path><circle cx="12" cy="6" r="2"></circle><circle cx="16" cy="12" r="2"></circle><circle cx="8" cy="18" r="2"></circle></svg>
-          <span>材质</span>
-        </button>
 
         <a class="icon-btn" title="站内消息中心" href="#inbox" data-shell-inbox="" hidden="">
           <svg width="16" height="16" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
           <span class="badge-dot" id="notifyBadge" hidden=""></span>
         </a>
+        <div class="desktop-window-controls" data-window-controls aria-label="窗口操作" hidden>
+          <button type="button" data-window-command="minimize" aria-label="最小化" title="最小化">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7h8"/></svg>
+          </button>
+          <button type="button" data-window-command="maximize" aria-label="最大化或还原" title="最大化或还原">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5h7v7h-7z"/></svg>
+          </button>
+          <button type="button" data-window-command="close" aria-label="关闭窗口" title="关闭窗口">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7l-7 7"/></svg>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -215,7 +221,6 @@
           <a href="#team">去邀约</a>
           <a href="#account" class="account-balance" data-account-balance></a>
           <a href="#settings">设置与诊断</a>
-          <button type="button" data-account-appearance>外观与壁纸</button>
           <a href="#resources/memory/personal">个人记忆</a>
           <a href="#settings/feedback">意见反馈</a>
           <a href="#inbox">消息中心</a>
@@ -438,68 +443,7 @@
 
               <div class="glass-card result-panel stagger-card"><div class="panel-header"><h2>生成结果</h2><div class="live-row"><a class="smallbtn" href="#psd">PSD 分层设计</a><a class="smallbtn" href="#tasks">任务记录</a></div></div><div data-tool-results="">正在读取最近任务…</div></div>
             </div>
-          </div></template><aside class="glass-overlay" id="material-overlay" role="dialog" aria-labelledby="mat-title" popover="auto" tabindex="-1">
-    <div class="mat-heading">
-      <h2 id="mat-title">玻璃材质与流光</h2>
-      <button type="button" data-native-reset="">重置</button>
-    </div>
-
-    <div class="theme-strip mat-theme" role="group" aria-label="玻璃主题">
-      <button type="button" class="theme-choice" data-scheme="dark" aria-pressed="false" data-glass-preset="black">
-        <i class="material-dot black" aria-hidden="true"></i><span>黑曜</span>
-      </button>
-      <button type="button" class="theme-choice" data-scheme="gray" aria-pressed="false" data-glass-preset="gray">
-        <i class="material-dot gray" aria-hidden="true"></i><span>雾灰</span>
-      </button>
-      <button type="button" class="theme-choice active" data-scheme="white" aria-pressed="true" data-glass-preset="white">
-        <i class="material-dot white" aria-hidden="true"></i><span>银白</span>
-      </button>
-    </div>
-
-    <div class="mat-field">
-      <div class="mat-field-label">
-        <label for="mat-speed">流动速度 <small lang="en">Flow Speed</small></label>
-        <output for="mat-speed" id="mat-out-speed">1.0x</output>
-      </div>
-      <input id="mat-speed" type="range" min="0" max="2.5" step="0.1" value="1.0">
-      <div class="mat-limits" aria-hidden="true"><span>0.0x 静止</span><span>2.5x</span></div>
-    </div>
-
-    <div class="mat-field">
-      <div class="mat-field-label">
-        <label for="mat-blur">模糊半径 <small lang="en">Blur</small></label>
-        <output for="mat-blur" id="mat-out-blur">28px</output>
-      </div>
-      <input id="mat-blur" type="range" min="0" max="40" step="1" value="28">
-      <div class="mat-limits" aria-hidden="true"><span>0px</span><span>40px</span></div>
-    </div>
-
-    <div class="mat-field">
-      <div class="mat-field-label">
-        <label for="mat-alpha">玻璃浓度 <small lang="en">Opacity</small></label>
-        <output for="mat-alpha" id="mat-out-alpha">0.50</output>
-      </div>
-      <input id="mat-alpha" type="range" min="0.15" max="0.88" step="0.01" value="0.50">
-      <div class="mat-limits" aria-hidden="true"><span>0.15</span><span>0.88</span></div>
-    </div>
-
-    <div class="mat-field">
-      <div class="mat-field-label">
-        <label for="mat-sat">背景饱和度 <small lang="en">Saturate</small></label>
-        <output for="mat-sat" id="mat-out-sat">185%</output>
-      </div>
-      <input id="mat-sat" type="range" min="100" max="220" step="1" value="185">
-      <div class="mat-limits" aria-hidden="true"><span>100%</span><span>220%</span></div>
-    </div>
-
-    <label class="mat-shadow" for="mat-shadow">
-      <span>标题光学微阴影</span>
-      <span class="mat-shadow-control">
-        <input id="mat-shadow" type="checkbox" role="switch" checked>
-        <span class="apple-switch" aria-hidden="true"></span>
-      </span>
-    </label>
-  <div class="mat-actions"><button data-more-appearance type="button" class="btn">更多外观与壁纸</button><button data-motion-toggle type="button" class="btn"><span>暂停动效</span></button></div></aside>
+          </div></template>
 <dialog class="ui-dialog" id="studio-about" aria-labelledby="studio-about-title"><header class="ui-dialog-header"><h2 id="studio-about-title">关于寰球 AI</h2></header><div class="ui-dialog-body"><p>电商工作台连接当前工作区的商品、素材、任务与插件。</p></div><form method="dialog" class="ui-dialog-footer"><button class="primary">关闭</button></form></dialog>
 <div id="live" class="toast" role="status"></div>
 <noscript>请启用 JavaScript 后打开工作台。</noscript>

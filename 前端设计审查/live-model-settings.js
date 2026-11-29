@@ -41,6 +41,20 @@ const kindLabels = {
 };
 
 const streamingProtocols = new Set(['chat-completions', 'responses', 'anthropic-messages', 'gemini-content']);
+const defaultKinds = [
+  ['text','默认文字模型','model.chat'], ['image','默认图片模型','image.main-image'], ['video','默认视频模型','video.compose'],
+];
+
+function defaultFields(models, defaults) {
+  return defaultKinds.map(([kind, label, capability]) => {
+    const options = models.filter(model => model.kind === kind && model.capabilities.includes(capability))
+      .map(model => [model.id, model.model + ' · ' + (protocolLabels[model.protocol] ?? model.protocol)]);
+    if (defaults[kind] && !options.some(([id]) => id === defaults[kind])) {
+      options.unshift([defaults[kind], '原默认模型已停用，请改选']);
+    }
+    return field(label, select(kind, [['','自动选择可用模型'], ...options], defaults[kind] ?? ''));
+  }).join('');
+}
 
 function readinessSummary(readiness) {
   const slots = [
@@ -68,6 +82,7 @@ function renderSavedList(items) {
       meta,
       '<div class="live-row">' +
         action('测试连通', 'model-test', entry.id) +
+        (!entry.id.startsWith('auto-') && entry.kind !== 'search' ? action('获取模型', 'model-discover-saved', entry.id) : '') +
         action('编辑', 'model-edit', entry.id) +
         action('删除', 'model-delete', entry.id) +
       '</div><output class="live-muted" role="status" data-model-test-out="' + h(entry.id) + '"></output>'
@@ -89,14 +104,17 @@ export function modelSettingsPanel() {
   ) + '</div>';
 }
 
-export async function bindModelSettings(ctx) {
+export async function bindModelSettings(ctx, initialDefaults = {}) {
   const host = document.querySelector('[data-model-settings-host]');
   if (!host || !ctx.manager) return;
+  let discoveryMessage = '';
+  let discovering = false;
+  let defaults = initialDefaults;
 
   async function paint(editing = null) {
-    let data;
+    let data, directory;
     try {
-      data = await ctx.api('/v1/settings/model-configs');
+      [data, directory] = await Promise.all([ctx.api('/v1/settings/model-configs'), ctx.api('/v1/models')]);
     } catch (error) {
       if (ctx.active()) host.innerHTML = notice('无法读取模型配置：' + describeError(error));
       return;
@@ -116,10 +134,25 @@ export async function bindModelSettings(ctx) {
       keyHint: '',
     };
 
+    const manual = data.items.filter(item => !item.id.startsWith('auto-'));
+    const discovered = data.items.filter(item => item.id.startsWith('auto-'));
     host.innerHTML =
       readinessSummary(data.readiness) +
+      '<h3>默认生成模型</h3>' +
+      form('model-defaults', defaultFields(directory.items, defaults), '保存默认模型') +
+      '<output class="live-muted" role="status" data-model-default-status></output>' +
+      '<h3>自动获取模型</h3>' +
+      form('discover-models',
+        field('供应商 API 地址', input('baseUrl', 'type="url" required maxlength="500" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"')) +
+        field('API Key', input('apiKey', 'type="password" maxlength="512" autocomplete="new-password"')) +
+        field('接口协议', select('protocol', [
+          ['chat-completions', '自动识别 / OpenAI 兼容'], ['ollama-chat', '本机 Ollama'],
+        ])), '获取并启用模型') +
+      '<output class="live-muted" role="status" data-discovery-status>' + h(discoveryMessage) + '</output>' +
       '<h3>已配置接口</h3>' +
-      renderSavedList(data.items) +
+      renderSavedList(manual) +
+      (discovered.length ? '<details class="live-fold"><summary>自动获取的模型（' + discovered.length + '）</summary>' +
+        renderSavedList(discovered) + '</details>' : '') +
       renderBuiltinList(data.builtin ?? []) +
       '<h3>' + (editing ? '编辑配置：' + h(editing.id) : '新增或更新模型 / 检索 API') + '</h3>' +
       field('快速套用预设模板', select('preset', [
@@ -143,6 +176,57 @@ export async function bindModelSettings(ctx) {
     const formEl = host.querySelector('[data-form="runtime-model"]');
     const presetSelect = host.querySelector('select[name="preset"]');
     const statusEl = host.querySelector('[data-model-form-status]');
+    const defaultForm = host.querySelector('[data-form="model-defaults"]');
+    const defaultStatus = host.querySelector('[data-model-default-status]');
+    defaultForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = defaultForm.querySelector('button');
+      if (button.disabled) return;
+      button.disabled = true;
+      defaultStatus.textContent = '正在保存默认模型…';
+      try {
+        const body = Object.fromEntries([...new FormData(defaultForm)].map(([kind, id]) => [kind, id || null]));
+        const saved = await ctx.api('/v1/settings/model-defaults', { method: 'PUT', body });
+        defaults = saved.defaults;
+        if (ctx.active()) defaultStatus.textContent = '已保存。新任务和重新打开工作台时均会使用该设置。';
+      } catch (error) {
+        if (ctx.active()) defaultStatus.textContent = describeError(error);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    const discoveryForm = host.querySelector('[data-form="discover-models"]');
+    const discoveryStatus = host.querySelector('[data-discovery-status]');
+    async function discover(body, button) {
+      if (discovering) return;
+      discovering = true;
+      button.disabled = true;
+      discoveryStatus.textContent = '正在获取供应商的模型列表…';
+      try {
+        const result = await ctx.api('/v1/settings/model-configs/discover', { method: 'POST', body });
+        const kinds = [['文字', result.byKind.text], ['图片', result.byKind.image], ['视频', result.byKind.video]];
+        discoveryMessage = kinds.map(([label, count]) => label + (count ? ' ' + count + ' 个' : '未发现可接入模型')).join(' · ') +
+          (result.retired ? '。已停用 ' + result.retired + ' 个不再列出的自动配置。' : '。') +
+          (result.unsupported ? '有 ' + result.unsupported + ' 个条目的接口协议尚未识别。' : '');
+        if (ctx.active()) {
+          toast(discoveryMessage);
+          await paint();
+        }
+      } catch (error) {
+        if (ctx.active()) discoveryStatus.textContent = describeError(error);
+      } finally {
+        discovering = false;
+        button.disabled = false;
+      }
+    }
+    discoveryForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const body = Object.fromEntries(new FormData(discoveryForm));
+      void discover(body, discoveryForm.querySelector('button'));
+    });
+    host.querySelectorAll('[data-model-discover-saved]').forEach(button => {
+      button.addEventListener('click', () => { void discover({ sourceId: button.dataset.modelDiscoverSaved }, button); });
+    });
 
     if (presetSelect) {
       presetSelect.addEventListener('change', () => {

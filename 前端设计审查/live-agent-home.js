@@ -197,21 +197,26 @@ export async function agentHome(ctx) {
     input.value = ''; thread.input = '';
     append({ role:'user', text }); sync(); log.scrollTop = log.scrollHeight;
     status.textContent = '正在处理…';
+    let failure = '';
     try {
       await controls.ready;
       if (!ctx.active()) return;
       const response = await respond(ctx, thread, text, { ...controls.selection(),
-        onTask: id => {
-          if (ctx.active()) append({ role:'assistant', text:'正在理解你的请求。', items:[{ title:'查看模型任务', route:'tasks/' + encodeURIComponent(id) }] });
-        } });
+        onTask: () => { if (ctx.active()) status.textContent = '模型正在回复…'; } });
       if (ctx.active()) {
         append({ role:'assistant', ...response });
         if (response.navigateTo) ctx.go(response.navigateTo);
       }
     } catch (error) {
-      if (ctx.active()) append({ role:'assistant', text:'操作未完成。' + describeError(error) });
+      if (ctx.active()) {
+        failure = '回复失败。' + describeError(error);
+        input.value = text;
+        thread.input = text;
+        thread.messages.pop();
+        log.lastElementChild?.remove();
+      }
     } finally {
-      if (ctx.active()) { busy = false; thread.inFlight = false; status.textContent = ''; buttons(); sync(); persist(); log.scrollTop = log.scrollHeight; }
+      if (ctx.active()) { busy = false; thread.inFlight = false; status.textContent = failure; buttons(); sync(); persist(); log.scrollTop = log.scrollHeight; }
     }
   }
   form.addEventListener('submit', event => { event.preventDefault(); void submit(input.value.trim()); });

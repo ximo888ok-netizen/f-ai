@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { row, rows } from './db.js';
@@ -7,6 +7,7 @@ import { modelBaseUrl, ProviderError, requestUpstream } from './model-http.js';
 import { createModelAdapter, modelIdSchema, supportedProtocols } from './models.js';
 import { supportsTextStream } from './model-stream.js';
 import { createExaSearch } from './web-search.js';
+import { cleanCatalogUrl, discoverRuntimeModels } from './runtime-model-discovery.js';
 
 const tags = ['Runtime models'];
 const root = '/v1/settings/model-configs';
@@ -171,6 +172,49 @@ function computeReadiness(providers, webSearchRegistry, workspaceId) {
   };
 }
 
+const configColumns = 'workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at';
+const fingerprint = value => createHash('sha256').update(value).digest('hex');
+
+async function importModelCatalog(db, providers, vault, webSearchRegistry, workspaceId, base, key, keyHeader, definitions) {
+  const prefix = 'auto-' + fingerprint(workspaceId.toLowerCase() + '|' + base.href).slice(0, 12) + '-';
+  const imported = definitions.map(definition => ({
+    ...definition,
+    id: prefix + fingerprint(definition.protocol + '|' + definition.model).slice(0, 18),
+    streamText: supportsTextStream(definition.protocol),
+    apiKeyHeader: keyHeader || undefined,
+  }));
+  for (const definition of imported) createModelAdapter(definition, { key, workspaceId, runtime: true });
+  const { saved, retired } = await db.transaction(async tx => {
+    const existing = await rows(tx, `SELECT ${configColumns} FROM workspace_model_configs
+      WHERE workspace_id=$1 FOR UPDATE`, [workspaceId]);
+    const manual = new Set(existing.filter(item => !item.id.startsWith(prefix))
+      .map(item => [item.protocol, item.model, cleanCatalogUrl(item.base_url).href].join('|')));
+    const saved = [];
+    for (const item of imported) {
+      if (manual.has([item.protocol, item.model, item.baseUrl].join('|'))) continue;
+      const cipher = key ? vault.seal(scopeFor(workspaceId, item.id), key) : null;
+      saved.push(await row(tx, `INSERT INTO workspace_model_configs
+        (workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now())
+        ON CONFLICT (workspace_id,id) DO UPDATE SET
+          protocol=EXCLUDED.protocol, model=EXCLUDED.model, base_url=EXCLUDED.base_url,
+          api_key_cipher=EXCLUDED.api_key_cipher, key_hint=EXCLUDED.key_hint,
+          stream_text=EXCLUDED.stream_text, api_key_header=EXCLUDED.api_key_header, enabled=true, updated_at=now()
+        RETURNING ${configColumns}`,
+      [workspaceId, item.id, item.protocol, item.model, item.baseUrl, cipher, maskKey(key), item.streamText, keyHeader || null]));
+    }
+    const present = new Set(saved.map(item => item.id));
+    const retired = [];
+    for (const item of existing.filter(item => item.enabled && item.id.startsWith(prefix) && !present.has(item.id))) {
+      retired.push(await row(tx, `UPDATE workspace_model_configs SET enabled=false, updated_at=now()
+        WHERE workspace_id=$1 AND id=$2 RETURNING ${configColumns}`, [workspaceId, item.id]));
+    }
+    return { saved, retired };
+  });
+  for (const record of [...saved, ...retired]) applyRuntimeRow(providers, webSearchRegistry, vault, record);
+  return { saved: saved.length, retired: retired.length, readiness: computeReadiness(providers, webSearchRegistry, workspaceId) };
+}
+
 async function probeConfig(record, key) {
   if (record.protocol === searchProtocol) {
     if (!key) throw invalid('请先填写 Exa API Key');
@@ -252,6 +296,48 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
       readiness: computeReadiness(providers, webSearchRegistry, workspaceId),
       presets: modelPresets,
     };
+  });
+
+  route(app, 'POST', root + '/discover', {
+    ...options,
+    accountRateLimit: 8,
+    summary: 'Read the configured supplier catalog and register recognized models',
+    body: object({
+      sourceId: modelIdSchema,
+      baseUrl: text(500),
+      apiKey: text(512, 0),
+      protocol: choice(...validProtocols),
+      apiKeyHeader: choice('', 'api-key'),
+      save: bool,
+    }, []),
+  }, async request => {
+    const { workspaceId } = request.context;
+    const { sourceId, save = true } = request.body;
+    let { baseUrl, apiKey = '', protocol = 'chat-completions', apiKeyHeader = '' } = request.body;
+    if (sourceId) {
+      const source = await row(db, `SELECT ${configColumns} FROM workspace_model_configs WHERE workspace_id=$1 AND id=$2`, [workspaceId, sourceId]);
+      if (!source) throw notFound('Model configuration');
+      if (baseUrl || apiKey) throw invalid('已有密钥只能用于原配置的 API 地址。');
+      baseUrl = source.base_url;
+      protocol = source.protocol;
+      apiKeyHeader = source.api_key_header ?? '';
+      try {
+        apiKey = source.api_key_cipher ? vault.open(scopeFor(workspaceId, sourceId), source.api_key_cipher) : '';
+      } catch {
+        throw new ApiError(409, 'MODEL_KEY_UNREADABLE', '请重新保存本机 API 密钥后再获取模型。');
+      }
+    }
+    if (!baseUrl || protocol === searchProtocol) throw invalid('请选择文字、图片或视频供应商，并填写 API 根地址。');
+    const base = cleanCatalogUrl(baseUrl);
+    const { loopback } = modelBaseUrl(base.href);
+    const key = apiKey.trim();
+    if (!key && !loopback) throw invalid('请先填写供应商 API Key。');
+    const { definitions, count, unsupported } = await discoverRuntimeModels(base, key, protocol, apiKeyHeader);
+    const byKind = { text: 0, image: 0, video: 0 };
+    for (const definition of definitions) byKind[kindFor(definition.protocol)]++;
+    const result = save ? await importModelCatalog(db, providers, vault, webSearchRegistry, workspaceId, base, key, apiKeyHeader, definitions)
+      : { saved: 0, retired: 0, readiness: computeReadiness(providers, webSearchRegistry, workspaceId) };
+    return { ...result, byKind, count, unsupported, models: definitions };
   });
 
   route(app, 'PUT', root + '/:id', {

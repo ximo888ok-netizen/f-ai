@@ -2,6 +2,7 @@
 const StudioGlass = (() => {
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const desktop = location.hostname === '127.0.0.1' && new URLSearchParams(location.search).get('desktopTrial') === '1';
   const key = 'fai.studio.motion';
   let preferred;
   try { preferred = localStorage.getItem(key); } catch { /* Storage can be disabled for files. */ }
@@ -52,7 +53,9 @@ const StudioGlass = (() => {
     const id = 'refraction-'+w+'-'+h+'-'+Math.round(radius)+'-'+blur;
     if (!lenses.has(id)) {
       const canvas = document.createElement('canvas');
-      const scale=Math.min(1,400/Math.max(w,h),Math.sqrt(44000/(w*h)));
+      const maxSide = desktop ? 220 : 400;
+      const maxPixels = desktop ? 16000 : 44000;
+      const scale=Math.min(1,maxSide/Math.max(w,h),Math.sqrt(maxPixels/(w*h)));
       const mw=Math.max(1,Math.round(w*scale)),mh=Math.max(1,Math.round(h*scale));
       canvas.width=mw; canvas.height=mh;
       const ctx=canvas.getContext('2d');
@@ -89,7 +92,8 @@ const StudioGlass = (() => {
       filter.append(image, frost, displacement, mask, rim, combined);
       definitions.append(filter);lenses.set(id,filter);
     }
-    element.style.setProperty('--edge-filter','url("#'+id+'")');
+    const filter = 'url("#'+id+'")';
+    if (element.style.getPropertyValue('--edge-filter') !== filter) element.style.setProperty('--edge-filter',filter);
     return id;
   }
   function refresh() {
@@ -131,13 +135,13 @@ const StudioGlass = (() => {
     for (const element of sized) if (!observed.has(element)) { observed.add(element); observer.observe(element); }
   }
   function schedule(){
-    if(layoutFrame) return;
+    if(layoutFrame || document.hidden) return;
     layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;refresh();});
   }
   const observer=new ResizeObserver(schedule);
   new MutationObserver(schedule).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
   window.addEventListener('resize',schedule);
-  document.addEventListener('visibilitychange',syncMotion);
+  document.addEventListener('visibilitychange',()=>{syncMotion();schedule();});
   reduced.addEventListener('change',()=>{preferred=null;try{localStorage.removeItem(key);}catch{}syncMotion();});
   window.applyStudioMotion = setting => {
     preferred = setting === 'on' || setting === 'off' ? setting : null;

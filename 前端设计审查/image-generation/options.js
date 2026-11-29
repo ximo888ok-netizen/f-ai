@@ -39,16 +39,18 @@ function nearestRatio(width, height) {
   });
 }
 
-export function quickPrompt(values, includeReference, imageType) {
+export function quickPrompt(values, includeReference, imageType, hasProduct) {
   const style = values.style === '自定义' ? values.customStyle?.trim() || '按自定义风格要求' : values.style;
   const size = values.size === 'custom' ? values.width + '×' + values.height : values.size.replace('x', '×');
   const brief = [
-    '根据提供的商品图片，生成一张适合「' + values.platform + '」平台、面向「' + values.region + '」市场的电商商品图。',
+    (values.notes?.trim() ? '用户要求：' + values.notes.trim() : ''),
+    '生成一张适合「' + values.platform + '」平台、面向「' + values.region + '」市场的电商商品图。',
     '画面文字使用' + values.language + '，目标尺寸为 ' + size + ' 像素。主图类型为「' + imageType + '」，风格为「' + style + '」。',
     typeNotes[imageTypes.indexOf(imageType)],
-    '画质要求：' + qualityNotes[Number(values.quality)] + '。保留商品的真实外形、颜色、包装和标识。',
+    '画质要求：' + qualityNotes[Number(values.quality)] + '。',
+    hasProduct ? '结合输入中的商品参考图，保留用户未要求修改的外形、颜色、包装和标识。' : '',
     values.price === 'yes' ? '可预留价格区域，只有在追加要求明确提供价格时才显示具体金额。' : '画面不包含价格、货币符号或折扣金额。',
-    includeReference ? '最后一张输入图仅供参考光线、构图和视觉风格，以其他输入中的商品为主体。' : '',
+    includeReference ? '最后一张输入图仅供参考光线、构图和视觉风格，以' + (hasProduct ? '其他输入中的商品' : '用户描述的商品') + '为主体。' : '',
     '输出独立成图，避免拼图、多宫格、水印和与商品无关的文字。',
   ];
   return brief.filter(Boolean).join('\n');
@@ -68,7 +70,7 @@ function imageCount(values) {
   return count;
 }
 
-export function quickRecipes(values, includeReference) {
+export function quickRecipes(values, includeReference, hasProduct) {
   const { width, height, ratio } = requestedSize(values);
   if (values.style === '自定义' && !values.customStyle?.trim()) throw new Error('请输入自定义风格。');
   const kinds = values.quantity === 'suite' ? imageTypes : Array.from({ length: imageCount(values) }, () => values.imageType);
@@ -77,7 +79,7 @@ export function quickRecipes(values, includeReference) {
     width, height, ...(values.modelId ? { modelId: values.modelId } : {}),
     parameters: {
       ratio,
-      prompt: quickPrompt(values, includeReference, kind) + (values.notes?.trim() ? '\n追加要求：' + values.notes.trim() : ''),
+      prompt: quickPrompt(values, includeReference, kind, hasProduct),
     },
   }));
 }

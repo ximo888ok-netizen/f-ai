@@ -7,16 +7,18 @@ function control(label, name, attrs, hint = '') {
 }
 
 const literalText = 'autocapitalize="none" spellcheck="false"';
-const loginFields = control('用户名或手机号', 'identifier', 'autocomplete="username" maxlength="128" aria-describedby="entry-identifier-hint" ' + literalText,
-  '<small id="entry-identifier-hint" role="status"></small>') +
+function loginFields(local) {
+  return control('用户名或手机号', 'identifier', 'autocomplete="username" maxlength="128" aria-describedby="entry-identifier-hint" ' +
+    literalText + (local ? ' value="本机测试账号"' : ''), '<small id="entry-identifier-hint" role="status"></small>') +
   '<div class="entry-field"><label for="entry-password">密码</label><div class="entry-password-wrap">' +
-  input('password','id="entry-password" type="password" required autocomplete="current-password" minlength="10" maxlength="128"') +
+  input('password','id="entry-password" type="password" required autocomplete="current-password" maxlength="128" ' + (local ? 'inputmode="numeric"' : 'minlength="10"')) +
   '<button type="button" data-entry-password aria-label="显示密码">显示</button></div></div>' +
-  '<div class="entry-field"><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
+  (local ? '' : '<div class="entry-field"><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
   '<input id="entry-captcha" name="captchaAnswer" required inputmode="numeric" autocomplete="off" maxlength="16" placeholder="输入图中字符">' +
   '<button type="button" class="entry-captcha" data-refresh-captcha aria-label="刷新图形验证码" title="刷新图形验证码">' +
   '<img data-captcha-image alt="" hidden><span data-captcha-placeholder>加载中…</span><span aria-hidden="true">↻</span></button></div>' +
-  '<small data-captcha-status role="status"></small></div>';
+  '<small data-captcha-status role="status"></small></div>');
+}
 
 function detailsFields(mode, merchant) {
   const upgrade = mode === 'upgrade';
@@ -46,12 +48,12 @@ function switchButton(mode, label) {
   return '<button type="button" data-auth-view="' + mode + '">' + label + '</button>';
 }
 
-export function studioEntry(mode, merchant) {
+export function studioEntry(mode, merchant, desktopTestLogin = false) {
   const login = mode === 'login';
   const title = login ? '欢迎回来' : mode === 'register' ? '创建账号' : '绑定旧账号';
   const info = login ? (merchant ? '登录商家工作空间' : '登录你的工作台空间') :
     mode === 'upgrade' ? '使用原账号邮箱和密码，绑定新的登录方式。' : '';
-  const fields = login ? loginFields :
+  const fields = login ? loginFields(desktopTestLogin) :
     '<fieldset data-details><legend class="entry-sr">账号信息</legend>' + detailsFields(mode, merchant) + '</fieldset>' +
     '<fieldset data-verification hidden disabled><legend class="entry-sr">验证手机号和邮箱</legend>' +
     verificationField('sms', '短信', 'phoneCode') + verificationField('email', '邮箱', 'emailCode') + '</fieldset>';

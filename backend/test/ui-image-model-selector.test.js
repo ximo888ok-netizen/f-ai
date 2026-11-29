@@ -46,17 +46,41 @@ test('all three image modes share the choice beside the wallet and execute the c
   };
   const checkImageTask = async (name, modelId) => {
     const response = await act(name, generate, submit);
-    assert.equal(response.request().postDataJSON().modelId, modelId);
+    const submitted = response.request().postDataJSON();
+    assert.equal(submitted.modelId, modelId);
     const task = await response.json();
     assert.equal(task.modelId, modelId);
     await checkGeneratedAsset(t, read, task);
+    return submitted.parameters;
   };
   await open('desk/image', '[data-image-mode=quick]');
   await checkPosition();
   assert.deepEqual(await model.locator('option').evaluateAll(items => items.map(item => item.value)), ['image-one', 'image-two']);
   await model.selectOption('image-two');
-  await upload();
-  await checkImageTask('快速模式用所选模型出图', 'image-two');
+  await form.locator('[name=notes]').fill('蓝色测试商品的文生图');
+  const generated = await checkImageTask('快速模式仅凭提示词用所选模型出图', 'image-two');
+  assert.equal(Object.hasOwn(generated,'assetIds'), false);
+  const result = page.locator('.quick-image-results');
+  const edit = result.getByRole('link', {name:'用这张图继续编辑',exact:true});
+  const layer = result.getByRole('link', {name:'分层编辑',exact:true});
+  const psdRoute = (await layer.getAttribute('href')).slice(1);
+  const source = psdRoute.split('/').at(-1);
+  await edit.click();
+  await form.locator('[data-quick-upload=products]').getByText(/已保存/).waitFor();
+  await form.locator('[name=prompt]').fill('将图中的背景改成白色，保留主体');
+  assert.deepEqual((await checkImageTask('载入成品作为参考图继续编辑', 'image-two')).assetIds,[source]);
+
+  await open(psdRoute,'[data-form=psd-save]');
+  const psd = page.locator('[data-form=psd-save]');
+  assert.equal(await psd.locator('[name=subjectAssetId]').inputValue(),source);
+  await psd.locator('[name=title]').fill('测试成品分层');
+  await psd.locator('[name=caption]').fill('可编辑文字');
+  const saved = await act('保存由生成图创建的分层设计', psd.getByRole('button',{name:'保存设计'}), {
+    method:'PUT',path:/^\/v1\/studio\/psd-documents\/[0-9a-f-]+$/,status:200,
+  });
+  assert.equal((await saved.json()).subjectAssetId,source);
+  const [download] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'下载分层 PSD'}).click()]);
+  assert.match(download.suggestedFilename(), /\.psd$/);
 
   await open('desk/image/advanced', '[data-image-mode=advanced]');
   assert.equal(await model.inputValue(), 'image-two');
@@ -69,6 +93,7 @@ test('all three image modes share the choice beside the wallet and execute the c
   await checkPosition();
   assert.equal(await model.inputValue(), 'image-two');
   await upload();
+  await form.locator('[name=notes]').fill('测试商品的正面策划');
   const plan = await act('Agent 按选定生图模型策划', generate, submit);
   assert.equal((await plan.json()).modelId, 'planner');
   assert.match(plan.request().postDataJSON().parameters.messages.at(-1).content, /image-two/);

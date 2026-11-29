@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCanvas } from '@napi-rs/canvas';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 import { studioRoutes, merchantRoutes, categories } from '../test-support/studio-routes.js';
 
@@ -145,46 +144,7 @@ test('directory feature switches, cancellation, shell search, theme, motion, abo
   await finder.locator('input').fill('素材库');
   await act('搜索并进入素材库',finder.locator('a[href="#assets"]'),{method:'GET',path:'/v1/assets'});
   await page.locator('[data-form=upload]').waitFor();
-  const trigger = page.locator('.material-trigger');
-  await trigger.click();
-  const inspector = page.locator('#material-overlay:popover-open');
-  await inspector.waitFor();
-  await inspector.locator('#mat-blur').fill('15');
-  assert.equal(await page.locator('html').evaluate(el=>el.style.getPropertyValue('--blur')),'15px');
-  await inspector.locator('[data-native-reset]').click();
-  assert.equal(await inspector.locator('#mat-blur').inputValue(),'28');
-  assert.equal(await inspector.locator('#mat-sat').inputValue(),'185');
-  const motion = await act('暂停或恢复动效',inspector.locator('[data-motion-toggle]'),{method:'PATCH',path:'/v1/settings'});
-  assert.equal((await read('/v1/settings')).preferences.studioMotion,(await motion.json()).preferences.studioMotion);
-  await inspector.locator('[data-more-appearance]').click();
-  const settings = page.locator('#themeDialog[open]');
-  const sound = settings.locator('.dm-sound-btn');
-  const previousSound = await sound.innerText();
-  await sound.click();
-  assert.notEqual(await sound.innerText(),previousSound);
-  await sound.click();
-  const picker = settings.locator('[data-wallpaper-choose]');
-  const [choose] = await Promise.all([page.waitForEvent('filechooser'),picker.click()]);
-  await choose.setFiles({name:'synthetic-wallpaper.png',mimeType:'image/png',buffer:createCanvas(8,8).toBuffer('image/png')});
-  await settings.getByText(/已保存到本机/).waitFor();
-  assert.equal(await page.locator('html').getAttribute('data-custom-wallpaper'),'');
-  await settings.locator('[data-wallpaper-reset]').click();
-  await settings.getByText('正在使用默认壁纸').waitFor();
-  for (const mode of ['dark','system','light','dark']) {
-    const radio = settings.locator('input[name=faiColorMode][value='+mode+']');
-    if (await radio.isChecked()) continue;
-    const changed = await act('切换显示模式 '+mode,settings.locator('label:has(input[name=faiColorMode][value='+mode+']) span'),{
-      method:'PATCH',path:'/v1/settings'});
-    assert.equal((await changed.json()).preferences.theme,mode);
-  }
-  await settings.locator('[data-reset-material]').click();
-  await settings.getByRole('button',{name:'完成'}).click();
-  assert.equal((await read('/v1/settings')).preferences.theme,'dark');
-  await page.locator('#profile').click();
-  await page.locator('[data-account-appearance]').click();
-  await inspector.waitFor();
-  await inspector.locator('[data-more-appearance]').click();
-  await settings.locator('.themeClose').click();
+  assert.equal(await page.locator('.material-trigger,#material-overlay,[data-account-appearance]').count(),0);
   const track=page.locator('.head-themes .dm-track');
   const rect=await track.boundingBox();
   for(const [fraction,material] of [[0.17,'dark'],[0.5,'gray'],[0.83,'white']]){

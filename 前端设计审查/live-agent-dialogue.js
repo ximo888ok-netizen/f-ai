@@ -1,5 +1,5 @@
 import { findImages, findProducts, recentDrafts, recentTasks, renderCover, saveDraft } from './live-agent-tools.js';
-import { interpret, referencedChat } from './live-agent-model.js';
+import { referencedChat } from './live-agent-model.js';
 
 const help = '我可以查商品、查最近任务、列出草稿、查询可用积分，也可以裁切商品主图、用图片建立商品草稿。试试「查商品：托特包」。';
 const clean = s => s.replace(/^[\s：:“”「」『』"']+|[\s。！？?！“”「」『』"']+$/gu, '').trim();
@@ -127,13 +127,17 @@ export async function respond(ctx, thread, raw, options = {}) {
     return {text:items.length?'以下是你有权访问的知识库出处。':'已授权知识库中没有找到匹配的文档。',items:items.slice(0,5).map(r=>({title:r.name,detail:r.baseName+' · '+r.snippet,route:'resources/'+encodeURIComponent(r.baseId)+'/'+encodeURIComponent(r.documentId)}))};
   }
   if (thread.references?.length) return {text:await referencedChat(ctx, thread, options.modelId, {onTask:options.onTask})};
-  let plan = localIntent(input);
-  if (!plan && thread.seeking) plan = { action: 'products', value: clean(input) };
+  const question = /[？?]|如何|为什么|怎么|能否|是否|请解释|什么意思/u.test(input);
+  let plan = question && !/^(?:请|帮我)?(?:查|列|看一下)/u.test(input) ? null : localIntent(input);
+  if (plan?.action === 'help') plan = null;
+  if (!plan && thread.seeking && !question && input.length <= 50 && !/[。！？?，,]/u.test(input)) {
+    plan = { action: 'products', value: clean(input) };
+  }
   thread.seeking = false;
-  if (!plan && options.model && thread.attachment) return {text:await referencedChat(ctx, thread, options.modelId, {onTask:options.onTask})};
-  if (!plan && options.model) plan = await interpret(ctx, thread.messages, options.onTask, options.modelId);
-  if (!plan && thread.images) return pickImage(ctx, thread, clean(input));
-  if (!plan) return { text: help };
+  if (!plan && thread.images && !question && input.length <= 80 && /\.(png|jpe?g)$/i.test(input)) {
+    return pickImage(ctx, thread, clean(input));
+  }
+  if (!plan) return {text:await referencedChat(ctx, thread, options.modelId, {onTask:options.onTask})};
   if (plan.action !== 'images') thread.images = null;
   switch (plan.action) {
     case 'cover': {
@@ -142,8 +146,6 @@ export async function respond(ctx, thread, raw, options = {}) {
       thread.cover = { id:crypto.randomUUID(), width:size[0], height:size[1], image:thread.attachment ?? null };
       return thread.cover.image ? coverReview(thread.cover) : pickImage(ctx, thread);
     }
-    case 'answer': return { text:'模型建议：' + plan.value };
-
     case 'products': {
       const response = await findProducts(ctx, plan.value ?? '');
       thread.products = response.items.map(i => i.product);

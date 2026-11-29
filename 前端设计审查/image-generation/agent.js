@@ -5,7 +5,7 @@ import { h, link, path, uid } from '../live-ui.js';
 export const agentImagePlannerId = 'model.chat';
 
 const instructions = '你是电商商品图片策划师。按要求为每张图给出不同的构图、拍摄视角、光线、背景或文案布局。' +
-  '此阶段只有文字要求，商品原图会在后续生成时提供。不要声称看过原图，不要编造商品材料、规格、认证、售价或买家评价。' +
+  '此阶段只有文字要求，后续生成可能附带参考图。不要声称看过原图，不要编造商品材料、规格、认证、售价或买家评价。' +
   '只输出 JSON，格式为 {"images":[{"title":"简短标题","direction":"该图独立的画面执行方案"}]}。每项标题最多 40 字，方案最多 800 字。';
 
 export function agentImageRecipes(text, base) {
@@ -59,9 +59,9 @@ export function bindImagePlanner(ctx, container) {
       container.hidden = true;
       container.replaceChildren();
     },
-    async prepare(values, model) {
+    async prepare(values, model, hasProduct) {
       if (values.quantity === 'suite') throw new Error('请选择 1–4 张图片。');
-      const base = quickRecipes(values, false);
+      const base = quickRecipes(values, false, hasProduct);
       current ??= { idempotencyKey: uid() };
       const attempt = current;
       attempt.task ??= await ctx.api('/v1/tasks', { method: 'POST', body: {

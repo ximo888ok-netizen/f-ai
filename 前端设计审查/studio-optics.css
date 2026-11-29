@@ -14,32 +14,32 @@
 
 /* 银白磨砂：用通透冷墨灰替代死黑，保留玻璃呼吸感 */
 :root[data-material="white"] {
-  --ink: rgba(18, 27, 40, 0.86);
-  --text-primary: rgba(18, 27, 40, 0.86);
-  --sub: rgba(24, 36, 54, 0.56);
-  --text-secondary: rgba(24, 36, 54, 0.56);
-  --muted: rgba(28, 42, 62, 0.40);
-  --text-tertiary: rgba(28, 42, 62, 0.40);
+  --ink: #192536;
+  --text-primary: #192536;
+  --sub: #344257;
+  --text-secondary: #344257;
+  --muted: #4d5b6d;
+  --text-tertiary: #4d5b6d;
 }
 
 /* 雾灰磨砂：柔和冷白光泽 */
 :root[data-material="gray"] {
-  --ink: rgba(245, 248, 255, 0.90);
-  --text-primary: rgba(245, 248, 255, 0.90);
-  --sub: rgba(228, 236, 248, 0.64);
-  --text-secondary: rgba(228, 236, 248, 0.64);
-  --muted: rgba(212, 224, 240, 0.44);
-  --text-tertiary: rgba(212, 224, 240, 0.44);
+  --ink: #f4f7fc;
+  --text-primary: #f4f7fc;
+  --sub: #e0e8f3;
+  --text-secondary: #e0e8f3;
+  --muted: #cbd8e7;
+  --text-tertiary: #cbd8e7;
 }
 
 /* 黑曜磨砂：低眩光柔白 */
 :root:is([data-material="dark"], [data-material="black"]) {
-  --ink: rgba(242, 246, 252, 0.90);
-  --text-primary: rgba(242, 246, 252, 0.90);
-  --sub: rgba(214, 224, 240, 0.60);
-  --text-secondary: rgba(214, 224, 240, 0.60);
-  --muted: rgba(194, 208, 228, 0.40);
-  --text-tertiary: rgba(194, 208, 228, 0.40);
+  --ink: #f4f7fd;
+  --text-primary: #f4f7fd;
+  --sub: #dfe8f5;
+  --text-secondary: #dfe8f5;
+  --muted: #c5d2e4;
+  --text-tertiary: #c5d2e4;
 }
 
 html, body {
@@ -441,3 +441,68 @@ dialog.admin-dialog,
 }
 
 #studio .live-main > .live-panel, #studio .live-grid > .live-panel { position: relative; }
+
+:root[data-native-window] .titlebar { app-region: drag; }
+:root[data-native-window] .titlebar :is(a, button, input, select, .head-themes, .stage-switcher) { app-region: no-drag; }
+.desktop-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-start: 4px;
+}
+.desktop-window-controls[hidden] { display: none; }
+.desktop-window-controls button {
+  display: grid;
+  place-items: center;
+  inline-size: 29px;
+  block-size: 29px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.desktop-window-controls button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+.desktop-window-controls [data-window-command="close"]:hover { color: #fff; background: #b62e3e; }
+.desktop-window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.15; }
+
+#studio :is(.live-muted, .live-intro, .live-row > small, .live-item > p, .entry-intro, .nav-section-label) {
+  color: var(--text-secondary);
+}
+#studio .live-form :is(label, legend) { color: var(--text-primary); }
+#studio .live-form :is(input, textarea)::placeholder { color: var(--text-tertiary); opacity: 1; }
+:root:is([data-material="gray"],[data-material="black"],[data-material="dark"]) #studio select {
+  color-scheme: dark;
+}
+
+#studio .fuel-page {
+  max-width: 1080px;
+  margin-inline: auto;
+  color: var(--text-primary);
+}
+.fuel-summary {
+  display: grid;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
+  gap: clamp(16px,4vw,50px);
+  align-items: start;
+  padding-block: 18px 24px;
+}
+#studio .fuel-page h2 { font-size: 1rem; color: var(--text-primary); font-weight: 630 !important; }
+.fuel-balance {
+  font: 650 clamp(2.3rem,5.5vw,4.25rem)/1.12 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  margin: .24em 0 .3em;
+}
+.fuel-numbers { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0; }
+.fuel-numbers dt { color: var(--text-secondary); font-size: .86rem; }
+.fuel-numbers dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 620; }
+.fuel-controls .live-form { margin-block-start: 10px; }
+.fuel-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--text-secondary); }
+.fuel-ledger {
+  padding-block: 19px;
+  border-top: 1px solid color-mix(in srgb,var(--text-secondary) 24%,transparent);
+}
+#studio .fuel-ledger .live-item { border: 0; box-shadow: none; padding: .52rem 0; }
+#studio .fuel-ledger .live-item + .live-item { border-top: 1px solid color-mix(in srgb,var(--text-secondary) 15%,transparent); }
+@media (max-width:700px) { .fuel-summary { grid-template-columns: 1fr; } }

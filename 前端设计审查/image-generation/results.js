@@ -25,6 +25,12 @@ export function bindQuickResults(ctx, container, onSettled) {
     return { status: panel.querySelector('p'), image: panel.querySelector('.quick-result-image'), links: panel.querySelector('.live-row') };
   }
 
+  function showActions(job, id) {
+    const asset = path(id);
+    job.view.links.insertAdjacentHTML('beforeend', link('查看成品', 'assets/' + asset) +
+      link('用这张图继续编辑', 'desk/image/advanced/' + asset) + link('分层编辑', 'psd/new/' + asset));
+  }
+
   async function showImage(job, task) {
     const output = task.result;
     if (output?.assetId && /^image\//.test(output.mediaType ?? '')) {
@@ -39,11 +45,12 @@ export function bindQuickResults(ctx, container, onSettled) {
         }
         job.delivered = true;
         job.view.status.textContent = '已生成 · ' + final.width + ' × ' + final.height;
-        job.view.links.insertAdjacentHTML('beforeend', link('查看成品', 'assets/' + path(final.assetId)));
+        showActions(job, final.assetId);
         void assetPreview(ctx, job.view.image)(final.assetId, job.recipe.label);
       } catch (error) {
         if (!ctx.active()) return;
         job.view.status.textContent = '原图已生成，尺寸校准未完成。' + describeError(error);
+        showActions(job, output.assetId);
         void assetPreview(ctx, job.view.image)(output.assetId, job.recipe.label);
       }
     } else if (output?.type === 'image' && typeof output.url === 'string' && output.url.startsWith('https://')) {

@@ -3,11 +3,46 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a prerelease from this desktop release branch after verification
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  acceptance:
+    name: Verify desktop workflows with synthetic data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.16.0'
+      - name: Install locked backend dependencies and browser driver
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-audit --no-fund --ignore-scripts playwright@1.62.1
+          google-chrome --version
+          echo "FAI_TEST_PLAYWRIGHT_PATH=$RUNNER_TEMP/browser-tools/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Test login, credits, model settings, chat, and image editing
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 --test-reporter=tap \
+            test/desktop-trial.test.js test/runtime-model-configs.test.js test/models.test.js \
+            test/agent-home.test.js test/agent-composer-browser.test.js test/image-quick.test.js \
+            test/ui-image-model-selector.test.js | tee "$RUNNER_TEMP/desktop.tap"
+          ! grep -Eq '^# (skipped|todo) [1-9]' "$RUNNER_TEMP/desktop.tap"
   installer:
+    needs: acceptance
     runs-on: windows-2022
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - name: Build Windows installer
@@ -38,7 +73,7 @@ jobs:
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (inputs.publish && startsWith(github.ref, 'refs/heads/ci/backend-release-desktop-'))
     needs: installer
     runs-on: ubuntu-latest
     permissions:
@@ -55,8 +90,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "source/docs/${GITHUB_REF_NAME}-更新说明.md" dist/release-notes.md
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes-file dist/release-notes.md
+          version=$(jq -r .version source/backend/package.json)
+          tag="v${version}测试"
+          cp "source/docs/${tag}-更新说明.md" dist/release-notes.md
+          if git -C source ls-remote --exit-code --tags origin "refs/tags/$tag" >existing-tag; then
+            tagged=$(git -C source ls-remote --tags origin "refs/tags/$tag^{}" | cut -f1)
+            if [[ -z "$tagged" ]]; then tagged=$(cut -f1 existing-tag); fi
+            if [[ "$tagged" != "$GITHUB_SHA" ]]; then
+              echo "Tag $tag points to another commit" >&2
+              exit 1
+            fi
+          elif [[ "$?" != 2 || "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "Could not verify the release tag" >&2
+            exit 1
           fi
-          gh release upload "$GITHUB_REF_NAME" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$tag" --notes-file dist/release-notes.md
+          fi

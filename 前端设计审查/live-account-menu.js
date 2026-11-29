@@ -25,10 +25,6 @@ export function bindAccountMenu(onError) {
   panel.addEventListener('click', event => {
     if (event.target.closest('a')) panel.hidePopover();
   });
-  panel.querySelector('[data-account-appearance]').addEventListener('click', () => {
-    panel.hidePopover();
-    document.querySelector('[data-theme-open]').click();
-  });
   logout.addEventListener('click', async () => {
     if (!current?.account) return;
     logout.disabled = true;

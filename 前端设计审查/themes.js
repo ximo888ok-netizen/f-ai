@@ -82,6 +82,10 @@
         document.dispatchEvent(new CustomEvent('studio-theme', { detail: { studioTheme: id, theme: display } }));
       });
     }
+    if (root.hasAttribute('data-compact-theme')) {
+      paint();
+      return;
+    }
     const dialog = document.createElement('dialog');
     dialog.id = 'themeDialog';
     dialog.className = 'ui-dialog';

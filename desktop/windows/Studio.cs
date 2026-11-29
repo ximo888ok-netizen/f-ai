@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -49,8 +50,20 @@ internal static class Program
 
 internal sealed class StudioWindow : Form
 {
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Position { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowLimits { public Position Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
+    private const int CalculateClient = 0x83, HitTest = 0x84, GetSizeLimits = 0x24;
+
+    private static readonly Color ChromeBackground = Color.FromArgb(24, 26, 32);
     private readonly Label status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-        Text = "正在启动工作台…" };
+        Text = "正在启动工作台…", BackColor = ChromeBackground, ForeColor = Color.FromArgb(231, 233, 239) };
     private readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
     private readonly Uri local = new Uri("http://127.0.0.1:18261/");
     private Process backend;
@@ -59,31 +72,93 @@ internal sealed class StudioWindow : Form
     internal StudioWindow()
     {
         Text = "F-AI Studio";
+        FormBorderStyle = FormBorderStyle.None;
         Size = new Size(1360, 880);
         MinimumSize = new Size(840, 620);
         StartPosition = FormStartPosition.CenterScreen;
+        BackColor = ChromeBackground;
         Controls.Add(status);
         Controls.Add(web);
         Shown += LoadWorkspace;
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            const int resizable = 0x00040000, systemMenu = 0x00080000;
+            const int minimize = 0x00020000, maximize = 0x00010000;
+            parameters.Style |= resizable | systemMenu | minimize | maximize;
+            return parameters;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int noBorder = unchecked((int)0xfffffffe);
+        DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
+        SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37);
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == CalculateClient && message.WParam != IntPtr.Zero)
+        {
+            message.Result = IntPtr.Zero;
+            return;
+        }
+        base.WndProc(ref message);
+        if (message.Msg == GetSizeLimits && message.LParam != IntPtr.Zero)
+        {
+            var screen = Screen.FromHandle(message.HWnd);
+            var work = screen.WorkingArea;
+            var bounds = screen.Bounds;
+            var limits = (WindowLimits)Marshal.PtrToStructure(message.LParam, typeof(WindowLimits));
+            limits.MaxPosition.X = work.Left - bounds.Left;
+            limits.MaxPosition.Y = work.Top - bounds.Top;
+            limits.MaxSize.X = work.Width;
+            limits.MaxSize.Y = work.Height;
+            Marshal.StructureToPtr(limits, message.LParam, false);
+        }
+        if (message.Msg != HitTest || WindowState != FormWindowState.Normal || message.Result != (IntPtr)1) return;
+        long coordinates = message.LParam.ToInt64();
+        var point = PointToClient(new Point((short)coordinates, (short)(coordinates >> 16)));
+        int grip = Math.Max(6, SystemInformation.FrameBorderSize.Width);
+        bool left = point.X < grip, right = point.X >= ClientSize.Width - grip;
+        bool top = point.Y < grip, bottom = point.Y >= ClientSize.Height - grip;
+        if (top) message.Result = (IntPtr)(left ? 13 : right ? 14 : 12);
+        else if (bottom) message.Result = (IntPtr)(left ? 16 : right ? 17 : 15);
+        else if (left || right) message.Result = (IntPtr)(left ? 10 : 11);
+    }
+
+    private async Task InitializeBrowser()
+    {
+        var profile = Path.Combine(Program.State, "browser");
+        var environment = await CoreWebView2Environment.CreateAsync(null, profile, null);
+        if (IsDisposed) return;
+        await web.EnsureCoreWebView2Async(environment);
+        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.3");
+        if (!IsDisposed && !File.Exists(refresh))
+        {
+            await web.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
+            File.WriteAllText(refresh, "0.3.3");
+        }
     }
 
     private async void LoadWorkspace(object sender, EventArgs args)
     {
         try
         {
-            CoreWebView2Environment.GetAvailableBrowserVersionString();
-            await StartBackend();
+            await Task.WhenAll(StartBackend(), InitializeBrowser());
             if (IsDisposed) return;
-
-            var profile = Path.Combine(Program.State, "browser");
-            var environment = await CoreWebView2Environment.CreateAsync(null, profile, null);
-            if (IsDisposed) return;
-
-            await web.EnsureCoreWebView2Async(environment);
-            if (IsDisposed) return;
-            web.CoreWebView2.Settings.IsWebMessageEnabled = false;
+            web.DefaultBackgroundColor = ChromeBackground;
+            web.CoreWebView2.Settings.IsWebMessageEnabled = true;
+            web.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = true;
             web.CoreWebView2.Settings.AreHostObjectsAllowed = false;
             web.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            web.CoreWebView2.WebMessageReceived += HandleWindowCommand;
             web.CoreWebView2.NavigationStarting += (origin, e) => {
                 Uri target;
                 e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out target) || !IsLocal(target);
@@ -115,6 +190,18 @@ internal sealed class StudioWindow : Form
         return target.Scheme == local.Scheme && target.Host == local.Host && target.Port == local.Port;
     }
 
+    private void HandleWindowCommand(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        Uri source;
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source) || !IsLocal(source) || source.AbsolutePath != "/") return;
+        string command;
+        try { command = e.TryGetWebMessageAsString(); }
+        catch (ArgumentException) { return; }
+        if (command == "minimize") WindowState = FormWindowState.Minimized;
+        if (command == "maximize") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
+        if (command == "close") Close();
+    }
+
     private void OpenExternal(object sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
@@ -143,6 +230,7 @@ internal sealed class StudioWindow : Form
         start.EnvironmentVariables.Remove("NODE_OPTIONS");
         start.EnvironmentVariables.Remove("NODE_PATH");
         start.EnvironmentVariables["FAI_DESKTOP_STATE_DIR"] = Path.Combine(Program.State, "data");
+        start.EnvironmentVariables["FAI_DESKTOP_TRIAL"] = "1";
         start.EnvironmentVariables["FAI_LOCAL_STUDIO_PORT"] = local.Port.ToString();
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
         start.EnvironmentVariables["VIDEO_FFPROBE_PATH"] = Path.Combine(tools, "ffprobe.exe");

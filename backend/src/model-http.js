@@ -1,8 +1,9 @@
 export class ProviderError extends Error {
-  constructor(code, retryable = false) {
+  constructor(code, retryable = false, status) {
     super(code);
     this.code = code;
     this.retryable = retryable;
+    if (status !== undefined) this.status = status;
   }
 }
 
@@ -33,7 +34,7 @@ async function openUpstream(url,{headers,body,repeatable,timeout,fetcher=fetch})
   if (!response.ok) {
     await response.body?.cancel();
     if (!repeatable && response.status >= 500) throw new ProviderError('PROVIDER_OUTCOME_UNKNOWN');
-    throw new ProviderError('PROVIDER_REJECTED', response.status === 429 || (repeatable && response.status >= 500));
+    throw new ProviderError('PROVIDER_REJECTED', response.status === 429 || (repeatable && response.status >= 500), response.status);
   }
   return response;
 }
