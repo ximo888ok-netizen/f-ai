@@ -2,7 +2,7 @@ import { action, date, field, form, grid, h, heading, input, item, link, list, n
 import { describeError } from './studio-errors.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
 
-const flags = {taskNotifications:'接收任务消息', memberNotifications:'接收成员变更消息', rememberConversations:'在当前标签页记住首页对话'};
+const flags = {taskNotifications:'接收任务消息', memberNotifications:'接收成员变更消息', rememberConversations:'记住工作台对话（跨设备）'};
 const label = value => ({ ok:'正常', degraded:'需检查', unavailable:'不可用' }[value] ?? value);
 function metrics(d) {
   const values = [['数据库',label(d.database)],['文件系统',label(d.filesystem)],['运行时',d.runtime ?? d.nodeVersion],
@@ -61,9 +61,10 @@ export async function settings(ctx) {
     return;
   }
   const [{preferences}, feedback] = await Promise.all([ctx.api('/v1/settings'),ctx.api('/v1/feedback?limit=10')]);
+  const controls=Object.entries(flags).map(([key,name])=>
+    field(name,input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join('');
   ctx.html(heading('设置与诊断')+'<div class="live-row">'+link('个人资料与积分','account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
-    grid(panel('工作区偏好',form('settings',Object.entries(flags).map(([key,name])=>field(name,
-      input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join(''))),
+    grid(panel('工作区偏好',form('settings',controls)+notice('关闭后，新对话不会加入会话历史。已提交的模型任务仍按任务规则记录。')),
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
     (ctx.manager ? modelSettingsPanel() : '')+
     '<details class="card live-panel live-fold"><summary>意见反馈</summary>'+
@@ -74,7 +75,11 @@ export async function settings(ctx) {
     await ctx.api('/v1/settings',{method:'PATCH',body:values});
     if (!values.rememberConversations) {
       const key='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;
-      try {sessionStorage.removeItem(key);sessionStorage.removeItem(key+':history');} catch {}
+      try {
+        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(key+':history');
+        sessionStorage.removeItem('fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id);
+      } catch {}
     }
     ctx.reload();
   });

@@ -7,6 +7,9 @@ import { row } from './db.js';
 import { modelBaseUrl, requestProviderStream, requestUpstream } from './model-http.js';
 import { merchantModelTransport } from './merchant-model-transport.js';
 import { supportsTextStream, streamText } from './model-stream.js';
+import {
+  agentProtocols, chatContextCharsSchema, defaultChatContextChars, modelChatOptions, validateChatConversation, verifyChatCapabilities,
+} from './model-chat.js';
 import { generateImage, qwenNativeImagePath, supportsImageQuality } from './model-image.js';
 import { pollMapped, runMapped, validateMappedMedia, validateMapping } from './model-mapping.js';
 import { generateText, textCapabilities, textPrompt, textRequest } from './model-text.js';
@@ -29,11 +32,8 @@ export const supportsModelCheck = protocol => ['chat-completions', 'responses', 
 function validateParameters(config, capability, params) {
   if (config.kind === 'rerank' && params.topN > params.documents.length) throw invalid('topN exceeds the document count');
   if (capability.id === 'model.chat') {
-    const { messages } = params;
-    const start = messages[0].role === 'system' ? 1 : 0;
-    if (messages[start]?.role !== 'user' || messages.at(-1).role !== 'user' || messages.slice(start).some(item => item.role === 'system')) {
-      throw invalid('Use an optional initial system message followed by a conversation starting and ending with the user');
-    }
+    validateChatConversation(params);
+    verifyChatCapabilities(config, params);
   }
   if (config.kind === 'text' || utilityCapabilities[config.kind]) return;
   const videoMode = capability.id === 'video.compose' && params.assetIds?.length ? 'frame' : videoInputModes[capability.id];
@@ -128,6 +128,11 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     else if (!Object.hasOwn(protocols, entry.protocol)) throw new Error('Unknown model protocol');
     if (entry.apiKeyHeader && (entry.protocol !== 'chat-completions' || entry.apiKeyHeader !== 'api-key')) throw new Error('Unsupported model key header');
     const kind = entry.protocol === 'json-http' ? entry.mapping.kind : protocols[entry.protocol];
+    const { contextChars = defaultChatContextChars } = entry;
+    if (entry.contextChars !== undefined && (kind !== 'text' || !Number.isInteger(contextChars) ||
+        contextChars < chatContextCharsSchema.minimum || contextChars > chatContextCharsSchema.maximum)) {
+      throw new Error('contextChars must be an integer from 4000 to 48000 on a text model');
+    }
     const { base, loopback, fetcher } = merchant ?? modelBaseUrl(entry.baseUrl);
     if (entry.keyEnv !== undefined && (typeof entry.keyEnv !== 'string' || !/^[A-Z_][A-Z0-9_]*$/.test(entry.keyEnv))) throw new Error('Invalid model keyEnv');
     const key = merchant ? merchant.apiKey : (runtimeKey ?? (entry.keyEnv && env[entry.keyEnv]));
@@ -136,7 +141,9 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     if (entry.protocol === 'json-http' && !entry.capabilities) throw new Error('Specify the supported capabilities for a mapped model');
     const capabilities = entry.capabilities ?? supported;
     if (!Array.isArray(capabilities) || !capabilities.length || capabilities.some(id => !supported.includes(id))) throw new Error('Invalid capabilities for model ' + entry.id);
-    const config = { id: entry.id, model: entry.model, protocol: entry.protocol, kind, mapping: entry.mapping, apiKeyHeader: entry.apiKeyHeader };
+    const chatOptions = modelChatOptions(entry.protocol, entry);
+    const config = { id: entry.id, model: entry.model, protocol: entry.protocol, kind, mapping: entry.mapping, apiKeyHeader: entry.apiKeyHeader,
+      ...(entry.protocol === 'chat-completions' && base.hostname === 'api.deepseek.com' ? { deepseek: true } : {}), ...chatOptions };
     if (config.protocol === 'qwen-image') config.nativeImagePath = qwenNativeImagePath(base,config.model);
     const videoOptions = configuredVideoOptions(config, entry.videoOptions, capabilities);
     if (Object.keys(videoOptions).length) config.videoOptions = videoOptions;
@@ -149,8 +156,13 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     const videoLimits = videoInputLimits(config);
     const info = { id: config.id, model: config.model, protocol: config.protocol, kind, capabilities: [...new Set(capabilities)],
       ...(videoLimits ? { videoLimits } : {}), ...(config.videoOptions ? { videoOptions } : {}),
+      ...(kind === 'text' && capabilities.includes('model.chat')
+        ? { toolCalls: config.toolCalls, vision: config.vision, reasoning: config.reasoning, contextChars } : {}),
       streamText: streaming, imageQuality: supportsImageQuality(config) };
-    const signatureConfig = { ...config, videoOptions: entry.videoOptions };
+    const { toolCalls, vision, reasoning, reasoningFlag, deepseek, ...previousConfig } = config;
+    const signatureConfig = { ...previousConfig, videoOptions: entry.videoOptions,
+      ...(toolCalls !== agentProtocols.has(entry.protocol) ? { toolCalls } : {}), ...(vision ? { vision } : {}),
+      ...(reasoning !== 'off' ? { reasoning, reasoningFlag } : {}) };
     const signature = createHash('sha256').update(JSON.stringify([base.href,signatureConfig,entry.keyEnv,...(streaming?[true]:[])])).digest('hex');
     const requestBase = dashScopeVideoBase(base,config.protocol) ?? base;
     const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,requestBase), {
@@ -189,9 +201,9 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
       };
     }
     if (streaming) adapter.streamText=async (payload,writeChunk)=>{
-      const [path,body]=textRequest(config,payload.parameters.messages);
+      const [path,body]=textRequest(config,payload.parameters.messages,payload.parameters);
       const content=await requestProviderStream(new URL(path,base),{headers,body:{...body,stream:true},fetcher});
-      return streamText(config,content,writeChunk);
+      return streamText(config,content,writeChunk,payload.parameters);
     };
     if (config.protocol === 'json-http' && entry.mapping.poll) adapter.poll = id => pollMapped(config, id, call);
     else if (config.protocol !== 'json-http' && kind === 'video') adapter.poll = id => pollVideo(config, id, call);

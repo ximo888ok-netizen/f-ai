@@ -1,26 +1,30 @@
 import { action, date, field, h, form, heading, input, link, notice, panel, path } from './live-ui.js';
 import { downloadFile } from './live-files.js';
 
-export function searchable(label, entries) {
-  return '<div data-record-search>'+field(label,input('query','type="search" maxlength="160" data-record-query'))+
+export function searchable(label, entries, initialQuery = '') {
+  return '<div data-record-search>'+field(label,input('query','type="search" maxlength="160" data-record-query value="'+h(initialQuery)+'"'))+
     '<div data-record-rows>'+entries+'</div><p class="live-muted" role="status" data-record-count hidden></p></div>';
 }
 export function bindRecordSearch(main) {
   main.addEventListener('input',event=>{
     if (!event.target.matches('[data-record-query]'))return;
-    const query=event.target.value.trim().toLocaleLowerCase();
-    const group=event.target.closest('[data-record-search]');
-    const rows=[...group.querySelectorAll('[data-record-rows] > .live-item')];
-    let count=0;
-    for(const row of rows){
-      const match=!query||row.textContent.toLocaleLowerCase().includes(query);
-      row.hidden=!match;if(match)count++;
-    }
-    const status=group.querySelector('[data-record-count]');
-    status.hidden=!query;status.textContent=count?'匹配 '+count+' 条。':'没有匹配记录。';
+    filterRecordSearch(event.target);
   });
 }
 
+export function filterRecordSearch(input) {
+  if (!input) return;
+  const query=input.value.trim().toLocaleLowerCase();
+  const group=input.closest('[data-record-search]');
+  const rows=group.querySelectorAll('[data-record-rows] > .live-item');
+  let count=0;
+  for(const row of rows){
+    const match=!query||row.textContent.toLocaleLowerCase().includes(query);
+    row.hidden=!match;if(match)count++;
+  }
+  const status=group.querySelector('[data-record-count]');
+  status.hidden=!query;status.textContent=count?'匹配 '+count+' 条。':'没有匹配记录。';
+}
 
 const reviewReasons = {
   SHORT_SIDE: '图片短边不足 1024 像素', PERSON_COUNT: '人物数量不符合本工具要求',

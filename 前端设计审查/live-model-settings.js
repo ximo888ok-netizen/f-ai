@@ -40,7 +40,9 @@ const kindLabels = {
   speech: '语音合成',
 };
 
-const streamingProtocols = new Set(['chat-completions', 'responses', 'anthropic-messages', 'gemini-content']);
+const streamingProtocols = new Set(['chat-completions', 'responses', 'anthropic-messages']);
+const textProtocols = new Set([...streamingProtocols, 'gemini-content', 'cohere-chat', 'ollama-chat']);
+const defaultContextChars = 24000;
 const defaultKinds = [
   ['text','默认文字模型','model.chat'], ['image','默认图片模型','image.main-image'], ['video','默认视频模型','video.compose'],
 ];
@@ -129,6 +131,7 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
       model: '',
       baseUrl: '',
       streamText: true,
+      toolCalls: true,
       enabled: true,
       hasKey: false,
       keyHint: '',
@@ -167,6 +170,14 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         field(current.hasKey ? 'API Key（留空则保留原密钥 ' + current.keyHint + '）' : 'API Key（加密保存，仅本机 Ollama 可留空）',
           input('apiKey', 'type="password" autocomplete="off" maxlength="512" placeholder="' + (current.hasKey ? '留空保持不变，输入新值则覆盖' : 'sk-...') + '"')) +
         field('启用流式回复（仅文本对话协议支持）', input('streamText', 'type="checkbox" ' + (current.streamText ? 'checked' : ''))) +
+        field('支持工具调用', input('toolCalls', 'type="checkbox" ' + (current.toolCalls ? 'checked' : ''))) +
+        field('支持读取图片', input('vision', 'type="checkbox" ' + (current.vision ? 'checked' : ''))) +
+        field('对话引用资料字数上限', input('contextChars', 'type="number" min="4000" max="48000" step="1" value="' +
+          h(current.contextChars ?? defaultContextChars) + '"')) +
+        field('思考模式', select('reasoning', [
+          ['off', '关闭'], ['native', '使用模型原生参数'], ['chat-completions-flag', '自定义开关字段'],
+        ], current.reasoning ?? 'off')) +
+        field('思考开关字段', input('reasoningFlag', 'maxlength="48" pattern="[a-z][a-z0-9_]{0,47}" placeholder="enable_thinking" value="' + h(current.reasoningFlag ?? '') + '"')) +
         field('立即启用', input('enabled', 'type="checkbox" ' + (current.enabled !== false ? 'checked' : ''))),
         editing ? '保存修改并热生效' : '保存并热生效'
       ) +
@@ -237,18 +248,43 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         formEl.elements.baseUrl.value = chosen.baseUrl;
         formEl.elements.model.value = chosen.model;
         formEl.elements.streamText.checked = Boolean(chosen.streamText);
+        formEl.elements.toolCalls.checked = chosen.toolCalls ?? streamingProtocols.has(chosen.protocol);
+        formEl.elements.vision.checked = Boolean(chosen.vision);
+        formEl.elements.contextChars.value = chosen.contextChars ?? defaultContextChars;
+        formEl.elements.reasoning.value = chosen.reasoning ?? 'off';
+        formEl.elements.reasoningFlag.value = chosen.reasoningFlag ?? '';
         formEl.elements.enabled.checked = true;
+        syncChatOptions();
         formEl.elements.apiKey.focus();
       });
     }
 
-    const syncStreamToggle = () => {
-      const canStream = streamingProtocols.has(formEl.elements.protocol.value);
-      formEl.elements.streamText.disabled = !canStream;
-      if (!canStream) formEl.elements.streamText.checked = false;
+    const syncChatOptions = () => {
+      const { protocol, streamText, toolCalls, vision, reasoning, reasoningFlag, contextChars } = formEl.elements;
+      const compatible = streamingProtocols.has(protocol.value);
+      for (const checkbox of [streamText, toolCalls, vision]) {
+        checkbox.disabled = !compatible;
+        if (!compatible) checkbox.checked = false;
+      }
+      reasoning.disabled = !compatible;
+      contextChars.disabled = !textProtocols.has(protocol.value);
+      contextChars.required = !contextChars.disabled;
+      contextChars.closest('label').hidden = contextChars.disabled;
+      const customOption = reasoning.querySelector('[value="chat-completions-flag"]');
+      customOption.disabled = protocol.value !== 'chat-completions';
+      if (!compatible || (customOption.disabled && reasoning.value === customOption.value)) reasoning.value = 'off';
+      reasoningFlag.disabled = reasoning.value !== 'chat-completions-flag';
+      reasoningFlag.required = !reasoningFlag.disabled;
     };
-    formEl.elements.protocol.addEventListener('change', syncStreamToggle);
-    syncStreamToggle();
+    formEl.elements.protocol.addEventListener('change', () => {
+      const compatible = streamingProtocols.has(formEl.elements.protocol.value);
+      formEl.elements.toolCalls.checked = compatible;
+      formEl.elements.vision.checked = false;
+      formEl.elements.reasoning.value = 'off';
+      syncChatOptions();
+    });
+    formEl.elements.reasoning.addEventListener('change', syncChatOptions);
+    syncChatOptions();
 
     host.querySelector('[data-model-cancel-edit]')?.addEventListener('click', () => { void paint(null); });
 
@@ -261,8 +297,13 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         baseUrl: String(fd.get('baseUrl') ?? '').trim(),
         model: String(fd.get('model') ?? '').trim(),
         streamText: formEl.elements.streamText.checked && !formEl.elements.streamText.disabled,
+        toolCalls: formEl.elements.toolCalls.checked,
+        vision: formEl.elements.vision.checked,
+        reasoning: formEl.elements.reasoning.value,
         enabled: formEl.elements.enabled.checked,
       };
+      if (!formEl.elements.reasoningFlag.disabled) body.reasoningFlag = String(fd.get('reasoningFlag') ?? '').trim();
+      if (!formEl.elements.contextChars.disabled) body.contextChars = formEl.elements.contextChars.valueAsNumber;
       const rawKey = String(fd.get('apiKey') ?? '').trim();
       if (rawKey) body.apiKey = rawKey;
       statusEl.textContent = '正在加密保存并热加载…';

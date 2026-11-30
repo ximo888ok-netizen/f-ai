@@ -27,7 +27,7 @@ export function bindAgentControls(view, ctx, callbacks) {
   const position = bindPopover(trigger, panel, {end:true, signal:ctx.signal});
   const options = panel.querySelector('[data-model-options]'), note = panel.querySelector('[data-model-note]');
   const enhance = view.querySelector('.composer-enhance'), references = view.querySelector('.composer-references');
-  let models = [], selected, busy = false;
+  let models = [], selected, busy = false, cost=0;
 
   function refresh() {
     enhance.disabled = busy || !selected || !view.querySelector('textarea').value.trim();
@@ -42,7 +42,9 @@ export function bindAgentControls(view, ctx, callbacks) {
   }
   function showModels(items, catalog) {
     if (!ctx.active()) return;
-    const available = catalog.models.enabled && catalog.models.capabilities.some(c => c.id === 'model.chat' && c.available);
+    const chat=catalog.models.capabilities.find(c=>c.id==='model.chat');
+    const available=catalog.models.enabled && chat?.available;
+    cost=chat?.cost ?? 0;
     models = available ? items.filter(m => m.kind === 'text' && m.capabilities.includes('model.chat')) : [];
     if (available && !models.length) {
       models = [{id:null, model:'工作区网关'}];
@@ -77,7 +79,7 @@ export function bindAgentControls(view, ctx, callbacks) {
     if (button && !busy) callbacks.onRemove(Number(button.dataset.removeRef));
   });
   return {
-    ready, selection: () => ({model: Boolean(selected), modelId:selected?.id}),
+    ready, selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
     reset: () => choose(models.find(m => m.preferred) ?? models[0]),
     references(entries) {
       references.hidden = !entries.length;

@@ -1,11 +1,9 @@
 import { assetPreview } from '../live-asset-preview.js';
-import { mainImageCapabilityId } from './options.js';
+import { deliverImageJob, imageTaskPending, newImageJob, readImageJob, submitImageJob } from './jobs.js';
 import { describeError } from '../studio-errors.js';
-import { h, link, path, uid } from '../live-ui.js';
+import { h, link, path } from '../live-ui.js';
 
-const pending = new Set(['queued', 'running']);
 const states = { queued: '排队中', running: '生成中', cancelled: '已取消' };
-const taskUrl = id => '/v1/tasks/' + path(id);
 
 export function bindQuickResults(ctx, container, onSettled) {
   let current, timer;
@@ -32,28 +30,15 @@ export function bindQuickResults(ctx, container, onSettled) {
   }
 
   async function showImage(job, task) {
-    const output = task.result;
-    if (output?.assetId && /^image\//.test(output.mediaType ?? '')) {
-      const { width, height } = job.recipe;
-      try {
-        const batch = await ctx.api('/v1/media/images/batches', { method: 'POST', body: {
-          id: job.resizeId, items: [{ key: '主图', assetIds: [output.assetId], width, height, fit: 'contain', format: 'png' }],
-        } });
-        const final = batch.items[0];
-        if (final?.state !== 'succeeded' || !final.assetId || final.width !== width || final.height !== height) {
-          throw new Error('无法校准成品尺寸。');
-        }
-        job.delivered = true;
-        job.view.status.textContent = '已生成 · ' + final.width + ' × ' + final.height;
-        showActions(job, final.assetId);
-        void assetPreview(ctx, job.view.image)(final.assetId, job.recipe.label);
-      } catch (error) {
-        if (!ctx.active()) return;
-        job.view.status.textContent = '原图已生成，尺寸校准未完成。' + describeError(error);
-        showActions(job, output.assetId);
-        void assetPreview(ctx, job.view.image)(output.assetId, job.recipe.label);
-      }
-    } else if (output?.type === 'image' && typeof output.url === 'string' && output.url.startsWith('https://')) {
+    const output = await deliverImageJob(ctx, job, task);
+    if (!ctx.active()) return;
+    if (output.assetId) {
+      job.delivered = !output.resizeError;
+      job.view.status.textContent = output.resizeError ? '原图已生成，尺寸校准未完成。' + describeError(output.resizeError)
+        : '已生成 · ' + output.width + ' × ' + output.height;
+      showActions(job, output.assetId);
+      void assetPreview(ctx, job.view.image)(output.assetId, job.recipe.label);
+    } else if (output.url) {
       const image = new Image();
       image.alt = job.recipe.label;
       image.src = output.url;
@@ -65,10 +50,10 @@ export function bindQuickResults(ctx, container, onSettled) {
   }
 
   async function refresh(batch) {
-    for (const job of batch.jobs.filter(entry => entry.task && pending.has(entry.task.state))) {
+    for (const job of batch.jobs.filter(entry => imageTaskPending(entry.task?.state))) {
       if (!ctx.active() || current !== batch || batch.submitting) return;
       try {
-        job.task = await ctx.api(taskUrl(job.task.id));
+        job.task = await readImageJob(ctx, job.task.id);
         if (!ctx.active() || current !== batch) return;
         job.view.status.textContent = states[job.task.state] ?? (job.task.state === 'failed'
           ? '生成失败' + (job.task.errorCode ? ' · ' + describeError({ code: job.task.errorCode, message: job.task.errorCode }) : '')
@@ -79,7 +64,7 @@ export function bindQuickResults(ctx, container, onSettled) {
       }
     }
     if (!ctx.active() || current !== batch || batch.submitting) return;
-    if (batch.jobs.some(entry => entry.task && pending.has(entry.task.state))) {
+    if (batch.jobs.some(entry => imageTaskPending(entry.task?.state))) {
       schedule(batch, 1800);
     } else onSettled({
       completed: batch.jobs.filter(job => job.delivered).length,
@@ -94,7 +79,7 @@ export function bindQuickResults(ctx, container, onSettled) {
     if (!retry) {
       clear();
       container.replaceChildren();
-      current = { signature, jobs: recipes.map(recipe => ({ recipe, requestId: uid(), resizeId: uid() })) };
+      current = { signature, jobs: recipes.map(newImageJob) };
       current.jobs.forEach(job => { job.view = panelFor(job); });
     }
     const batch = current;
@@ -103,12 +88,7 @@ export function bindQuickResults(ctx, container, onSettled) {
     for (const job of batch.jobs.filter(entry => !entry.task)) {
       try {
         job.view.status.textContent = '正在提交…';
-        job.task = await ctx.api('/v1/tasks', { method: 'POST', body: {
-          capabilityId: mainImageCapabilityId, mode: 'workflow', idempotencyKey: job.requestId,
-          parameters: { ...job.recipe.parameters, ...(assetIds.length ? { assetIds } : {}) },
-          ...(job.recipe.modelId ? { modelId: job.recipe.modelId } : {}),
-          ...(job.recipe.imageQuality ? { imageQuality: job.recipe.imageQuality } : {}),
-        } });
+        job.task = await submitImageJob(ctx, job, assetIds);
         if (!ctx.active()) return null;
         job.view.links.innerHTML = link('查看任务', 'tasks/' + path(job.task.id));
         job.view.status.textContent = states[job.task.state] ?? (job.task.state === 'failed' ? '生成失败' : '正在准备成品…');

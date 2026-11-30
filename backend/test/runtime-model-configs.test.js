@@ -84,7 +84,13 @@ test('runtime model discovery, defaults and web search settings persist across r
         baseUrl: 'https://api.deepseek.com/v1',
         model: 'deepseek-chat',
         apiKey: 'sk-secret-value-9876',
+        apiKeyHeader: 'api-key',
         streamText: true,
+        toolCalls: false,
+        vision: true,
+        contextChars: 32000,
+        reasoning: 'chat-completions-flag',
+        reasoningFlag: 'enable_thinking',
         enabled: true,
       },
     });
@@ -92,12 +98,38 @@ test('runtime model discovery, defaults and web search settings persist across r
     const textBody = putText.json();
     assert.equal(textBody.item.hasKey, true);
     assert.equal(textBody.item.keyHint, 'sk-****9876');
+    assert.equal(textBody.item.reasoningFlag, 'enable_thinking');
+    assert.equal(textBody.item.apiKeyHeader, 'api-key');
+    assert.equal(textBody.item.contextChars, 32000);
     assert.equal(textBody.readiness.text, true);
     assert.equal(putText.body.includes('sk-secret-value-9876'), false);
 
     const models = await app.inject({ method: 'GET', url: '/v1/models', headers });
     assert.equal(models.statusCode, 200);
-    assert.ok(models.json().items.some(m => m.id === 'deepseek-chat' && m.streamText === true));
+    const schema = app.swagger().paths['/v1/models'].get.responses['200'].content['application/json'].schema;
+    const budgetSchema = schema.properties.items.items.properties.contextChars;
+    assert.deepEqual([budgetSchema.type, budgetSchema.minimum, budgetSchema.maximum], ['integer', 4000, 48000]);
+    const modelOptions = directory => {
+      const { streamText, toolCalls, vision, reasoning, contextChars } = directory.items.find(model => model.id === 'deepseek-chat');
+      return { streamText, toolCalls, vision, reasoning, contextChars };
+    };
+    const expectedOptions = { streamText: true, toolCalls: false, vision: true, reasoning: 'chat-completions-flag', contextChars: 32000 };
+    assert.deepEqual(modelOptions(models.json()), expectedOptions);
+    const editBody = { protocol: 'chat-completions', baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat', streamText: true };
+    const editText = (target, options = {}) => target.inject({ method: 'PUT',
+      url: '/v1/settings/model-configs/deepseek-chat', headers, payload: { ...editBody, ...options } });
+    const edited = await editText(app);
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal(edited.json().item.apiKeyHeader, 'api-key');
+    assert.equal(edited.json().item.contextChars, 32000);
+    const signature = providers.get('model:deepseek-chat').signature;
+    const changedBudget = await editText(app, { contextChars: 48000 });
+    assert.equal(changedBudget.statusCode, 200, changedBudget.body);
+    assert.equal(changedBudget.json().item.contextChars, 48000);
+    assert.equal(providers.get('model:deepseek-chat').signature, signature);
+    assert.equal((await editText(app, { contextChars: 3999 })).statusCode, 400);
+    expectedOptions.contextChars = 48000;
 
     const supplierKey = 'sk-synthetic-catalog-1234';
     t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -120,6 +152,8 @@ test('runtime model discovery, defaults and web search settings persist across r
     assert.equal(discovery.json().unsupported,1);
     assert.equal(discovery.body.includes(supplierKey),false);
     const imported = (await app.inject({method:'GET',url:'/v1/models',headers})).json().items.filter(m => m.id.startsWith('auto-'));
+    assert.equal(imported.find(m => m.kind === 'text').contextChars, 24000);
+    assert.equal(imported.find(m => m.kind === 'image').contextChars, undefined);
     const defaults = Object.fromEntries(imported.map(m => [m.kind,m.id]));
     const savedDefaults = await app.inject({method:'PUT',url:'/v1/settings/model-defaults',headers,payload:defaults});
     assert.equal(savedDefaults.statusCode,200,savedDefaults.body);
@@ -157,6 +191,16 @@ test('runtime model discovery, defaults and web search settings persist across r
     assert.deepEqual(Object.fromEntries(preferred.map(m => [m.kind,m.id])),defaults);
 
     // Delete config and verify immediate unload
+    const reloadedModels = await app2.inject({ method: 'GET', url: '/v1/models', headers });
+    assert.deepEqual(modelOptions(reloadedModels.json()), expectedOptions);
+    const cleared = await editText(app2, { apiKeyHeader: '' });
+    assert.equal(cleared.statusCode, 200, cleared.body);
+    assert.equal(cleared.json().item.apiKeyHeader, null);
+    assert.equal((await editText(app2, { apiKeyHeader: 'api-key' })).statusCode, 200);
+    const switched = await editText(app2, { protocol: 'responses' });
+    assert.equal(switched.statusCode, 200, switched.body);
+    assert.equal(switched.json().item.apiKeyHeader, null);
+    assert.equal(switched.json().item.contextChars, 48000);
     const del = await app2.inject({ method: 'DELETE', url: '/v1/settings/model-configs/deepseek-chat', headers });
     assert.equal(del.statusCode, 204);
     const modelsAfterDel = await app2.inject({ method: 'GET', url: '/v1/models', headers });

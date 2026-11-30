@@ -33,6 +33,9 @@ export async function taskAssets(db, context, identifiers, capability) {
     WHERE workspace_id=$1 AND account_id=$2 AND id=ANY($3::uuid[]) AND NOT rights_restricted
     ORDER BY id ${reviewImages?'FOR SHARE':''}`, [context.workspaceId, context.accountId, ids]);
   if (assets.length !== ids.length) throw notFound('Asset');
+  if (capability.id === 'model.chat' && assets.some(asset => !['image/png', 'image/jpeg'].includes(asset.media_type))) {
+    throw invalid('Chat image references must be PNG or JPEG assets');
+  }
   const spec=capability.mediaSkill;
   if(spec && (assets.some(a=>!spec.mediaTypes.includes(a.media_type)) ||
       (spec.needsMovie&&!assets.some(a=>a.media_type==='video/mp4')) ||

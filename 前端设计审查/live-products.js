@@ -1,6 +1,6 @@
 import { confirmDialog } from './live-ui.js';
 import { downloadContent } from './live-text-delivery.js';
-import { searchable } from './live-record-tools.js';
+import { filterRecordSearch, searchable } from './live-record-tools.js';
 
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, uid } from './live-ui.js';
 
@@ -57,10 +57,15 @@ async function products(ctx) {
     });
     return;
   }
-  ctx.html(heading('商品档案') + tabs + grid(panel('商品清单', searchable('搜索商品名称、SKU 或分类',list(entries, product => item(product.name,
+  let query = '';
+  if (tab === 'search' && id) {
+    try { query = decodeURIComponent(id).slice(0, 160); } catch { /* Ignore malformed URL encodings. */ }
+  }
+  ctx.html(heading('商品档案') + tabs + grid(panel('商品清单', searchable('搜索商品名称、SKU、分类或描述',list(entries, product => item(product.name,
     product.sku + ' · ' + (categories.find(v => v.id === product.categoryId)?.name ?? '未分类'),
-    link('详情', 'products/edit/' + product.id))))),
+    '<span hidden>' + h(product.description) + '</span>' + link('详情', 'products/edit/' + product.id))), query)),
   ...(ctx.manager ? [panel('创建商品档案', form('new-product', productFields({}, categories), '创建商品'))] : [])));
+  if (ctx.active() && query) filterRecordSearch(document.querySelector('#main [data-record-query]'));
   ctx.submit('new-product', async fields => {
     const entry = await ctx.api(productPath, { method:'POST', body:productBody(fields) });
     ctx.go('products/edit/' + entry.id);

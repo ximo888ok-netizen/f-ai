@@ -17,7 +17,7 @@ export function contextPicker() {
     '<section id="composer-context" class="studio-popover composer-popover" popover aria-label="添加上下文">' +
     '<div class="popover-heading"><strong>添加上下文</strong></div><div data-picker-body></div></section>' +
     '<input class="composer-file" type="file" accept="image/png,image/jpeg" hidden>' +
-    '<input class="composer-text-file" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>';
+    '<input class="composer-text-file" type="file" accept=".txt,.md,.csv,.pdf,.docx,.xlsx" hidden>';
 }
 
 export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText}) {
@@ -39,7 +39,7 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText})
     back = parent ? () => browse('files', '@引用文件') : undefined;
     heading.textContent = title;
     const prefix = button('data-back', '返回') + (category === 'files' ?
-      button('data-context-text', '引用本地文本', 'document') + button('data-context-upload','上传本地图片','image') +
+      button('data-context-text', '引用本地文件', 'document') + button('data-context-upload','上传本地图片','image') +
       button('data-context-pick','引用素材库图片','image') : '');
     body.innerHTML = prefix + '<p role="status">正在读取…</p>';
     body.querySelector('button').focus();
