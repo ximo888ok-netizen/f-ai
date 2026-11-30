@@ -9,8 +9,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.3.4.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.3.5.0")]
 
 internal static class Program
 {
@@ -148,11 +148,11 @@ internal sealed class StudioWindow : Form
         var environment = await CoreWebView2Environment.CreateAsync(null, profile, null);
         if (IsDisposed) return;
         await web.EnsureCoreWebView2Async(environment);
-        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.4");
+        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.5");
         if (!IsDisposed && !File.Exists(refresh))
         {
             await web.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-            File.WriteAllText(refresh, "0.3.4");
+            File.WriteAllText(refresh, "0.3.5");
         }
         RecordTiming("webview-ready");
     }
