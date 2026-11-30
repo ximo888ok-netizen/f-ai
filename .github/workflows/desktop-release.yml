@@ -5,13 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish a prerelease from this desktop release branch after verification
+        description: Publish the verified installer from successful runs of this commit
         type: boolean
         default: false
+      regression_run:
+        description: Successful backend full regression run ID for a prerelease
+        type: string
+      installer_run:
+        description: Successful Windows build run ID for a prerelease
+        type: string
 permissions:
   contents: read
 jobs:
   acceptance:
+    if: github.event_name != 'workflow_dispatch' || !inputs.publish
     name: Verify desktop workflows with synthetic data
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -37,6 +44,8 @@ jobs:
           node --test --test-concurrency=1 --test-reporter=tap \
             test/desktop-trial.test.js test/runtime-model-configs.test.js test/models.test.js \
             test/agent-home.test.js test/agent-composer-browser.test.js test/image-quick.test.js \
+            test/agent-chat-browser.test.js test/agent-conversations.test.js test/agent-file-extract.test.js \
+            test/agent-loop.test.js test/agent-markdown.test.js test/agent-stream.test.js test/agent-tools.test.js \
             test/ui-image-model-selector.test.js test/wan-video.test.js test/remaining-workflows.test.js \
             test/sales-content-loop.test.js test/ui-copy-sales-loop.test.js | tee "$RUNNER_TEMP/desktop.tap"
           ! grep -Eq '^# (skipped|todo) [1-9]' "$RUNNER_TEMP/desktop.tap"
@@ -89,16 +98,55 @@ jobs:
           path: ${{ runner.temp }}/dist/*
           if-no-files-found: error
   release:
-    if: github.ref_type == 'tag' || (inputs.publish && startsWith(github.ref, 'refs/heads/ci/backend-release-desktop-'))
+    if: >-
+      always() && !cancelled() &&
+      ((github.ref_type == 'tag' && needs.installer.result == 'success') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish &&
+      startsWith(github.ref, 'refs/heads/ci/backend-release-desktop-')))
     needs: installer
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
+      - name: Verify successful regression and installer runs for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGRESSION_RUN: ${{ inputs.regression_run }}
+          INSTALLER_RUN: ${{ inputs.installer_run }}
+        run: |
+          set -euo pipefail
+          workflow_id() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$1" --jq '.id'
+          }
+          verify_run() {
+            local id=$1
+            local workflow=$2
+            local branch=$3
+            [[ "$id" =~ ^[1-9][0-9]*$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" |
+              jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" \
+                --arg branch "$branch" --argjson workflow "$workflow" \
+                '.conclusion == "success" and .status == "completed" and .workflow_id == $workflow
+                 and .head_repository.full_name == $repo and .head_sha == $sha
+                 and (if $branch == "" then (.head_branch | startswith("ci/backend-release-desktop-")) else .head_branch == $branch end)' >/dev/null
+          }
+          regression_workflow=$(workflow_id backend-full.yml)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            REGRESSION_RUN=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/backend-full.yml/runs" \
+              -f head_sha="$GITHUB_SHA" -f status=success --jq \
+              '[.workflow_runs[] | select(.head_branch | startswith("ci/backend-release-desktop-"))] | first | .id // empty')
+            verify_run "$REGRESSION_RUN" "$regression_workflow" ""
+          else
+            verify_run "$REGRESSION_RUN" "$regression_workflow" "$GITHUB_REF_NAME"
+            verify_run "$INSTALLER_RUN" "$(workflow_id desktop-release.yml)" "$GITHUB_REF_NAME"
+          fi
       - uses: actions/download-artifact@v6
         with:
           name: windows-installer
           path: dist
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.installer_run || github.run_id }}
       - uses: actions/checkout@v6
         with:
           path: source
