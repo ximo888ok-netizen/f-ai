@@ -63,6 +63,7 @@ import { registerDeskShops } from './desk-shops.js';
 import { taobaoSettings, registerShopAuth } from './shop-authorization.js';
 
 import { registerCopywritingDrafts } from './copywriting-drafts.js';
+import { registerSalesCopy } from './sales-copy.js';
 import { platformOperator, platformOperators, registerPlatformControls } from './platform-controls.js';
 import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
@@ -239,6 +240,7 @@ export async function buildApp({
   registerImagePreflight(app,workspaceDb);
   registerCopywritingReview(app,workspaceDb);
   registerCopywritingDrafts(app,workspaceDb);
+  registerSalesCopy(app,workspaceDb,providers);
   registerCloudAssets(app,workspaceDb,cloudAssets);
   registerFeishuChannel(app,workspaceDb,feishu);
   registerWechatChannels(app,workspaceDb,wechat);

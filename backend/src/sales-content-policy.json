@@ -1,0 +1,26 @@
+{
+  "copy": {
+    "variants": 5,
+    "minimumVariants": 3,
+    "maxRegenerate": 6,
+    "similarityThreshold": 0.78,
+    "hammingDistance": 3,
+    "ngram": 3,
+    "publishedHistoryDays": 30,
+    "feedbackAlpha": 0.3,
+    "explorationChance": 0.2,
+    "titleLimits": { "taobao": 30, "tmall": 30, "pinduoduo": 30, "douyin": 30, "amazon": 200 },
+    "vocLimit": 3
+  },
+  "customer": {
+    "autoReplyThreshold": 0.85,
+    "suggestThreshold": 0.50,
+    "lowConfidenceLightThreshold": 0.90,
+    "maxSuggestions": 2,
+    "repeatPauseLimit": 2,
+    "withdrawStopLimit": 3,
+    "sessionIdleMinutes": 30,
+    "maxReplyLength": 200,
+    "trendDays": 7
+  }
+}

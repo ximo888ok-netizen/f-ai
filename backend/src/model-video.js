@@ -1,5 +1,38 @@
 import { mediaUrl, PendingModelJob, ProviderError } from './model-http.js';
 
+const asyncWan = { 'X-DashScope-Async': 'enable' };
+export const wanVideoPath = protocol => protocol === 'wan-frames' ? 'services/aigc/image2video/video-synthesis'
+  : ['wan-video','wan3-video'].includes(protocol) ? 'services/aigc/video-generation/video-synthesis' : undefined;
+
+export function dashScopeVideoBase(base, protocol) {
+  if (!wanVideoPath(protocol) || base.protocol !== 'https:' || base.port) return;
+  const legacy = /^dashscope(?:-intl|-us)?\.aliyuncs\.com$/.test(base.hostname);
+  const workspace = /^[a-z0-9-]+\.(?:cn-beijing|cn-hongkong|ap-southeast-1|ap-northeast-1|eu-central-1|us-east-1)\.maas\.aliyuncs\.com$/.test(base.hostname);
+  if (legacy || workspace) return new URL('/api/v1/',base);
+}
+
+export function wanVideoError(code, status) {
+  const value = typeof code === 'string' ? code : '';
+  if (/^AccessDenied\.Unpurchased$/i.test(value)) return 'VIDEO_PROVIDER_NOT_ACTIVATED';
+  if (/arrearage|free.?tier.?only|insufficient.?balance|unpaid|billing.*(?:deny|disabled)|quota.*(?:exhaust|exceed)|account.*(?:unpaid|overdue)/i.test(value)) return 'VIDEO_PROVIDER_BILLING';
+  if (/^(?:Model|Service|App)\.(?:AccessDenied|NotEnabled|NotActivated|NotAvailable|NotOpen|NotFound)|(?:ModelNotFound|ModelNotEnabled|UnsupportedModel|ModelNotAvailable|ModelNotAuthorized)|access_denied/i.test(value)) return 'VIDEO_PROVIDER_MODEL';
+  if (/risk|inappropriate|moderation|content.?filter/i.test(value)) return 'VIDEO_PROVIDER_CONTENT';
+  if (/throttl|rate.?limit/i.test(value) || status === 429) return 'VIDEO_PROVIDER_THROTTLED';
+  if (/InvalidApiKey|Unauthorized/i.test(value) || status === 401 || status === 403) return 'VIDEO_PROVIDER_AUTH';
+  if (status === 404) return 'VIDEO_PROVIDER_ENDPOINT';
+  if (/InvalidParameter|MissingParameter|InputRequired/i.test(value) || status === 400 || status === 422) return 'VIDEO_PROVIDER_INPUT_REJECTED';
+  return 'VIDEO_PROVIDER_REJECTED';
+}
+
+async function wanRequest(call, path, body) {
+  try {
+    return await call(path,body,body === undefined ? undefined : asyncWan);
+  } catch (error) {
+    if (!(error instanceof ProviderError) || error.code !== 'PROVIDER_REJECTED') throw error;
+    throw new ProviderError(wanVideoError(error.providerCode,error.status),error.retryable,error.status);
+  }
+}
+
 function success(route, url) {
   return { type: 'video', url: mediaUrl(url), modelId: route.id };
 }
@@ -23,8 +56,9 @@ export async function startVideo(route, payload, call) {
   const model = route.model;
   if(route.protocol==='wan-frames') {
     const last=payload.assets[1];
-    const data=await call('services/aigc/image2video/video-synthesis',{model,input:{prompt,first_frame_url:image,
-      last_frame_url:'data:'+last.mediaType+';base64,'+last.dataBase64}},{'X-DashScope-Async':'enable'});
+    const data=await wanRequest(call,wanVideoPath(route.protocol),{model,input:{prompt,first_frame_url:image,
+      last_frame_url:'data:'+last.mediaType+';base64,'+last.dataBase64}});
+    if (data?.code) throw new ProviderError(wanVideoError(data.code));
     return new PendingModelJob(data?.output?.task_id);
   }
   if (route.protocol === 'minimax-h3-video') {
@@ -60,11 +94,12 @@ export async function startVideo(route, payload, call) {
     const data = await call('contents/generations/tasks', { model, content, ratio, duration, resolution: options?.resolution, generate_audio: options?.generateAudio });
     return new PendingModelJob(data?.id);
   }
-  if (route.protocol === 'wan-video' || route.protocol === 'wan3-video') {
+  if (wanVideoPath(route.protocol)) {
     const input = { prompt };
     if (image && route.protocol === 'wan3-video') input.media = [{ type: 'first_frame', url: image }];
-    const data = await call('services/aigc/video-generation/video-synthesis', { model, input,
-      parameters: { ratio, duration, resolution: options?.resolution?.toUpperCase(), audio: options?.generateAudio } }, { 'X-DashScope-Async': 'enable' });
+    const data = await wanRequest(call,wanVideoPath(route.protocol), { model, input,
+      parameters: { ratio, duration, resolution: options?.resolution?.toUpperCase(), audio: options?.generateAudio } });
+    if (data?.code) throw new ProviderError(wanVideoError(data.code));
     return new PendingModelJob(data?.output?.task_id);
   }
   const data = await call('video_generation', { model, prompt, duration, first_frame_image: image });
@@ -93,11 +128,13 @@ export async function pollVideo(route, id, call) {
     const task = data.data.find(item => item?.id === id);
     if (['submitted', 'processing'].includes(task?.status)) return new PendingModelJob(id);
     if (task?.status === 'succeeded') return success(route, task.outputs?.find(output => output.type === 'video')?.url);
-  } else if (['wan-video', 'wan3-video', 'wan-frames'].includes(route.protocol)) {
-    const data = await call('tasks/' + encodeURIComponent(id));
+  } else if (wanVideoPath(route.protocol)) {
+    const data = await wanRequest(call,'tasks/' + encodeURIComponent(id));
     const output = data?.output;
     if (['PENDING', 'RUNNING'].includes(output?.task_status)) return new PendingModelJob(id);
     if (output?.task_status === 'SUCCEEDED') return success(route, output.video_url);
+    if (output?.task_status === 'UNKNOWN') throw new ProviderError('VIDEO_PROVIDER_JOB_MISSING');
+    if (output?.code || data?.code) throw new ProviderError(wanVideoError(output?.code ?? data.code));
   } else {
     const data = await call('query/video_generation?task_id=' + encodeURIComponent(id));
     minimaxStatus(data);

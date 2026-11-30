@@ -4,6 +4,7 @@ import { sceneDesk } from './studio-workflows.js';
 import { bindShopPane, shopPane, storesFor } from './desk-shops.js';
 import { bindNativeChannels, nativeChannelPane } from './desk-channel.js';
 import { bindInbox, inboxPane } from './desk-inbox.js';
+import { bindCustomerScenes, customerScenePane } from './live-customer-scenes.js';
 
 const endpoint='/v1/customer-service';
 const post=(ctx,url,body)=>ctx.api(url,{method:'POST',body});
@@ -18,6 +19,7 @@ export async function customerPage(ctx) {
   const [conversations,bases,replies,shops,products]=await Promise.all([ctx.all(endpoint+'/conversations'),ctx.all('/v1/knowledge/bases'),ctx.all(endpoint+'/quick-replies'),storesFor(ctx),ctx.all('/v1/studio/products')]);
   if(!ctx.active())return;
   const panels=[{id:'inbox',label:'接待台',icon:'service',body:inboxPane(ctx,shops.items,bases,products)},
+    {id:'scenes',label:'场景与质检',icon:'tasks',body:customerScenePane()},
     {id:'draft',label:'回复助手',icon:'copywriting',body:integrationSlot('customer-agent')}];
   const native=shops.items.filter(s=>s.customer);
   if(ctx.manager){
@@ -26,6 +28,7 @@ export async function customerPage(ctx) {
   }
   sceneDesk(ctx,'customer',panels,id==='shops'&&ctx.manager?'shops':'inbox',link('快捷话术','customer/replies'));
   const switchTab=name=>document.querySelector('#scene-customer-'+name+'-tab')?.click();
+  void bindCustomerScenes(ctx,products).catch(error=>{if(ctx.active())document.querySelector('[data-customer-scenes]').textContent=error.message;});
   if(ctx.manager)bindShopPane(ctx,shops);
   if(ctx.manager)bindNativeChannels(ctx,native);
   const handover={id:null,insert:null,question:''};

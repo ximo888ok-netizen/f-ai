@@ -4,6 +4,8 @@ import { searchTerms } from './customer-answer.js';
 import { requireServiceShop } from './desk-shops.js';
 import { row, rows } from './db.js';
 import { ApiError, array, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { collectVoc, qualityCheckedKnowledgeReply, readSceneDecision, resolveSceneTurn } from './customer-scenes.js';
+import { registerCustomerSceneRoutes } from './customer-scene-routes.js';
 
 const tags = ['Customer service'];
 const idParams = object({ id: uuid });
@@ -11,9 +13,13 @@ const conversationFields = [
   'id', 'account_id AS "accountId"', 'operator_id AS "operatorId"', 'subject', 'state', 'shop_alias AS "shopId"',
   'knowledge_base_ids AS "knowledgeBaseIds"', 'last_search AS "lastSearch"',
   'product_id AS "productId"', 'product_reference AS "productReference"', 'order_reference AS "orderReference"',
+  'routing_mode AS "routingMode"', 'closed_at AS "closedAt"', 'skill_group AS "skillGroup"',
   'created_at AS "createdAt"', 'updated_at AS "updatedAt"',
 ].join(', ');
 const messageFields = 'id::text, sender, content, sources, reply_to::text AS "replyTo", created_at AS "createdAt"';
+const historyFields=messageFields.replace('content',`CASE WHEN EXISTS(SELECT 1 FROM service_scene_decisions d
+  WHERE d.workspace_id=service_messages.workspace_id AND d.reply_id=service_messages.id AND d.withdrawn_at IS NOT NULL)
+  THEN '这条自动回复已撤回。' ELSE content END AS content`);
 const replyFields = 'id, title, scenario, content, revision, updated_at AS "updatedAt"';
 const operator = context => context.kind === 'enterprise' && context.role !== 'member';
 
@@ -91,7 +97,8 @@ async function sendMessage(db,context,id,body,answer) {
     await enabled(tx,workspaceId);
     const current=await conversation(tx,context,id,true);
     if ((sender==='customer' && current.accountId!==accountId)
-      || (sender==='operator' && (current.state!=='human' || current.operatorId!==accountId || !operator(context)))) {
+      || (sender==='operator' && (current.state!=='human' || current.operatorId!==accountId ||
+          (!operator(context) && current.routingMode!=='scenes')))) {
       throw new ApiError(403,'FORBIDDEN','The current member cannot post as this sender');
     }
     const previous=body.clientId && await row(tx,`SELECT ${messageFields},request_hash FROM service_messages
@@ -101,17 +108,28 @@ async function sendMessage(db,context,id,body,answer) {
       if (request_hash!==hash) throw new ApiError(409,'IDEMPOTENCY_CONFLICT','The client ID belongs to another message');
       const assistant=await row(tx,`SELECT ${messageFields} FROM service_messages WHERE workspace_id=$1 AND conversation_id=$2 AND reply_to=$3`,
         [workspaceId,id,created.id]);
+      if (current.routingMode==='scenes') {
+        const decision=await readSceneDecision(tx,workspaceId,id,created.id);
+        return {created,state:current.state,assistant:decision?.withdrawnAt?null:assistant ?? null,replay:true};
+      }
       return {created,state:current.state,assistant:await replayAnswer(tx,context,current,assistant),replay:true};
     }
+    if (current.closedAt) throw new ApiError(409,'SERVICE_CLOSED','This conversation is closed');
     const created=await message(tx,workspaceId,id,sender,content,{clientId:body.clientId,hash});
+    if (sender==='customer') {
+      await collectVoc(tx,workspaceId,current.productId,content);
+      if (current.routingMode==='scenes') return resolveSceneTurn(tx,context,current,created,
+        reply=>message(tx,workspaceId,id,'assistant',reply,{replyTo:created.id}));
+    }
     const {sources,search}=sender==='customer' && current.state==='assistant'
       ? await evidence(tx,context,current,requestedSearch,content) : {sources:[],search:null};
     const lastSearch=sources.length?search:current.lastSearch;
     await tx.query('UPDATE service_conversations SET updated_at=now(),last_search=$2 WHERE id=$1',[id,lastSearch]);
     if (!sources.length) return {created,state:current.state,assistant:null};
     if (!answer) {
-      const assistant=await message(tx,workspaceId,id,'assistant',sources[0].snippet,{sources,replyTo:created.id});
-      return {created,state:current.state,assistant};
+      const {assistant,state}=await qualityCheckedKnowledgeReply(tx,context,current,created,sources[0].snippet,
+        text=>message(tx,workspaceId,id,'assistant',text,{sources,replyTo:created.id}));
+      return {created,state,assistant};
     }
     const history=await rows(tx,`SELECT id::text AS "messageId",reply_to::text AS "replyTo",sender,content,sources FROM service_messages WHERE workspace_id=$1 AND conversation_id=$2
       AND sender IN ('customer','assistant') ORDER BY id DESC LIMIT 9`,[workspaceId,id]);
@@ -145,13 +163,14 @@ async function sendMessage(db,context,id,body,answer) {
     const sources=await snippets(tx,context,current,turn.search);
     if (!sources.length) return outcome;
     const unchanged=JSON.stringify(sources)===JSON.stringify(turn.sources);
-    const assistant=await message(tx,workspaceId,id,'assistant',unchanged && response || sources[0].snippet,
-      {sources,replyTo:turn.created.id});
-    return {...outcome,assistant};
+    const {assistant,state}=await qualityCheckedKnowledgeReply(tx,context,current,turn.created,unchanged && response || sources[0].snippet,
+      text=>message(tx,workspaceId,id,'assistant',text,{sources,replyTo:turn.created.id}));
+    return {...outcome,assistant,state};
   });
 }
 
 export function registerCustomerService(app, db, answer=null, integrations={}) {
+  registerCustomerSceneRoutes(app,db,conversation);
   route(app, 'GET', '/v1/customer-service/conversations', {
     tags, summary: 'List conversations visible to the current member or enterprise operator', querystring: page,
   }, async request => {
@@ -163,7 +182,7 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
   route(app, 'POST', '/v1/customer-service/conversations', { feature: 'customer-service.conversation',
     tags, summary: 'Create a support conversation with an optional knowledge scope',
     body: object({ subject: text(160), knowledgeBaseIds: array(uuid, 20),
-      productId: uuid, productReference: text(100), orderReference: text(100), shopId: text(64) }, ['subject']),
+      productId: uuid, productReference: text(100), orderReference: text(100), shopId: text(64), routingMode:choice('knowledge','scenes') }, ['subject']),
   }, async (request, reply) => {
     const { workspaceId, accountId } = request.context;
     await enabled(db, workspaceId);
@@ -187,10 +206,11 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
     if (productId && !product) throw notFound('Product');
     if (productId && reference && reference!==product.sku) throw invalid('The supplied SKU does not match the product');
     const created = await row(db, [
-      'INSERT INTO service_conversations (id, workspace_id, account_id, subject, knowledge_base_ids, state, product_reference, order_reference, product_id, shop_alias)',
-      "VALUES ($1, $2, $3, $4, $5, 'assistant', $6, $7, $8, $9) RETURNING " + conversationFields,
+      'INSERT INTO service_conversations (id, workspace_id, account_id, subject, knowledge_base_ids, state, product_reference, order_reference, product_id, shop_alias, routing_mode)',
+      "VALUES ($1, $2, $3, $4, $5, 'assistant', $6, $7, $8, $9, $10) RETURNING " + conversationFields,
     ].join(' '), [randomUUID(), workspaceId, accountId, nonblank(request.body.subject), baseIds,
-      product?.sku ?? reference,request.body.orderReference?.trim() || null,product?.id ?? null, request.body.shopId ?? null]);
+      product?.sku ?? reference,request.body.orderReference?.trim() || null,product?.id ?? null, request.body.shopId ?? null,
+      request.body.routingMode ?? 'knowledge']);
     reply.code(201);
     return created;
   });
@@ -201,7 +221,7 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
     const { workspaceId } = request.context;
     await enabled(db, workspaceId);
     const current = await conversation(db, request.context, request.params.id);
-    return { conversation: current, items: await rows(db, 'SELECT ' + messageFields + ' FROM service_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY service_messages.id LIMIT $3 OFFSET $4', [workspaceId, current.id, ...paginate(request.query)]) };
+    return { conversation: current, items: await rows(db, 'SELECT ' + historyFields + ' FROM service_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY service_messages.id LIMIT $3 OFFSET $4', [workspaceId, current.id, ...paginate(request.query)]) };
   });
 
   route(app, 'POST', '/v1/customer-service/conversations/:id/messages', { feature: 'customer-service.answer',
@@ -217,13 +237,16 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
     manager: true, tags, summary: 'Atomically take over a conversation and stop assistant replies', params: idParams,
   }, async request => db.transaction(async connection => {
     const { workspaceId, accountId } = request.context;
-    if (!operator(request.context)) throw new ApiError(403, 'FORBIDDEN', 'Enterprise operator required');
     await enabled(connection, workspaceId);
     const current = await conversation(connection, request.context, request.params.id, true);
-    if (current.state === 'human' && current.operatorId !== accountId) {
+    if (!operator(request.context) && !(current.routingMode==='scenes' && current.accountId===accountId)) {
+      throw new ApiError(403, 'FORBIDDEN', 'Enterprise operator required');
+    }
+    if (current.closedAt) throw new ApiError(409,'SERVICE_CLOSED','This conversation is closed');
+    if (current.operatorId && current.operatorId !== accountId && current.state==='human') {
       throw new ApiError(409, 'ALREADY_ASSIGNED', 'Another operator owns this conversation');
     }
-    if (current.state === 'human') return current;
+    if (current.state === 'human' && current.operatorId===accountId) return current;
     return row(connection, "UPDATE service_conversations SET state = 'human', operator_id = $2, updated_at = now() WHERE id = $1 RETURNING " + conversationFields, [current.id, accountId]);
   }));
 

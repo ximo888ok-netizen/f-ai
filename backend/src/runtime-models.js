@@ -6,6 +6,7 @@ import { ApiError, bool, choice, invalid, notFound, object, route, text } from '
 import { modelBaseUrl, ProviderError, requestUpstream } from './model-http.js';
 import { createModelAdapter, modelIdSchema, supportedProtocols } from './models.js';
 import { qwenNativeImagePath } from './model-image.js';
+import { dashScopeVideoBase, wanVideoError, wanVideoPath } from './model-video.js';
 import { supportsTextStream } from './model-stream.js';
 import { createExaSearch } from './web-search.js';
 import { cleanCatalogUrl, discoverRuntimeModels } from './runtime-model-discovery.js';
@@ -232,6 +233,41 @@ async function probeConfig(record, key) {
     apiKeyHeader: record.api_key_header || undefined,
   }, { key, runtime: true });
   const { base } = modelBaseUrl(record.base_url);
+  const videoBase = dashScopeVideoBase(base,record.protocol);
+  if (videoBase) {
+    let code, status;
+    try {
+      const data = await requestUpstream(new URL(wanVideoPath(record.protocol),videoBase), {
+        // DashScope requires the async header to create a video task.
+        headers:{authorization:'Bearer ' + key},
+        body:{model:record.model,input:{}},
+        timeout:10000,withErrorCode:true,
+      });
+      code = data?.output?.code ?? data?.code;
+      status = 200;
+    } catch (error) {
+      if (!(error instanceof ProviderError) || !error.status) throw error;
+      code = error.providerCode;
+      status = error.status;
+    }
+    const providerCode = typeof code === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/.test(code) ? code : undefined;
+    const errorCode = wanVideoError(providerCode,status);
+    if ((status === 200 && !providerCode) || ([200,400,422].includes(status) &&
+        /^(?:InvalidParameter|MissingParameter|InputRequired|UnsupportedOperation)(?:[._-]|$)/i.test(providerCode ?? ''))) {
+      return {ok:true,mode:'video-endpoint',message:'万相视频接口已响应。本次只检查连通，模型开通状态和实际出片仍需确认。',upstreamStatus:status,providerCode};
+    }
+    const details = {
+      VIDEO_PROVIDER_NOT_ACTIVATED:'百炼账号尚未开通所选万相视频模型。请在密钥所属地域的百炼模型广场开通该模型后重试。',
+      VIDEO_PROVIDER_BILLING:'百炼拒绝计费。请在百炼费用中心核对余额、欠费和免费额度限制。',
+      VIDEO_PROVIDER_MODEL:'当前百炼业务空间或密钥没有该视频模型的调用资格。请到模型广场核对是否已开通，并核对业务空间和密钥授权。',
+      VIDEO_PROVIDER_AUTH:'百炼拒绝鉴权。请核对视频模型的 API Key、计费方案和业务空间地域。',
+      VIDEO_PROVIDER_ENDPOINT:'百炼未找到视频入口。请核对业务空间专属 API 地址和模型 ID。',
+      VIDEO_PROVIDER_THROTTLED:'百炼视频接口正在限流。请稍后再测试或检查调用配额。',
+    };
+    return {ok:false,code:errorCode,upstreamStatus:status,providerCode,
+      message:(details[errorCode] ?? '万相视频接口返回了预期外的结果。') +
+        '（HTTP ' + status + (providerCode ? ' · ' + providerCode : '') + '）'};
+  }
   const nativeImagePath = record.protocol === 'qwen-image' && qwenNativeImagePath(base,record.model);
   if (nativeImagePath) {
     const rejectedEmptyInput = value => /^(?:InvalidParameter|MissingParameter|InputRequired)(?:[._-]|$)/i.test(value ?? '');

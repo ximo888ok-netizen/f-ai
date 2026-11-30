@@ -103,6 +103,7 @@ const conversation = shape({
   id: uuid, accountId: uuid, operatorId: nullable(uuid), subject: string, shopId: nullable(string),
   knowledgeBaseIds: items(uuid), state: conversationState, lastSearch: nullable(string),
   productId: nullable(uuid), productReference: nullable(string), orderReference: nullable(string), createdAt: date, updatedAt: date,
+  routingMode: enumOf('knowledge','scenes'), closedAt:nullable(date), skillGroup:nullable(string),
 });
 const message = shape({
   id: string, sender: enumOf('customer', 'assistant', 'operator'), content: string, replyTo: nullable(string), createdAt: date,

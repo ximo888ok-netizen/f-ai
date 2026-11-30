@@ -20,6 +20,8 @@ const segments = [
   ['merchant_events',"workspace_id=$1 AND scope='workspace'"],
   ['image_platform_templates'], ['image_series_presets'], ['product_image_plans'], ['product_image_attempts'],
   ['copywriting_drafts'],
+  ['workspace_content_preferences'], ['copy_keywords'], ['copy_campaigns'], ['copy_variants'], ['copy_performance'],
+  ['workspace_service_scenes'], ['service_scene_decisions'], ['service_training_samples'], ['service_voc_daily'],
   ['agency_partners'], ['agency_rates'], ['agency_receipts'], ['agency_reversals'],
   ['sms_messages'],
 ].map(([table, filter = byWorkspace]) => ({table,filter}));

@@ -11,7 +11,7 @@ import { generateImage, qwenNativeImagePath, supportsImageQuality } from './mode
 import { pollMapped, runMapped, validateMappedMedia, validateMapping } from './model-mapping.js';
 import { generateText, textCapabilities, textPrompt, textRequest } from './model-text.js';
 import { utilityCapabilities, runUtility } from './model-utilities.js';
-import { pollVideo, startVideo, videoInputLimits } from './model-video.js';
+import { dashScopeVideoBase, pollVideo, startVideo, videoInputLimits, wanVideoPath } from './model-video.js';
 import { configuredVideoOptions, validateVideoOptions, videoInputModes } from './video-options.js';
 
 export const protocols = {
@@ -152,10 +152,11 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
       streamText: streaming, imageQuality: supportsImageQuality(config) };
     const signatureConfig = { ...config, videoOptions: entry.videoOptions };
     const signature = createHash('sha256').update(JSON.stringify([base.href,signatureConfig,entry.keyEnv,...(streaming?[true]:[])])).digest('hex');
-    const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,base), {
+    const requestBase = dashScopeVideoBase(base,config.protocol) ?? base;
+    const call = (path,body,extra,binary=false,timeout) => requestUpstream(new URL(path,requestBase), {
       body, headers: { ...headers, ...extra }, repeatable: body === undefined,
       maxBytes: binary ? 10 * 1024 * 1024 : ['image', 'embedding'].includes(kind) ? 15 * 1024 * 1024 : 512 * 1024,
-      binary,timeout:timeout ?? (body===undefined?30000:90000),fetcher,withErrorCode:Boolean(config.nativeImagePath),
+      binary,timeout:timeout ?? (body===undefined?30000:90000),fetcher,withErrorCode:Boolean(config.nativeImagePath || wanVideoPath(config.protocol)),
     });
     if (entry.checkModels !== undefined && typeof entry.checkModels !== 'boolean') throw new Error('checkModels must be a boolean');
     if (entry.checkModels && !supportsModelCheck(entry.protocol)) {

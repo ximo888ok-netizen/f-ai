@@ -22,6 +22,45 @@ async function registerUser(app, email = 'owner@example.com') {
   };
 }
 
+test('Wan connectivity reports model activation without submitting an asynchronous video',async t=>{
+  const stateDir=await mkdtemp(join(tmpdir(),'fai-wan-probe-'));
+  const db=new PGlite();
+  let app;
+  t.after(async ()=>{
+    await app?.close();
+    await db.close();
+    await rm(stateDir,{recursive:true,force:true});
+  });
+  await migrate(db);
+  app=await buildAuthTestApp({db,stateDir});
+  const {headers}=await registerUser(app);
+  const root='/v1/settings/model-configs/wan-video-fixture';
+  const key='synthetic-wan-connector-key';
+  const model='wan3.0-video-prime';
+  const saved=await app.inject({method:'PUT',url:root,headers,payload:{
+    protocol:'wan3-video',baseUrl:'https://dashscope.aliyuncs.com/compatible-mode/v1',model,apiKey:key,enabled:true,
+  }});
+  assert.equal(saved.statusCode,200,saved.body);
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    calls++;
+    assert.equal(url.href,'https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis');
+    assert.equal(options.method,'POST');
+    assert.equal(options.headers.authorization,'Bearer '+key);
+    assert.equal(options.headers['X-DashScope-Async'],undefined);
+    assert.deepEqual(JSON.parse(options.body),{model,input:{}});
+    return Response.json({code:'AccessDenied.Unpurchased'},{status:403});
+  });
+  const checked=await app.inject({method:'POST',url:root+'/test',headers,payload:{}});
+  assert.equal(checked.statusCode,200,checked.body);
+  assert.equal(checked.json().ok,false);
+  assert.equal(checked.json().code,'VIDEO_PROVIDER_NOT_ACTIVATED');
+  assert.equal(checked.json().providerCode,'AccessDenied.Unpurchased');
+  assert.equal(checked.json().upstreamStatus,403);
+  assert.equal(checked.body.includes(key),false);
+  assert.equal(calls,1);
+});
+
 test('runtime model discovery, defaults and web search settings persist across restart', async t => {
   const stateDir = await mkdtemp(join(tmpdir(), 'fai-vault-test-'));
   const db = new PGlite();

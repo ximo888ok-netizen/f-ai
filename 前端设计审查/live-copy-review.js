@@ -1,6 +1,7 @@
 import { revisedCopy } from './live-copy-suggestions.js';
 import { bindContentAgent, editedProof, integrationSlot } from './live-agent-integrations.js';
 import { sceneDesk } from './studio-workflows.js';
+import { bindSalesCopy, salesCopyPane } from './live-sales-copy.js';
 import { field, form, grid, h, heading, input, item, link, list, notice, panel, textarea } from './live-ui.js';
 
 const platforms={taobao:'淘宝',pinduoduo:'拼多多',douyin:'抖店'};
@@ -34,10 +35,12 @@ async function renderCopyReview(ctx, showCreation) {
     grid(panel('文案检查',review+'<div data-copy-result aria-live="polite"></div>'),editor);
   if (showCreation) {
     sceneDesk(ctx,'copywriting',[
+      {id:'sales',label:'商品文案',icon:'copywriting',body:salesCopyPane()},
       {id:'write',label:'内容创作',icon:'copywriting',body:integrationSlot('ecommerce-content-agent')},
       {id:'check',label:'平台校验',icon:'tasks',body:rulesPane},
-    ], ctx.args[0] ? 'check' : 'write',link('创作文案','create/copywriting/copywriting.generate')+link('文案草稿','copy-drafts')+link('技能运行','skills'));
+    ], ctx.args[0]==='sales'?'sales':ctx.args[0]?'check':'write',link('创作文案','create/copywriting/copywriting.generate')+link('文案草稿','copy-drafts')+link('技能运行','skills'));
     void bindContentAgent(ctx, platform);
+    void bindSalesCopy(ctx).catch(error=>{if(ctx.active())document.querySelector('[data-sales-copy]').textContent=error.message;});
   } else {
     ctx.html(heading('文案校验') + rulesPane);
   }
