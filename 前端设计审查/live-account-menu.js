@@ -8,6 +8,7 @@ export function bindAccountMenu(onError) {
   const scope = panel.querySelector('[data-account-scope]');
   const balance = panel.querySelector('[data-account-balance]');
   const logout = panel.querySelector('[data-account-logout]');
+  let merchant;
   let current;
 
   bindPopover(trigger, panel);
@@ -48,5 +49,16 @@ export function bindAccountMenu(onError) {
     trigger.querySelector('.account-sub').textContent = [name.textContent, role].filter(Boolean).join(' · ');
     scope.textContent = ctx.workspace ? ctx.workspace.name + ' · ' + role : '';
     balance.textContent = '';
+    if (ctx.enterprise && ctx.manager) {
+      if (!merchant) {
+        merchant = document.createElement('a');
+        merchant.href = '/merchant';
+        merchant.textContent = '商家后台';
+        logout.before(merchant);
+      }
+    } else if (merchant) {
+      merchant.remove();
+      merchant = undefined;
+    }
   };
 }

@@ -11,38 +11,43 @@ import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js
 import { bindFormShortcuts, labelScrollableTables, merchantGroups, merchantIcons, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
+import { merchantLabels } from './studio-nav-labels.js';
 
 const main = document.querySelector('#merchantContent');
 bindRecordSearch(main);
 bindFormShortcuts(main);
 const menu = document.querySelector('.merchant-menu');
 const nav = document.querySelector('#nav');
-bindNavigationSearch(nav);
 const workspaceSelect = document.querySelector('#merchantWorkspace');
 const message = document.querySelector('#merchantNotice');
 const pageSelect = document.querySelector('#merchantPage');
 const pages = {
-  overview: ['工作区总览', ctx => import('./merchant-workspace.js').then(m => m.overviewPage(ctx))],
-  workbench: ['前台功能', workbenchPage],
-  activity: ['任务与模型用量', ctx => import('./merchant-activity.js').then(m => m.activityPage(ctx))],
+  overview: [merchantLabels.overview, ctx => import('./merchant-workspace.js').then(m => m.overviewPage(ctx))],
+  workbench: [merchantLabels.workbench, workbenchPage],
+  activity: [merchantLabels.activity, ctx => import('./merchant-activity.js').then(m => m.activityPage(ctx))],
   schedules: ['定时任务', ctx => import('./merchant-schedules.js').then(m => m.schedulesPage(ctx))],
   models: ['模型管理', ctx => import('./merchant-workspace.js').then(m => m.modelsPage(ctx))],
-  credits: ['积分与额度', ctx => import('./merchant-workspace.js').then(m => m.creditsPage(ctx))],
-  knowledge: ['企业知识库', ctx => import('./merchant-knowledge.js').then(m => m.knowledgePage(ctx))],
-  library: ['专家与技能', ctx => import('./merchant-library.js').then(m => m.libraryPage(ctx))],
+  credits: [merchantLabels.credits, ctx => import('./merchant-workspace.js').then(m => m.creditsPage(ctx))],
+  knowledge: [merchantLabels.knowledge, ctx => import('./merchant-knowledge.js').then(m => m.knowledgePage(ctx))],
+  library: [merchantLabels.library, ctx => import('./merchant-library.js').then(m => m.libraryPage(ctx))],
   'copy-review': ['文案校验', ctx => import('./live-copy-review.js').then(m => m.merchantCopyReviewPage(ctx))],
   rights: ['素材权利通知', ctx => import('./live-rights.js').then(m => m.rightsPage(ctx))],
   shops: ['店铺管理', shopsPage],
   products: ['商品档案', ctx => import('./live-products.js').then(m => m.productPages.products(ctx))],
   'draft-reviews': ['商品草稿审核', ctx => import('./merchant-draft-review.js').then(m => m.draftReviewsPage(ctx))],
-  commerce: ['经营与台账', ctx => import('./live-operations.js').then(m => m.operationsPage(ctx))],
+  commerce: [merchantLabels.commerce, ctx => import('./live-operations.js').then(m => m.operationsPage(ctx))],
   roi: ['投放收益测算', ctx => import('./live-products.js').then(m => m.productPages.roi(ctx))],
-  customer: ['客服工作台', ctx => import('./live-customer.js').then(m => m.customerPage(ctx))],
+  customer: [merchantLabels.customer, ctx => import('./live-customer.js').then(m => m.customerPage(ctx))],
   feishu: ['飞书消息', ctx => import('./live-connectors.js').then(m => m.feishuPage(ctx))],
   feedback: ['意见反馈', ctx => import('./merchant-feedback.js').then(m => m.feedbackPage(ctx))],
-  members: ['成员与邀请', membersPage], projects: ['项目管理', projectsPage], features: ['功能管理', featuresPage],
+  members: [merchantLabels.members, membersPage], projects: ['项目管理', projectsPage], features: [merchantLabels.features, featuresPage],
   connections: ['项目接入', connectionsPage], audit: ['操作记录', auditPage],
 };
+let searchContext;
+const closeSearch = bindNavigationSearch(nav, {
+  current: () => searchContext,
+  pages: () => Object.entries(pages).map(([route, [label]]) => ['#' + route, label]),
+});
 
 // Shared business forms use the same hash routes in both shells. Personal tools open in the workbench.
 const customerTools = new Set(workbenchAreas.flatMap(([, , , links]) => links.map(([id]) => id.split('/')[0])));
@@ -208,6 +213,8 @@ function updateMenu(workspaces, workspace, page) {
 }
 
 async function render() {
+  closeSearch();
+  searchContext = null;
   activeRender?.abort();
   const controller = new AbortController();
   activeRender = controller;
@@ -240,6 +247,7 @@ async function render() {
     await ctx.api('/v1/merchant/context');
     if (!ctx.active()) return;
     authorized = true;
+    searchContext = ctx;
     workspaceId = workspace.id;
     sessionStorage.setItem(workspaceKey, workspace.id);
     connectAppearance(workspace.id, account.id);

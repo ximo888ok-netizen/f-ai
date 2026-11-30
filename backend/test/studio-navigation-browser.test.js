@@ -9,9 +9,45 @@ import { migrate, postgres } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
 import { watchControls } from '../test-support/ui-control-report.js';
 import { seedStudioSession } from '../test-support/studio-browser-session.js';
+import { createStudioFixture } from '../test-support/ui-actions.js';
 
 const playwrightPath = process.env.FAI_TEST_PLAYWRIGHT_PATH;
 import { studioRoutes, merchantRoutes, categories } from '../test-support/studio-routes.js';
+
+test('Ctrl+K finds workspace tools, aliases and settings in the browser', { skip: !playwrightPath }, async t => {
+  const { page, origin } = await createStudioFixture(t, { configureProviders(providers) {
+    providers.set('model:nav-search-model', {
+      info:{ id:'nav-search-model', model:'nav-search-model', name:'验收文本模型', protocol:'chat-completions',
+        kind:'text', capabilities:['model.chat'], streamText:false },
+      signature:'nav-search-model-test', supports:entry => entry.id === 'model.chat', run:async () => ({ text:'模型选择验收' }),
+    });
+  } });
+  await page.goto(origin + '/#account', { waitUntil:'commit' });
+  await page.locator('#profile:visible').waitFor({ timeout:30000 });
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog', { name:'查找功能' });
+  const search = dialog.getByRole('searchbox');
+  const links = dialog.getByRole('navigation', {name:'匹配的功能'});
+  for (const [query, expected] of [['主图','#desk/image'], ['违禁词','#copy-review'], ['退货','#customer'], ['积分','#account'],
+    ['jf','#account'], ['任务消息','#settings/preferences/taskNotifications']]) {
+    await search.fill(query);
+    await links.locator('a[href="' + expected + '"]').first().waitFor();
+  }
+  await search.fill('界面风格');
+  await dialog.getByRole('heading', { name:'设置', exact:true }).waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/#settings/appearance');
+  await dialog.waitFor({ state:'hidden' });
+  await page.locator('#main [data-studio-style][aria-pressed="true"]:focus').waitFor();
+  await page.keyboard.press('Control+k');
+  await search.fill('验收文本模型');
+  await links.locator('a[href="#create/models/model.chat/model/nav-search-model"]').waitFor();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/#create/models/model.chat/model/nav-search-model');
+  const picker = page.locator('[data-form=task] [name=modelId]');
+  await picker.waitFor();
+  assert.equal(await picker.inputValue(), 'nav-search-model');
+});
 
 async function routesFrom(page, origin, filename) {
   const response = await page.request.get(origin + '/studio/' + filename);

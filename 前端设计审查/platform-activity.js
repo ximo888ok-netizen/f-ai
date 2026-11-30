@@ -1,3 +1,4 @@
+import { workbenchLabels } from './studio-nav-labels.js';
 import { auditActions } from './admin-workspace.js';
 import { cardTitle } from './live-task-fields.js';
 import { date, field, h, input, link, notice, panel, select } from './live-ui.js';
@@ -69,7 +70,7 @@ export async function activityPanel(ctx, endpoint, _data, baseRoute) {
     task => taskCells(task, names), '当前条件下没有任务或实时语音记录。');
   const hasMore = BigInt(ctx.offset + ctx.pageSize) < BigInt(totals.count);
   return {
-    body: panel('任务与模型用量', activityFilter(ctx, plugins, baseRoute) + summary + list + ctx.paging({ items, hasMore })),
+    body: panel(workbenchLabels.tasks, activityFilter(ctx, plugins, baseRoute) + summary + list + ctx.paging({ items, hasMore })),
     bind() {
       const form = ctx.main.querySelector('[data-form="activity-filter"]');
       const end = form.elements.end;

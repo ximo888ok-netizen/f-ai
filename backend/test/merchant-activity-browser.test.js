@@ -49,7 +49,7 @@ test('the owner traces immediate and scheduled member tasks from the workbench t
     await memberContext.close();
 
     await open('/merchant#activity');
-    assert.equal(await page.locator('#merchantContent h1').textContent(), '任务与模型用量', await page.locator('#merchantContent').innerText());
+    assert.equal(await page.locator('#merchantContent h1').textContent(), '任务记录', await page.locator('#merchantContent').innerText());
     const table = page.getByRole('table');
     await table.getByText('文案编辑', { exact: true }).waitFor();
     assert.match(await table.innerText(), /词语检测/);

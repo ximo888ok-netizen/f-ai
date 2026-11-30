@@ -73,10 +73,12 @@ foreach ($file in ($files | Sort-Object -Unique)) {
 $utf8 = [Text.UTF8Encoding]::new($false)
 $workbenchHtml = Join-Path $root 'ai.html'
 $markup = [IO.File]::ReadAllText($workbenchHtml)
-$importBlock = [regex]::Match($markup,'(?s)<style>(@import url\("/studio/[^"]+"\) layer\(business\);.*?)</style>')
-if (!$importBlock.Success) { throw 'The desktop stylesheet import block was not found' }
-$imported = [regex]::Matches($importBlock.Groups[1].Value,'@import url\("/studio/([a-zA-Z0-9/_-]+\.css)"\) layer\(business\);')
-if (!$imported.Count -or ($importBlock.Groups[1].Value -replace '@import url\("/studio/([a-zA-Z0-9/_-]+\.css)"\) layer\(business\);','').Trim()) {
+$styleLink = '<link rel="stylesheet" href="/studio/studio-workbench-styles.css">'
+if (!$markup.Contains($styleLink)) { throw 'The desktop stylesheet manifest link was not found' }
+$directives = [IO.File]::ReadAllText((Join-Path $root 'studio-workbench-styles.css'))
+$importPattern = '@import url\("/studio/([a-zA-Z0-9/_-]+\.css)"\) layer\(business\);'
+$imported = [regex]::Matches($directives,$importPattern)
+if (!$imported.Count -or ($directives -replace $importPattern,'').Trim()) {
     throw 'An unexpected stylesheet directive is present in the desktop workbench'
 }
 $parts = foreach ($entry in $imported) {
@@ -91,7 +93,7 @@ $parts = foreach ($entry in $imported) {
     "/* $file */" + [Environment]::NewLine + $css
 }
 [IO.File]::WriteAllText((Join-Path $root 'desktop-styles.css'),"@layer business {`n" + ($parts -join "`n") + "`n}`n",$utf8)
-$markup = $markup.Remove($importBlock.Index,$importBlock.Length).Insert($importBlock.Index,'<link rel="stylesheet" href="/studio/desktop-styles.css">')
+$markup = $markup.Replace($styleLink,'<link rel="stylesheet" href="/studio/desktop-styles.css">')
 [IO.File]::WriteAllText($workbenchHtml,$markup,$utf8)
 
 Copy-Item -LiteralPath (Join-Path $NodeDirectory 'node.exe') -Destination $app

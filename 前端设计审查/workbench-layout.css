@@ -120,7 +120,7 @@
   .composer-enhance { white-space: nowrap; }
   .composer-enhance svg, .composer-popover .studio-icon { width: 16px; height: 16px; flex: none; }
   .composer-popover button { gap: 8px; }
-  .composer-popover button small { margin-inline-start: auto; font-size: 11px; color: var(--sub); }
+  .composer-popover button small { margin-inline-start: auto; font-size: var(--text-caption, .75rem); color: var(--sub); }
 
   .studio-popover {
     position: fixed;

@@ -51,14 +51,18 @@ test('Studio entry only serves real app code and current theme components', asyn
   assert.match(entry.body, /id="native-directory-template"/);
   assert.equal(entry.statusCode, 200);
   assert.match(entry.body, /\/studio\/live\.js/);
-  assert.match(entry.body, /\/studio\/components\.css/);
-  assert.match(entry.body, /\/studio\/workbench-layout\.css/);
-  assert.match(entry.body, /\/studio\/image-generation\/style\.css/);
+  assert.match(entry.body, /\/studio\/studio-workbench-styles\.css/);
+  const workbenchStyles = await send('GET', '/studio/studio-workbench-styles.css');
+  assert.equal(workbenchStyles.statusCode, 200);
+  for (const style of ['components.css', 'workbench-layout.css', 'image-generation/style.css', 'studio-foundation.css',
+    'studio-entry.css', 'liquid-glass.css', 'liquid-layout.css', 'studio-wallpaper.css']) {
+    assert.ok(workbenchStyles.body.includes('/studio/' + style), style);
+  }
   assert.doesNotMatch(entry.body, /src="studio\.js"/);
   assert.match(entry.headers['content-security-policy'], /connect-src 'self'/);
   const merchant = await send('GET', '/merchant');
   assert.equal(merchant.statusCode, 200);
-  for (const { body } of [entry, merchant]) {
+  for (const { body } of [merchant]) {
     assert.match(body, /\/studio\/studio-foundation\.css/);
     assert.match(body, /\/studio\/studio-entry\.css/);
     assert.match(body, /\/studio\/liquid-glass\.css/);
@@ -103,6 +107,10 @@ test('Studio entry only serves real app code and current theme components', asyn
     'live-agent-model.js', 'live-agent.css', 'live-settings.js', 'live-knowledge-tools.js', 'live-experts.js',
     'live-task-edit.js', 'live-task-intake.js', 'merchant-credit-limit.js', 'live-record-tools.js', 'live-commerce-report.js', 'live-copy-suggestions.js', 'live-nav-search.js', 'components.css']) {
     assert.equal((await send('GET', '/studio/' + file)).statusCode, 200, file);
+  }
+  assert.match(entry.body, /type="module" src="\/studio\/liquid-glass\.js(?:\?[^" ]+)?"/);
+  for (const style of ['studio-pro.css', 'studio-ui-foundation.css', 'studio-shell-feedback.css']) {
+    for (const page of [entry, merchant]) assert.ok(page.body.includes('/studio/' + style), style);
   }
   assert.equal((await send('GET', '/studio/studio.js')).statusCode, 404);
   assert.equal((await send('GET', '/studio/image-generation/studio.js')).statusCode, 404);
@@ -442,4 +450,15 @@ test('editable task inputs stay owner scoped and revised submissions link to the
   assert.equal(child.parentId,original.id);
   assert.equal(data(await send('POST','/v1/tasks',owner,revised),200).id,child.id);
   assert.equal(data(await send('GET',endpoint,owner),200).parameters.content,request.parameters.content);
+});
+
+test('an explicit workspace selection persists only for an accessible workspace', async () => {
+  const selection = '/v1/auth/workspace';
+  const chosen = owner.workspaces[0].id;
+  assert.equal((await send('PUT', selection, null, { workspaceId: chosen })).statusCode, 401);
+  assert.equal((await send('PUT', selection, owner, { workspaceId: other.workspaces[0].id })).statusCode, 404);
+  assert.equal(data(await send('GET', '/v1/auth/me', owner), 200).preferredWorkspaceId, null);
+  assert.equal((await send('PUT', selection, owner, { workspaceId: chosen })).statusCode, 204);
+  assert.equal(data(await send('GET', '/v1/auth/me', owner), 200).preferredWorkspaceId, chosen);
+  assert.equal(data(await send('GET', '/v1/auth/me', other), 200).preferredWorkspaceId, null);
 });

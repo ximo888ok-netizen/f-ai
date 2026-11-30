@@ -1,3 +1,4 @@
+import { workbenchLabels } from './studio-nav-labels.js';
 import { date, h, heading, item, link, path } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
 
@@ -11,8 +12,8 @@ export async function dataCenter(ctx) {
   const record = row => '<a class="data-record" href="#' + (tab === 'files' ? 'assets/' : 'resources/') + path(row.id) + '">' +
     '<strong>' + h(row.name) + '</strong><span>' + h(tab === 'files' ? row.mediaType : '知识库') + '</span><time>' +
     h(date(row.createdAt)) + '</time></a>';
-  ctx.html('<div class="studio-data">' + heading('资料库') +
-    '<aside class="data-rail" aria-label="资料导航"><nav>' +
+  ctx.html('<div class="studio-data">' + heading(workbenchLabels.data) +
+    '<aside class="data-rail" aria-label="知识库导航"><nav>' +
     Object.entries(tabs).map(([id, label]) => '<a class="smallbtn" href="#data/' + id + '"' +
       (id === tab ? ' aria-current="page"' : '') + '>' + label + '</a>').join('') + '</nav>' +
     '<div class="data-shortcuts">' + link('个人记忆', 'resources/memory/personal') + link('我的项目', 'projects') + '</div></aside>' +

@@ -13,13 +13,14 @@ const preferenceSchema = object({
   theme: choice('system', 'light', 'dark'),
   studioTheme: choice('glass', 'paper', 'jade', 'noir', 'tide', 'rose', 'amber'),
   studioMotion: choice('on', 'off'),
+  studioStyle: choice('glass', 'pro'),
   favoriteCapabilities: { ...array(capabilityId, capabilityId.enum.length), uniqueItems: true },
   locale: choice('zh-CN', 'en-US'),
   onboardingStep: integer(0, 6),
   doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool,
 }, []);
 
-export function registerSupport(app, db) {
+export function registerSupport(app, db, runtimeModelSettings = false) {
   route(app, 'GET', '/v1/notifications', {
     tags: notificationTags, summary: 'List notifications and unread count', querystring: page,
   }, async request => {
@@ -48,7 +49,7 @@ export function registerSupport(app, db) {
 
   route(app, 'GET', '/v1/settings', { tags: settingsTags, summary: 'Read member preferences for the current workspace' }, async request => {
     const result = await row(db, 'SELECT preferences FROM account_settings WHERE workspace_id = $1 AND account_id = $2', [request.context.workspaceId, request.context.accountId]);
-    return { preferences: result?.preferences ?? {} };
+    return { preferences: result?.preferences ?? {}, runtimeModelSettings };
   });
 
   route(app, 'PATCH', '/v1/settings', {

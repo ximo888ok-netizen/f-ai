@@ -1,10 +1,11 @@
 import { bindCommerceSdk } from './live-commerce-sdk.js';
 import { integrationSlot } from './live-agent-integrations.js';
 import { sceneDesk } from './studio-workflows.js';
-import { bindShopPane, shopPane, storesFor } from './desk-shops.js';
+import { bindShopPane, platformLabel, rememberedShop, shopPane, storesFor } from './desk-shops.js';
 import { commerceReport } from './live-commerce-report.js';
 import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea } from './live-ui.js';
 import { parseValue, readOperationsCsv, template } from './operations-file.js';
+import { workbenchLabels } from './studio-nav-labels.js';
 
 const root = '/v1/studio/pinduoduo';
 const pageSize = 25;
@@ -129,14 +130,15 @@ function listHeading(entries, offset) {
 }
 
 export async function operationsPage(ctx) {
-  if (!ctx.manager) { ctx.html(heading('拼多多运营') + notice('店铺业务台账由工作区所有者或管理员管理。')); return; }
+  if (!ctx.manager) { ctx.html(heading(workbenchLabels.commerce) + notice('店铺业务台账由工作区所有者或管理员管理。')); return; }
   const [id,kind,view,key] = ctx.args;
   const books = await ctx.all(root + '/books');
   const workbenchTabs = ['query','report','books','shops'];
   if (!id || (ctx.merchant ? workbenchTabs.includes(id) : id === 'shops')) {
     const directory=await storesFor(ctx);
     if(!ctx.active())return;
-    const ledger=grid(panel('拼多多店铺台账',list(books,b => item(b.name,'',link('打开台账','commerce/' + b.id)),'还没有台账。创建后可以录入或导入业务记录。')),
+    const title = platformLabel('commerce',directory.items,rememberedShop(ctx,directory.items));
+    const ledger=grid(panel('店铺台账',list(books,b => item(b.name,'',link('打开台账','commerce/' + b.id)),'还没有台账。创建后可以录入或导入业务记录。')),
       panel('新建台账',form('book',field('店铺或台账名称',input('name','maxlength="120" required placeholder="输入店铺或台账名称"')),'创建台账'))) +
       '<div class="scene-related">'+link('检查我的商品草稿','drafts/quality') + link('客服工作台','customer')+'</div>';
     sceneDesk(ctx,'operations',[
@@ -144,7 +146,7 @@ export async function operationsPage(ctx) {
       {id:'report',label:'经营日报',icon:'tasks',body:integrationSlot('mcp-cn-commerce')},
       {id:'books',label:'运营台账',icon:'data',count:books.length,body:ledger},
       {id:'shops',label:'店铺管理',icon:'desk',count:directory.items.length,body:shopPane(ctx,directory,'commerce')},
-    ],id || (ctx.merchant && !directory.items.some(shop => shop.commerce) ? 'books' : 'query'),link('投放收益测算','roi'));
+    ],id || (ctx.merchant && !directory.items.some(shop => shop.commerce) ? 'books' : 'query'),link('投放收益测算','roi'), title);
     bindShopPane(ctx,directory);
     void bindCommerceSdk(ctx,directory);
     ctx.submit('book',async f => { const book = await ctx.api(root + '/books',{method:'POST',body:{name:f.get('name')}}); ctx.go('commerce/' + book.id); });

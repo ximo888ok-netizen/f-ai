@@ -1,8 +1,8 @@
+import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, retryKey, select, textarea } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
 
-const flags = {taskNotifications:'接收任务消息', memberNotifications:'接收成员变更消息', rememberConversations:'在当前标签页记住首页对话'};
 const label = value => ({ ok:'正常', degraded:'需检查', unavailable:'不可用' }[value] ?? value);
 function metrics(d) {
   const values = [['数据库',label(d.database)],['文件系统',label(d.filesystem)],['运行时',d.runtime ?? d.nodeVersion],
@@ -60,17 +60,33 @@ export async function settings(ctx) {
     bindFeedback(ctx, items);
     return;
   }
-  const [{preferences}, feedback] = await Promise.all([ctx.api('/v1/settings'),ctx.api('/v1/feedback?limit=10')]);
-  ctx.html(heading('设置与诊断')+'<div class="live-row">'+link('个人资料与积分','account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
-    grid(panel('工作区偏好',form('settings',Object.entries(flags).map(([key,name])=>field(name,
+  const [{preferences, runtimeModelSettings}, feedback] = await Promise.all([ctx.api('/v1/settings'),ctx.api('/v1/feedback?limit=10')]);
+  if (!ctx.active()) return;
+  const showModels = ctx.manager && runtimeModelSettings;
+  ctx.html(heading(workbenchLabels.settings)+'<div class="live-row">'+link(workbenchLabels.account,'account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
+    grid(panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>field(name,
       input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join(''))),
+      window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '',
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
-    (ctx.manager ? modelSettingsPanel() : '')+
+    (showModels ? modelSettingsPanel() : '')+
     '<details class="card live-panel live-fold"><summary>意见反馈</summary>'+
     feedbackContent(feedback.items,ctx.enterprise)+'</details>');
-  if (ctx.manager) void bindModelSettings(ctx, preferences.defaultModels);
+  const [section, preference] = ctx.args;
+  if (section === 'appearance') document.querySelector('[data-studio-style][aria-pressed="true"]')?.focus();
+  if (section === 'diagnostics') document.querySelector('[data-check]')?.focus();
+  if (section === 'preferences' && Object.hasOwn(preferenceLabels, preference)) {
+    document.querySelector('[data-form=settings]')?.elements.namedItem(preference)?.focus();
+  }
+  if (showModels) {
+    void bindModelSettings(ctx, preferences.defaultModels).then(() => {
+      if (!ctx.active() || section !== 'models') return;
+      const models = document.querySelector('[data-model-settings-host]');
+      models.tabIndex = -1;
+      models.focus();
+    });
+  }
   ctx.submit('settings',async data=>{
-    const values=Object.fromEntries(Object.keys(flags).map(k=>[k,data.has(k)]));
+    const values=Object.fromEntries(Object.keys(preferenceLabels).map(k=>[k,data.has(k)]));
     await ctx.api('/v1/settings',{method:'PATCH',body:values});
     if (!values.rememberConversations) {
       const key='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;

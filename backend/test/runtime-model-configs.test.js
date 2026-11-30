@@ -31,6 +31,9 @@ test('runtime model discovery, defaults and web search settings persist across r
     const app = await buildAuthTestApp({ db, providers, stateDir });
     const { headers } = await registerUser(app);
 
+    const preferences = await app.inject({ method: 'GET', url: '/v1/settings', headers });
+    assert.equal(preferences.json().runtimeModelSettings, true);
+
     const initial = await app.inject({ method: 'GET', url: '/v1/settings/model-configs', headers });
     assert.equal(initial.statusCode, 200);
     assert.deepEqual(initial.json().readiness, { text: false, image: false, video: false, webSearch: false });

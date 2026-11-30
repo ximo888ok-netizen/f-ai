@@ -106,7 +106,7 @@ test('merchant product, operations and customer editors use the front-end busine
   await page.getByRole('heading',{name:'双端商品',exact:true}).waitFor();
   const catalog = await read('/v1/studio/products');
   assert.ok(catalog.items.some(p => p.sku === 'MERCHANT-PARITY'));
-  assert.equal(await page.getByRole('link',{name:'拼多多草稿',exact:true}).getAttribute('href'),'/#drafts');
+  assert.equal(await page.getByRole('link',{name:'平台草稿',exact:true}).getAttribute('href'),'/#drafts');
   await page.goto(origin+'/merchant#commerce',{waitUntil:'commit'});
   const book = page.locator('[data-form=book]');
   await book.getByLabel('店铺或台账名称').fill('双端经营台账');

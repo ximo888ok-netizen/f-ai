@@ -69,7 +69,7 @@ test('follow every distinct local navigation destination and switch each scene t
         const record = frame => { if (frame === page.mainFrame()) visits.push(frame.url()); };
         page.on('framenavigated',record);
         try {
-          await anchor.click();
+          await anchor.click({ noWaitAfter: true });
           await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
         } finally { page.off('framenavigated',record); }
         assert.ok(visits.includes(dest.href) || page.url()===dest.href,'Wrong link destination '+view+' → '+href+' ('+visits.join(', ')+')');
@@ -95,18 +95,18 @@ test('sidebar opens capabilities and knowledge through the API and both skip lin
   await open('home', page.locator('[data-switch-scene]').first());
   for (const [route, path, title] of [
     ['capabilities', '/v1/library', '能力中心'],
-    ['data', '/v1/knowledge/bases', '资料库'],
+    ['data', '/v1/knowledge/bases', '知识库'],
   ]) {
     await act('侧栏打开' + title, page.locator('#nav a[href="#' + route + '"]'), {method: 'GET', path});
-    await page.locator('#main').getByRole('heading', {name: title, exact: true}).waitFor();
+    await page.locator('#main').getByRole('heading', {name: title, exact: true, level: 1}).waitFor();
   }
-  for (const [id, heading] of [['main', '资料库'], ['merchantContent', '管理操作记录']]) {
+  for (const [id, heading] of [['main', '知识库'], ['merchantContent', '管理操作记录']]) {
     if (id === 'merchantContent') await open('/merchant#audit', '#merchantContent h1');
     const link = page.locator('a.skip[href="#' + id + '"]');
     await link.focus();
     await link.press('Enter');
     await page.waitForFunction(target => document.activeElement?.id === target, id);
-    await page.locator('#' + id).getByRole('heading', {name: heading, exact: true}).waitFor();
+    await page.locator('#' + id).getByRole('heading', {name: heading, exact: true, level: 1}).waitFor();
   }
 });
 

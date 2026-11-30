@@ -32,7 +32,7 @@ function recentDrafts(drafts) {
   }
   const [latest, ...others] = drafts;
   return panel('继续编辑', '<div class="live-resume"><div class="live-resume-copy"><h3>' + h(latest.title) + '</h3>' +
-    notice('拼多多商品草稿 · ' + date(latest.updatedAt)) + link('继续编辑这份草稿', 'drafts/' + path(latest.id)) +
+    notice('商品草稿 · ' + date(latest.updatedAt)) + link('继续编辑这份草稿', 'drafts/' + path(latest.id)) +
     '</div><div class="live-draft-photo" data-draft-photo></div></div>' +
     (others.length ? '<details class="live-fold"><summary>其他最近草稿（' + others.length + '）</summary>' +
       others.map(d => item(d.title, date(d.updatedAt), link('继续编辑', 'drafts/' + path(d.id)))).join('') + '</details>' : ''));

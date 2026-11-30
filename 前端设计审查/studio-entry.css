@@ -239,7 +239,7 @@
   #studio .entry-art-lines { gap: 3px; }
   .entry-art-line1 { font-size: clamp(16px, 4.2vw, 23px); }
   .entry-art-line2 { font-size: clamp(15.5px, 4vw, 22px); }
-  #studio .entry-art-sub { margin-top: 10px; font-size: .6875rem; letter-spacing: .06em; }
+  #studio .entry-art-sub { margin-top: 10px; font-size: var(--text-caption, .75rem); letter-spacing: .06em; }
   .entry-scene-tools { bottom: 8px; }
   #studio .entry-split .live-auth { border-inline-start: 0; border-top: 1px solid var(--edge); padding: clamp(18px,4vw,32px); }
   #studio .entry-split .entry-intro { margin-bottom: 14px; }

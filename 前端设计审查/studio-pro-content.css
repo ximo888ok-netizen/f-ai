@@ -1,0 +1,151 @@
+/* 商务风格：卡片、按钮、表单、开关、输入框组件与业务场景页。 */
+
+/* 卡片与面板：白底、1px 描边、贴地细影。玻璃里它们是透明的，这里统一给底色 */
+:root[data-style="pro"] :is(.glass-card, .card, .live-panel):not(.agent-composer):is(*, #pro-boost) {
+  background-color: var(--pro-card);
+  box-shadow: var(--pro-shadow-card);
+}
+
+:root[data-style="pro"] :is(.glass-card, .commerce-copy, .scene-desk)::after,
+:root[data-style="pro"] .glass-card::before {
+  display: none;
+}
+
+:root[data-style="pro"] .glass-card { transition: border-color var(--pro-fast) var(--pro-ease), box-shadow var(--pro-fast) var(--pro-ease); }
+
+/* 工作台首页大卡片 */
+:root[data-style="pro"] .commerce-stage::before { display: none; }
+:root[data-style="pro"] .optic-ball { box-shadow: none; }
+:root[data-style="pro"] .commerce-metrics { box-shadow: var(--pro-shadow-card); }
+
+/* 按钮。主按钮用文字基色，不加描边色和投影；其他按钮去掉玻璃投影，悬停换底色 */
+:root[data-style="pro"] :is(.btn-primary, .btn-ink, .send-circle) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="pro"] :is(.primary, .start):not(:disabled):is(*, #pro-boost#pro-boost#pro-boost) {
+  background: var(--pro-primary);
+  color: var(--pro-on-primary);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="pro"] :is(.primary, .start, .btn-primary, .btn-ink, .send-circle):not(:disabled):is(*, #pro-boost#pro-boost#pro-boost):hover {
+  background: var(--pro-primary-hover);
+}
+
+:root[data-style="pro"] :is(.topActions, .app-shell, .merchant-layout, #merchantContent, .ui-dialog, #nav)
+    :is(button, a:is(.smallbtn, .primary, .plain, .start), .uploadButton, .navitem) {
+  box-shadow: none;
+}
+
+:root[data-style="pro"] :is(button, a, .navitem):is(*, #pro-boost#pro-boost#pro-boost):hover {
+  filter: none;
+}
+
+:root[data-style="pro"] :is(.smallbtn, .plain, .btn:not(.btn-primary, .btn-ink)):not(.primary, .start, :disabled):is(*, #pro-boost#pro-boost):hover {
+  background-color: var(--pro-hover);
+}
+
+:root[data-style="pro"] :is(button, .btn, .smallbtn, .plain) {
+  transition: background-color var(--pro-fast) var(--pro-ease), border-color var(--pro-fast) var(--pro-ease),
+    color var(--pro-fast) var(--pro-ease);
+}
+
+/* 表单：底色与卡片一致，描边加深一级；聚焦时描边换强调色，外加一圈淡色光环 */
+:root[data-style="pro"] :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"],
+    [type="button"], [type="reset"], [type="submit"], [type="color"], [type="image"], [type="hidden"])):is(*, #pro-boost#pro-boost) {
+  background-color: var(--pro-field);
+  border-color: var(--pro-line-strong);
+  box-shadow: none;
+}
+
+:root[data-style="pro"] :is(textarea, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"],
+    [type="button"], [type="reset"], [type="submit"], [type="color"], [type="image"], [type="hidden"])):is(*, #pro-boost#pro-boost):focus {
+  border-color: var(--pro-accent);
+  box-shadow: 0 0 0 3px var(--pro-ring);
+  outline: none;
+}
+
+:root[data-style="pro"] input[type="range"] { border-color: transparent; }
+
+/* 分段控件与选中态：凹槽 + 浮起的选中块；标签类选中用浅灰底加深描边 */
+:root[data-style="pro"] :is(.segmented, .dual-mode-seg) {
+  background: var(--pro-hover);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="pro"] :is(.seg-btn, .theme-choice).active,
+:root[data-style="pro"] .step-node.active {
+  background: var(--pro-raised);
+  border-color: var(--pro-line);
+  box-shadow: var(--pro-shadow-raised);
+}
+
+:root[data-style="pro"] :is(.chip-btn, .skill-pill).active,
+:root[data-style="pro"] .btn[aria-pressed="true"] {
+  background: var(--pro-selected) !important;
+  box-shadow: 0 0 0 1px var(--pro-line-strong) !important;
+}
+
+:root[data-style="pro"] :is(.appearanceModes, .styleModes) > div { background: var(--pro-hover); border-color: transparent; }
+:root[data-style="pro"] :is(.appearanceModes, .styleModes) :checked + span { box-shadow: var(--pro-shadow-raised); border-color: var(--pro-line); }
+
+/* 开关：打开时轨道用文字基色，圆钮取反色 */
+:root[data-style="pro"] .apple-switch { border-color: transparent; }
+:root[data-style="pro"] .apple-switch::after { box-shadow: 0 1px 2px rgba(0, 0, 0, .24); }
+:root[data-style="pro"] .apple-switch[aria-checked="true"]::after { background: var(--pro-on-primary); }
+
+/* 输入框组件：去掉跟随鼠标的光晕和流光描边，圆角 14px */
+:root[data-style="pro"] :is(.glow-bloom, .glow-rim, .composer-edge) { display: none !important; }
+
+:root[data-style="pro"] :is(.composer-box, .agent-composer, .glow-body):is(*, #pro-boost#pro-boost#pro-boost) {
+  border-radius: var(--pro-r-composer) !important;
+}
+
+:root[data-style="pro"] .suggest-card { border-radius: var(--pro-r-card) !important; }
+
+/* 业务场景页：场景色统一为中性色，去掉头图光斑与点阵 */
+:root[data-style="pro"] :is(.scene-desk, [data-scene-kind]):is(*, #pro-boost#pro-boost) {
+  --tone: var(--pro-primary);
+  --on-tone: var(--pro-on-primary);
+  --tint: var(--pro-line);
+  --surface: var(--pro-card);
+  --pane: var(--pro-card);
+  --hair: var(--pro-line);
+  --soft: var(--pro-sunken);
+}
+
+:root[data-style="pro"] .scene-desk:is(*, #pro-boost) { border-radius: var(--pro-r-card); }
+
+:root[data-style="pro"] .scene-desk :is(.scene-sheet, .scene-work, [data-engine], .scene-page .live-panel, .inbox-layout):is(*, #pro-boost#pro-boost#pro-boost) {
+  border-radius: var(--pro-r-inner);
+  box-shadow: none;
+}
+
+:root[data-style="pro"] .scene-output:is(*, #pro-boost#pro-boost#pro-boost) {
+  background: var(--pro-sunken);
+  border-radius: 0 var(--pro-r-inner) var(--pro-r-inner) 0;
+}
+
+:root[data-style="pro"] .scene-header:is(*, #pro-boost#pro-boost#pro-boost) { background: none; }
+
+:root[data-style="pro"] .scene-header::after,
+:root[data-style="pro"] .scene-art::before {
+  display: none;
+}
+
+:root[data-style="pro"] :is(.empty-glyph, .scene-void > .studio-icon) {
+  border-radius: var(--pro-r-inner);
+  background: var(--pro-sunken);
+  box-shadow: none;
+}
+
+:root[data-style="pro"] .inbox-stream { background: none; }
+
+/* 插件目录的分类色块统一为深灰 */
+:root[data-style="pro"] :is(.lib-tone-commerce, .lib-tone-content, .lib-tone-dialogue, .lib-tone-teamwork) {
+  --scene-color: #2A2A2B;
+}

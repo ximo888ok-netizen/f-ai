@@ -126,10 +126,6 @@
     --liquid-float: 0 4px 14px #0a12242e;
   }
 
-  :root.liquid-refraction-ready :is(header.topline, .agent-composer, dialog[open]).liquid-glass {
-    --liquid-optics: var(--liquid-blur) url("#fai-liquid-refraction");
-  }
-
   :is(.agent-composer, .composerShell)::before {
     content: "";
     position: absolute;
@@ -140,10 +136,6 @@
     background: conic-gradient(from 27deg, #eeffffef, #b2d4f01e 21%, #c5e8ffe6 45%, #e9f0f83f 69%, #e3f4ffc2 93%);
     mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
     mask-composite: exclude;
-  }
-
-  :root.liquid-refraction-ready :is(.agent-composer, .composerShell)::before {
-    filter: url("#fai-liquid-refraction");
   }
 
   .agent-composer::before {

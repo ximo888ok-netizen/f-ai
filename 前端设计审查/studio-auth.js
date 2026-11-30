@@ -143,7 +143,11 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
         }
         return;
       }
-      if (captcha && !captcha.id()) return;
+      if (captcha && !captcha.id()) {
+        errorBox.textContent = '图形验证码正在刷新，请获取新验证码后再登录。';
+        await captcha.refresh();
+        return;
+      }
       const values = Object.fromEntries(new FormData(form));
       if (login && !localLogin) {
         const hint = identifierError(values.identifier);

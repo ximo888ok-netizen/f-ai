@@ -2,6 +2,7 @@ import { searchable } from './live-record-tools.js';
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea, toast, uid } from './live.js';
 import { uploadMedia } from './live-workspace.js';
 import { bindDraftReviews, draftReviewPanel } from './live-draft-review.js';
+import { platformLabel, rememberedShop, storesFor } from './desk-shops.js';
 
 const endpoint = '/v1/studio/pinduoduo-drafts';
 const roles = [['main','主图'], ['sku','规格图'], ['detail','详情图']];
@@ -122,8 +123,9 @@ export async function listingDrafts(ctx) {
     return;
   }
   if (!id) {
-    const records = await ctx.all(endpoint);
-    ctx.html(heading('拼多多草稿', '保存在当前工作区，仅自己可见。') + link('新建商品草稿', 'drafts/new') + link('检查草稿资料', 'drafts/quality') +
+    const [records, directory] = await Promise.all([ctx.all(endpoint), storesFor(ctx)]);
+    const title = platformLabel('drafts', directory.items, rememberedShop(ctx, directory.items));
+    ctx.html(heading(title, '当前列表中的拼多多商品草稿仅自己可见。') + link('新建商品草稿', 'drafts/new') + link('检查草稿资料', 'drafts/quality') +
       panel('我的草稿', searchable('搜索草稿标题',list(records, record => item(record.title, '最近保存于 ' + date(record.updatedAt),
         link('继续编辑', 'drafts/' + record.id)), '还没有保存的商品草稿。'))));
     return;
@@ -170,7 +172,7 @@ export async function listingDrafts(ctx) {
     textField('规格', 'specification', draft.specification, 'maxlength="200"') +
     textField('商家 SKU 编码', 'sku', draft.sku, 'maxlength="100"') +
     priceField(draft.priceMinor) + stockField(draft.stock) + '</fieldset>' +
-    '<div data-variant-list>' + draft.variants.map(v => variantFields(v, imageOptions)).join('') + '</div>' +
+    '<div data-variant-list data-session-draft-list="sku-variants">' + draft.variants.map(v => variantFields(v, imageOptions)).join('') + '</div>' +
     action('添加规格', 'add-variant');
   const showReviews = ctx.enterprise && draft.revision > 0;
   ctx.html(heading(draft.revision ? draft.title : '新建拼多多商品草稿',
@@ -191,6 +193,12 @@ export async function listingDrafts(ctx) {
     addVariant.disabled = variants.children.length >= 49;
   }
   updateAddButton();
+  ctx.trackDraftList?.(variants, count => {
+    if (!Number.isInteger(count) || count < 0 || count > 49) return false;
+    variants.innerHTML = variantFields({}, imageOptions).repeat(count);
+    updateAddButton();
+    return true;
+  });
   addVariant.addEventListener('click', () => {
     if (variants.children.length >= 49) return;
     variants.insertAdjacentHTML('beforeend', variantFields({}, imageOptions));

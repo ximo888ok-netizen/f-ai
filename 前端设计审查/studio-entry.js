@@ -57,7 +57,10 @@ export function studioEntry(mode, merchant, desktopTestLogin = false) {
     '<fieldset data-details><legend class="entry-sr">账号信息</legend>' + detailsFields(mode, merchant) + '</fieldset>' +
     '<fieldset data-verification hidden disabled><legend class="entry-sr">验证手机号和邮箱</legend>' +
     verificationField('sms', '短信', 'phoneCode') + verificationField('email', '邮箱', 'emailCode') + '</fieldset>';
-  const footer = login ? switchButton('upgrade', '绑定旧账号') : switchButton('login', '返回登录');
+  const recovery = '<details class="entry-recovery"><summary>忘记密码？</summary>' +
+    '<p>请通过平时使用的客服渠道申请重置密码。企业成员也可以联系工作区管理员协助。联系时请准备注册账号，无需提供密码或验证码。</p></details>';
+  const footer = login ? switchButton('upgrade', '绑定旧账号') + (desktopTestLogin ? '' : recovery) +
+    '<p class="entry-session-note">关闭浏览器后需要重新登录。</p>' : switchButton('login', '返回登录');
   const artwork = login ? loginScene(merchant) : '<section class="entry-art" aria-label="' + (merchant ? '商家管理后台' : '生产工作台') + '">' +
     '<div class="entry-caption"><div class="entry-brand">寰球 AI</div><p>' + (merchant ? '商家管理后台' : '电商生产工作台') + '</p></div>' +
     '<img src="/studio/assets/optic-wave.webp" alt="" fetchpriority="high" width="720" height="720">' +

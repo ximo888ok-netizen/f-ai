@@ -2,6 +2,7 @@ import { bindNavigationSearch } from './live-nav-search.js';
 import { recentTasks } from './live-agent-tools.js';
 import { studioIcon } from './studio-icons.js';
 import { h, path } from './live-ui.js';
+import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
 
 const panels = { desk: 'workbench', chat: 'chat', library: 'plugins', data: 'knowledge', resources: 'knowledge',
   capabilities: 'experts', skills: 'experts', customer: 'ai-service', commerce: 'ai-ops', 'copy-review': 'copywriting' };
@@ -12,7 +13,21 @@ export function workspaceNavigation(pages) {
   const menu = document.querySelector('#studioMenu'), veil = document.querySelector('#sidebarBackdrop');
   const switcher = document.querySelector('#stageSwitcher'), thumb = document.querySelector('#switcherThumb');
   const business = document.querySelector('.business-root'), mobile = matchMedia('(max-width:900px)');
-  bindNavigationSearch(nav, Object.entries(pages).filter(([route]) => route !== 'admin').map(([route,[label]]) => ['#' + route, label]));
+  for (const node of document.querySelectorAll('[data-studio-label]')) {
+    node.textContent = workbenchLabels[node.dataset.studioLabel];
+  }
+  const managerOnly = new Set(['commerce', 'manager', 'feishu']);
+  let current;
+  const closeSearch = bindNavigationSearch(nav, {
+    current: () => current,
+    pages: ctx => [
+      ...Object.entries(pages).filter(([route]) => route !== 'admin' && (ctx?.manager || !managerOnly.has(route)))
+        .map(([route, [label]]) => ['#' + route, label]),
+      ['#settings/appearance','界面风格与材质'], ['#settings/feedback','意见反馈'],
+      ['#settings/diagnostics','服务诊断'],
+      ...Object.entries(preferenceLabels).map(([key, label]) => ['#settings/preferences/' + key, label]),
+    ],
+  });
   let collapsed = false;
   function layoutMenu(open = false) {
     rail.classList.toggle('mobile-open', mobile.matches && open);
@@ -43,6 +58,8 @@ export function workspaceNavigation(pages) {
   new ResizeObserver(positionThumb).observe(switcher);
 
   return (route, ctx) => {
+    closeSearch();
+    current = ctx.account ? ctx : null;
     rail.hidden = menu.hidden = switcher.hidden = !ctx.account;
     layoutMenu();
     for (const section of document.querySelectorAll('.main-stage > .view-panel')) section.classList.remove('active');

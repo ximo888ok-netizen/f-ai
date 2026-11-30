@@ -201,7 +201,7 @@ test('platform navigation, filtering, pagination and customer controls work with
   const activity = customerPath+'/activity';
   await page.route('**'+activity+'?*',route=>route.abort(),{times:1});
   const tabs = main.getByRole('navigation',{name:'客户工作区页面'});
-  await act('任务标签读取失败后保留客户上下文',link('任务与模型用量',tabs));
+  await act('任务标签读取失败后保留客户上下文',link('任务记录',tabs));
   await main.getByRole('alert').filter({hasText:'暂无法读取此页记录'}).waitFor();
   await heading(name).waitFor();
   await act('重试读取任务',button('重新读取'),{method:'GET',path:activity});

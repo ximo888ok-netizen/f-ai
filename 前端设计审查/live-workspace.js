@@ -1,4 +1,5 @@
-import { uploadMedia } from './live-files.js';
+import { workbenchLabels } from './studio-nav-labels.js';
+import { downloadAsset, uploadMedia } from './live-files.js';
 export { uploadMedia } from './live-files.js';
 import { confirmDialog } from './live-ui.js';
 import { assetDetails, searchable } from './live-record-tools.js';
@@ -9,7 +10,6 @@ import { settings } from './live-settings.js';
 import { categoryDocs, categoryPage, knowledgeDocument, webSearch } from './live-knowledge-tools.js';
 
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, select, textarea, toast, uid } from './live.js';
-import { downloadAsset } from './live-tasks.js';
 import { rightsActions } from './live-rights.js';
 
 const body = data => Object.fromEntries(data);
@@ -61,7 +61,7 @@ async function projects(ctx) {
 
 async function team(ctx) {
   const token = /^[A-Za-z0-9_-]{43}$/.test(ctx.args[0] ?? '') ? ctx.args[0] : '';
-  ctx.html(heading('企业邀请', '使用由企业管理员生成的一次性邀请码加入工作区。') +
+  ctx.html(heading(workbenchLabels.team, '使用由企业管理员生成的一次性邀请码加入工作区。') +
     panel('接受企业邀请', form('accept', field('一次性邀请码',
       input('token', 'required minlength="43" maxlength="43" autocomplete="off" value="' + h(token) + '"')), '接受邀请')));
   ctx.submit('accept', async data => ctx.acceptInvitation(await ctx.api('/v1/invitations/accept', {
@@ -169,7 +169,7 @@ async function account(ctx) {
   const [wallet, ledger, roster, spending] = await Promise.all([ctx.api('/v1/credits/wallet'), ctx.all('/v1/credits/ledger'), members(ctx), ctx.api('/v1/credits/limit')]);
   const recipients = roster.filter(member => member.id !== ctx.account.id);
   const testing = wallet.localTestFunding === true;
-  ctx.html('<section class="fuel-page">' + heading('AI 加油站', '查看余额、任务消费和积分流水。') +
+  ctx.html('<section class="fuel-page">' + heading(workbenchLabels.account, '查看余额、任务消费和积分流水。') +
     '<div class="fuel-summary"><section><h2>可用积分</h2><p class="fuel-balance" data-fuel-balance>' +
     h(wallet.available.toLocaleString('zh-CN')) + '</p><dl class="fuel-numbers">' +
     '<div><dt>总额</dt><dd>' + h(wallet.balance) + '</dd></div><div><dt>预占</dt><dd>' + h(wallet.reserved) + '</dd></div>' +

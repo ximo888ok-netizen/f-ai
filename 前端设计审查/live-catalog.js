@@ -1,3 +1,4 @@
+import { workbenchLabels } from './studio-nav-labels.js';
 import { experts } from './live-experts.js';
 import { action, grid, h, heading, item, link, notice, panel, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
@@ -56,7 +57,7 @@ export async function library(ctx) {
     const cards = plugins.flatMap(plugin => plugin.capabilities.filter(c => favorites.has(c.id)).map(c => tile(plugin, c, false)));
     return cards.length ? '<div class="live-grid">' + cards.join('') + '</div>' : notice('暂无收藏。');
   };
-  ctx.html(heading('工具库') + '<div class="live-row">'+link('技能运行','skills')+link('专家与专家团','library/experts')+
+  ctx.html(heading(workbenchLabels.library) + '<div class="live-row">'+link('技能运行','skills')+link('专家与专家团','library/experts')+
     link('平台文案校验','copy-review')+link('图片与视频处理','media')+'</div>' +
     panel('我的收藏', '<div data-live-favorites>' + savedItems() + '</div>') +
     plugins.map(plugin => '<details class="card live-panel live-fold"><summary>' + h(plugin.name) +
@@ -83,7 +84,7 @@ export async function library(ctx) {
 
 export async function manager(ctx) {
   const plugins = await getCatalog(ctx);
-  ctx.html(heading('插件能力', '查看当前工作区可用的功能。') + grid(...plugins.map(plugin => panel(plugin.name,
+  ctx.html(heading(workbenchLabels.manager, '查看当前工作区可用的功能。') + grid(...plugins.map(plugin => panel(plugin.name,
     item(plugin.platformDisabled ? '平台已暂停' : plugin.enabled ? '已启用' : '已停用', plugin.capabilities.filter(cap => cap.available).length + ' 项已配置能力',
       ctx.manager && !ctx.enterprise && !plugin.platformDisabled ? action(plugin.enabled ? '停用' : '启用', 'plugin-state', plugin.id) : '') +
     link('查看能力', 'create/' + plugin.id)))));

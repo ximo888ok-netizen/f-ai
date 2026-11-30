@@ -1,8 +1,16 @@
 import { confirmDialog } from './live-ui.js';
 import { action, field, form, h, input, select } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
+import { workbenchLabels } from './studio-nav-labels.js';
 
 export const platformNames={taobao:'淘宝 / 天猫',doudian:'抖店',douyin:'抖店',pinduoduo:'拼多多',jd:'京东',kuaishou:'快手小店',xiaohongshu:'小红书',weixin_store:'微信小店',oceanengine:'巨量引擎',youzan:'有赞'};
+export function platformLabel(route, shops, preferredShopId) {
+  const active = shops.filter(shop => shop.enabled !== false);
+  const preferred = active.find(shop => shop.id === preferredShopId);
+  const names = new Set(active.map(shop => platformNames[shop.platform]).filter(Boolean));
+  const name = preferred ? platformNames[preferred.platform] : names.size === 1 ? names.values().next().value : undefined;
+  return name ? name + (route === 'commerce' ? '运营' : '草稿') : workbenchLabels[route];
+}
 const inboxUrls={pinduoduo:'https://mms.pinduoduo.com/chat-merchant/index.html',douyin:'https://im.jinritemai.com/pc_seller_v2/',doudian:'https://im.jinritemai.com/pc_seller_v2/'};
 export const inboxLink=(platform,label)=>{
   const url=inboxUrls[platform];

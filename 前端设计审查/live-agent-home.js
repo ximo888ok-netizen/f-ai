@@ -194,6 +194,7 @@ export async function agentHome(ctx) {
     if (busy || !text.trim()) return;
     busy = true;
     thread.inFlight = true;
+    ctx.preserveInput?.(input, input.value || text);
     input.value = ''; thread.input = '';
     append({ role:'user', text }); sync(); log.scrollTop = log.scrollHeight;
     status.textContent = '正在处理…';
@@ -216,6 +217,7 @@ export async function agentHome(ctx) {
         log.lastElementChild?.remove();
       }
     } finally {
+      ctx.preserveInput?.(input);
       if (ctx.active()) { busy = false; thread.inFlight = false; status.textContent = failure; buttons(); sync(); persist(); log.scrollTop = log.scrollHeight; }
     }
   }

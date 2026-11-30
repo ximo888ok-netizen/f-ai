@@ -110,7 +110,7 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
   assert.equal(autoResult.modelId, 'platform-chat');
   assert.equal(await assistant.getByRole('button', {name:'访问范围'}).count(),0);
   await page.locator('#profile').click();
-  await page.getByRole('link',{name:'设置与诊断',exact:true}).click();
+  await page.getByRole('link',{name:'设置',exact:true}).click();
 
   const settings = form(page, 'settings');
   await field(settings, 'rememberConversations').uncheck();
@@ -129,9 +129,9 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
   await act('检查服务及数据库', page.locator('[data-check]'), request('GET', '/ready'));
   await diagnostics;
   await page.locator('#checks').getByText('工作区数据库', { exact: true }).waitFor();
-  await act('从设置打开外观面板', page.locator('#main [data-appearance]'));
-  await page.locator('#material-overlay:popover-open').waitFor();
-  await page.keyboard.press('Escape');
+  await act('从设置切换到商务风格', page.locator('#main [data-studio-style=pro]'), request('PATCH', '/v1/settings'));
+  assert.equal(await page.locator('html').getAttribute('data-style'), 'pro');
+  await act('从设置恢复玻璃风格', page.locator('#main [data-studio-style=glass]'), request('PATCH', '/v1/settings'));
   await act('从设置打开功能查找', page.locator('#main [data-find-navigation]'));
   const search = page.getByRole('dialog', { name: '查找功能' });
   await search.getByRole('searchbox').fill('模型对话');

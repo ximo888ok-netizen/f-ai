@@ -42,7 +42,7 @@ function documentsView(base, docs, canCreate, gridView) {
 export async function knowledgeCenter(ctx) {
   const [requested, spaceId] = ctx.args;
   if (requested === 'space' && spaceId !== ctx.workspace.id) {
-    ctx.switchWorkspace(spaceId);
+    await ctx.switchWorkspace(spaceId);
     return;
   }
   const bases = await ctx.all(endpoint);

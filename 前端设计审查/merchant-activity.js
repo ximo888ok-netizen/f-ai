@@ -1,3 +1,4 @@
+import { merchantLabels } from './studio-nav-labels.js';
 import { cardTitle } from './live-task-fields.js';
 import { action, date, field, h, input, notice, panel, select } from './live-ui.js';
 import { filterActions, sectionTitle, table } from './merchant-ui.js';
@@ -63,7 +64,7 @@ export async function activityPage(ctx) {
   const nav = '<div class="merchant-page-nav">' +
     (offset ? action('上一页', 'activity-page', Math.max(0, offset - limit)) : '') +
     (BigInt(offset + limit) < BigInt(totals.count) ? action('下一页', 'activity-page', offset + limit) : '') + '</div>';
-  ctx.html(sectionTitle('任务与模型用量', '积分按整项任务或实时语音会话统计。', action('刷新', 'refresh-activity')) +
+  ctx.html(sectionTitle(merchantLabels.activity, '积分按整项任务或实时语音会话统计。', action('刷新', 'refresh-activity')) +
     panel('使用明细', filtersForm(filters, plugins) + notice(summary) + records + nav));
   ctx.form('activity-filter', data => {
     const next = Object.fromEntries([...data].map(([name, value]) => [name, value.trim()]).filter(([, value]) => value));

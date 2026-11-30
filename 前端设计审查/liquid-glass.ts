@@ -2,27 +2,9 @@
 const surfaceSelector = '.topline, .app-shell .rail, .card, .live-panel, dialog, .ui-dialog, .composerShell';
 const glassSelector = surfaceSelector + ', button, a:is(.smallbtn, .primary, .plain, .start), .uploadButton, .navitem, #queueLink';
 const highlightSelector = '.topline, .primary, .workspace-new, .quick-drop, [data-spotlight], .glass-card';
-const filterId = 'fai-liquid-refraction';
 const root = document.documentElement;
+const opticalGlow = () => root.dataset.style !== 'pro' && !document.hidden && !['off', 'reduced'].includes(root.dataset.motion ?? 'on');
 let initialized = false;
-
-function injectRefraction(): void {
-  if (!CSS.supports('backdrop-filter', 'url(#' + filterId + ')')) return;
-  const definitions = document.querySelector('#glassFilters');
-  if (!definitions) return;
-  if (!document.getElementById(filterId)) {
-    definitions.insertAdjacentHTML('beforeend', `
-      <filter id="${filterId}" x="-4%" y="-4%" width="108%" height="108%"
-              filterUnits="objectBoundingBox" primitiveUnits="objectBoundingBox"
-              color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="6 4" numOctaves="1" seed="8" result="ripples"/>
-        <feFlood x="4%" y="12%" width="92%" height="76%" flood-color="#808080" result="neutralCenter"/>
-        <feComposite in="neutralCenter" in2="ripples" operator="over" result="rimMap"/>
-        <feDisplacementMap in="SourceGraphic" in2="rimMap" scale=".022" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>`);
-  }
-  root.classList.add('liquid-refraction-ready');
-}
 
 function markSurfaces(container: HTMLElement): void {
   if (container.matches(glassSelector)) container.classList.add('liquid-glass');
@@ -32,7 +14,7 @@ function markSurfaces(container: HTMLElement): void {
 }
 
 function bindMouseHighlight(): void {
-  const motion = matchMedia('(any-hover: hover) and (any-pointer: fine) and (forced-colors: none)');
+  const motion = matchMedia('(any-hover: hover) and (any-pointer: fine) and (forced-colors: none) and (prefers-reduced-motion: no-preference)');
   const contrast = matchMedia('(prefers-contrast: more), (prefers-reduced-transparency: reduce)');
   let target: HTMLElement | null = null;
   let active: HTMLElement | null = null;
@@ -69,8 +51,9 @@ function bindMouseHighlight(): void {
   function paintGlowItems(): void {
     glowNeedsClearing = true;
     const proximity = 220;
-    for (const el of document.querySelectorAll<HTMLElement>('.glass-glow-item')) {
-      const bounds = el.getBoundingClientRect();
+    const items = [...document.querySelectorAll<HTMLElement>('.glass-glow-item')]
+      .map(element => [element, element.getBoundingClientRect()] as const);
+    for (const [el, bounds] of items) {
       if (!bounds.width || !bounds.height) continue;
       const dx = Math.max(bounds.left - clientX, 0, clientX - bounds.right);
       const dy = Math.max(bounds.top - clientY, 0, clientY - bounds.bottom);
@@ -105,13 +88,13 @@ function bindMouseHighlight(): void {
   }
 
   window.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch' || root.dataset.motion === 'off') {
+    if (event.pointerType === 'touch' || !opticalGlow() || !motion.matches || contrast.matches) {
       clear();
       return;
     }
     clientX = event.clientX;
     clientY = event.clientY;
-    const surface = motion.matches && !contrast.matches && event.target instanceof Element
+    const surface = event.target instanceof Element
       ? event.target.closest(highlightSelector)
       : null;
     if (surface instanceof HTMLElement && !surface.matches(':disabled, [aria-disabled="true"]')) {
@@ -129,7 +112,7 @@ function bindMouseHighlight(): void {
   document.addEventListener('visibilitychange', clear);
   motion.addEventListener('change', clear);
   contrast.addEventListener('change', clear);
-  new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
+  new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion', 'data-style'] });
 }
 
 function bindDesktopComposerGlow(): void {
@@ -179,7 +162,7 @@ function bindDesktopComposerGlow(): void {
   window.addEventListener('blur', clear);
   document.addEventListener('visibilitychange', clear);
   forcedColors.addEventListener('change', clear);
-  new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
+  new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion', 'data-style'] });
 }
 
 export function initLiquidGlass(): void {
@@ -189,10 +172,13 @@ export function initLiquidGlass(): void {
     bindDesktopComposerGlow();
     return;
   }
-  injectRefraction();
-  markSurfaces(document.body);
+  if (root.dataset.style !== 'pro') markSurfaces(document.body);
+  new MutationObserver(() => {
+    if (root.dataset.style !== 'pro') markSurfaces(document.body);
+  }).observe(root, { attributeFilter: ['data-style'] });
   bindMouseHighlight();
   new MutationObserver(records => {
+    if (root.dataset.style === 'pro') return;
     for (const record of records) {
       for (const node of record.addedNodes) {
         if (node instanceof HTMLElement) markSurfaces(node);

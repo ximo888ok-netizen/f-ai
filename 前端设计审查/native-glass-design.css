@@ -2457,7 +2457,7 @@
 .nav-section-label a,.commerce-metrics a,.plugin-foot a { color: inherit; text-decoration: none; }
 .app-shell .credit-pill::before { content: none; }
 .nav-item.find-entry { margin-top: 9px; display: flex; justify-content: space-between; font: inherit; color: var(--text-secondary); background: transparent; border: 0; box-shadow: none; }
-.find-entry kbd { font: 11px monospace; }
+.find-entry kbd { font: var(--caption-size) var(--font-mono); }
 .sidebar.desktop-hidden { display: none; }
 #appSidebar[hidden],.app-shell [hidden], #material-overlay[hidden] { display: none !important; }
 body:has(.business-root .studio-entry) .main-stage { margin-inline: clamp(0px, 2vw - 6px, 16px); }

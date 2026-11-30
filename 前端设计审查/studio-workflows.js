@@ -1,29 +1,13 @@
 import { confirmDialog, h } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
+import { workbenchLabels } from './studio-nav-labels.js';
 export { dualModePanel, bindDualModePanel } from './studio-dual-mode.js';
 
-export const deskSections = {
-  image: { label: '图片生成' },
-  'customer-service': { label: 'AI客服', links: [['快捷话术', 'customer/replies'], ['查看知识库', 'resources']] },
-  operations: { label: 'AI运营', links: [['查看店铺', 'shops'], ['运营台账', 'commerce'], ['商品档案', 'products'], ['投放收益测算', 'roi']] },
-  video: { label: '视频生成' },
-  copywriting: { label: '电商文案', links: [['创作文案', 'create/copywriting']] },
-};
-
-export function productionSection(route, args) {
-  if (route === 'desk') return Object.hasOwn(deskSections, args[0]) ? args[0] : 'image';
-  if (route === 'create' && Object.hasOwn(deskSections, args[0])) return args[0];
-  if (['shops', 'products', 'roi', 'drafts', 'commerce'].includes(route)) return 'operations';
-  if (route === 'customer') return 'customer-service';
-  if (['copy-review', 'copy-drafts'].includes(route)) return 'copywriting';
-  if (['psd', 'image-plans'].includes(route) || (route === 'media' && args[0] === 'images')) return 'image';
-  if (route === 'media' && ['storyboards', 'video'].includes(args[0])) return 'video';
-  return '';
-}
+export { deskSections, productionSection } from './studio-sections.js';
 
 const spaces = {
-  customer: ['AI 客服','根据买家问题和店铺资料拟写回复，在接待会话中核对并发送。','service'],
-  operations: ['AI 运营','汇总经营日报、查询授权店铺，在台账中跟进业务记录。','operations'],
+  customer: [workbenchLabels.customer,'根据买家问题和店铺资料拟写回复，在接待会话中核对并发送。','service'],
+  operations: [workbenchLabels.commerce,'汇总经营日报、查询授权店铺，在台账中跟进业务记录。','operations'],
   copywriting: ['电商文案','从商品资料生成平台文案，发布前校验标题和卖点。','copywriting'],
 };
 
@@ -84,8 +68,9 @@ function paintSculpture(canvas, kind) {
   cached.getContext('2d').drawImage(canvas,0,0); sculptureCache.set(kind,cached);
 }
 
-export function sceneDesk(ctx, kind, sections, initial, actions = '') {
-  const [title,description] = spaces[kind];
+export function sceneDesk(ctx, kind, sections, initial, actions = '', titleOverride) {
+  const [defaultTitle,description] = spaces[kind];
+  const title = titleOverride ?? defaultTitle;
   const key = ctx.workspace.id + ':' + location.hash;
   const saved = history.state?.sceneDesk;
   let current = saved?.key === key && sections.some(s=>s.id===saved.tab) ? saved.tab : initial;
@@ -126,6 +111,7 @@ export async function commerceHome(ctx) {
     ctx.enterprise && ctx.manager ? ctx.api('/v1/merchant/features') : null]);
   if (!ctx.active()) return;
   const layout = document.querySelector('#native-directory-template').content.firstElementChild.cloneNode(true);
+  layout.querySelector('#commerce-title').textContent = workbenchLabels.home;
   const plugins = new Map(catalog.items.map(plugin => [plugin.id, plugin]));
   const features = new Map(policies?.items.map(policy => [policy.id, policy]) ?? []);
   const working = catalog.items.filter(plugin => plugin.enabled).length;

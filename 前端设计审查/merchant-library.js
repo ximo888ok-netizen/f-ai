@@ -1,3 +1,4 @@
+import { merchantLabels } from './studio-nav-labels.js';
 import { action, field, form, h, input, link, list, notice, panel, path, select } from './live-ui.js';
 import { availableGuidance, guidanceStatus } from './library-collections.js';
 import { libraryDefinition, libraryFields, libraryKinds } from './library-forms.js';
@@ -31,7 +32,7 @@ export async function libraryPage(ctx) {
     field('类型', select('kind', [['','全部类型'], ...kinds], query.kind)) +
     field('可用状态', select('state', [['','全部状态'], ...['已启用','已停用','关联条目已停用'].map(state => [state,state])], query.state)) +
     filterActions('筛选','library-reset',applied) + '</form>';
-  ctx.html(sectionTitle('专家与技能', '启用的定义可在企业工作台中引用。', rowActions(...kinds.map(([type,label]) =>
+  ctx.html(sectionTitle(merchantLabels.library, '启用的定义可在企业工作台中引用。', rowActions(...kinds.map(([type,label]) =>
     link('新建' + label, 'library/new/' + type)))) +
     panel('企业能力清单', filters + table('企业能力清单', ['名称','类型','来源','可用状态','操作'], rows, entry => [
       h(entry.name), h(libraryKinds[entry.kind]), entry.builtin ? '系统内置' : '企业自建', badge(guidanceStatus(entry, usable.has(entry.id))), link('管理', entryRoute(entry.id)),

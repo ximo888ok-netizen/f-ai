@@ -5,6 +5,7 @@
     noir: ['雾灰玻璃', '建筑岩灰 · 冷雾银']
   };
   const modes = { light: '浅色模式', dark: '深色模式', system: '跟随系统' };
+  const styles = { glass: '玻璃', pro: '商务（更省电）' };
   const key = 'fai.studio.appearance.v2';
   const root = document.documentElement;
   const systemDark = matchMedia('(prefers-color-scheme: dark)');
@@ -24,10 +25,53 @@
   let palette = linkedPalette ?? normalizePalette(cached.studioTheme) ?? 'glass';
   let mode = params.get('mode') ?? (linkedPalette ? null : cached.theme);
   if (!Object.hasOwn(modes, mode)) mode = defaultMode(palette);
+  const normalizeStyle = id => Object.hasOwn(styles, id) ? id : null;
+  let style = normalizeStyle(cached.studioStyle) ?? 'glass';
   let modeMotion;
+  window.studioStyleOptions = () => '<div class="studio-style-options" role="group" aria-label="界面风格">' +
+    Object.entries(styles).map(([id, label]) =>
+      '<button type="button" class="smallbtn" data-studio-style="' + id + '" aria-pressed="' + (id === style) +
+      '">' + label + '</button>').join('') + '</div>';
+
+  function store() {
+    try {
+      localStorage.setItem(key, JSON.stringify({
+        studioTheme: palette, theme: mode, studioStyle: style, scope: root.dataset.workspaceAppearance,
+      }));
+    } catch { /* Storage may be unavailable in an offline preview. */ }
+  }
+
+  function setStyle(id, remember = false) {
+    const resolved = normalizeStyle(id);
+    if (!resolved) return;
+    style = resolved;
+    if (remember) store();
+    modeMotion?.finish();
+    paint();
+  }
+  window.applyStudioStyle = setStyle;
+
+  function bindStyleControls() {
+    document.addEventListener('click', event => {
+      const choice = event.target.closest('[data-studio-style]');
+      if (!choice || choice.dataset.studioStyle === style) return;
+      setStyle(choice.dataset.studioStyle, true);
+      document.dispatchEvent(new CustomEvent('studio-style', { detail: { studioStyle: style } }));
+    });
+    window.addEventListener('storage', event => {
+      if (event.key !== key || !event.newValue) return;
+      try {
+        const saved = JSON.parse(event.newValue);
+        if (root.dataset.workspaceAppearance && root.dataset.workspaceAppearance !== saved.scope) return;
+        setAppearance(saved.studioTheme, saved.theme);
+        setStyle(saved.studioStyle);
+      } catch { /* Ignore malformed values from older previews. */ }
+    });
+  }
   const scheme = display => display === 'system' ? (systemDark.matches ? 'dark' : 'light') : display;
 
   function paint() {
+    root.dataset.style = style;
     root.dataset.theme = palette;
     root.dataset.scheme = scheme(mode);
     root.dataset.material = root.dataset.scheme === 'light' ? 'white' : palette === 'noir' ? 'gray' : 'dark';
@@ -48,6 +92,11 @@
     for (const radio of document.querySelectorAll('#themeDialog input[type=radio]')) {
       radio.checked = radio.value === (radio.name === 'faiAppearance' ? palette : mode);
     }
+    for (const button of document.querySelectorAll('[data-studio-style]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.studioStyle === style));
+    }
+    const dialogTitle = document.getElementById('themeTitle');
+    if (dialogTitle) dialogTitle.textContent = style === 'pro' ? '外观' : '玻璃材质与外观';
     if (typeof StudioGlass !== 'undefined') StudioGlass.schedule();
   }
 
@@ -58,7 +107,7 @@
     palette = resolved;
     mode = display;
     if (remember) {
-      try { localStorage.setItem(key, JSON.stringify({ studioTheme: palette, theme: mode, scope: root.dataset.workspaceAppearance })); } catch {}
+      store();
       if (params.has('theme') || params.has('mode') || location.protocol === 'file:') {
         const url = new URL(location.href);
         url.searchParams.set('theme', palette);
@@ -66,7 +115,7 @@
         try { history.replaceState(history.state, '', url); } catch {}
       }
     }
-    if (animate && modeMotion && previous !== mode) modeMotion.play(previous, mode, previousScheme, scheme(mode), paint);
+    if (style === 'glass' && animate && modeMotion && previous !== mode) modeMotion.play(previous, mode, previousScheme, scheme(mode), paint);
     else { modeMotion?.finish(); paint(); }
   }
   window.applyStudioTheme = setAppearance;
@@ -74,6 +123,7 @@
   systemDark.addEventListener('change', () => { if (mode === 'system') { modeMotion?.finish(); paint(); } });
 
   document.addEventListener('DOMContentLoaded', () => {
+    bindStyleControls();
     for (const group of document.querySelectorAll('.glass-presets,.head-themes,.mat-theme')) {
       if (!group.querySelector('[data-glass-preset]')) group.innerHTML = Object.entries(presets).map(([id, [, , label]]) =>
         '<button type="button" data-glass-preset="' + id + '" aria-label="' + label + '色玻璃"><i aria-hidden="true"></i>' + label + '</button>').join('');
@@ -100,7 +150,8 @@
     const brightness = Object.entries(modes).map(([id, name]) =>
       '<label><input type="radio" name="faiColorMode" value="' + id + '"><span>' + name + '</span></label>').join('');
     dialog.innerHTML = '<header class="ui-dialog-header"><h2 id="themeTitle">外观主题</h2><button class="ui-icon-button themeClose" type="button" aria-label="关闭主题选择">×</button></header>' +
-      '<div class="ui-dialog-body"><div class="mat-theme" role="group" aria-label="黑白灰点阵切换"></div><fieldset class="appearanceModes"><legend>显示模式</legend><div>' + brightness +
+      '<div class="ui-dialog-body"><fieldset class="appearanceStyle"><legend>界面风格</legend>' +
+      window.studioStyleOptions() + '</fieldset><div class="mat-theme" role="group" aria-label="黑白灰点阵切换"></div><fieldset class="appearanceModes"><legend>显示模式</legend><div>' + brightness +
       '</div></fieldset><fieldset class="themeGrid"><legend>主题配色</legend>' + choices + '</fieldset></div>' +
       '<form class="ui-dialog-footer" method="dialog"><button class="primary">完成</button></form>';
     dialog.querySelector('#themeTitle').textContent = '玻璃材质与外观';
@@ -188,14 +239,6 @@
       dialog.showModal();
       dialog.querySelector('input:checked')?.focus({ preventScroll: true });
     };
-    window.addEventListener('storage', event => {
-      if (event.key !== key || !event.newValue) return;
-      try {
-        const saved = JSON.parse(event.newValue);
-        if (root.dataset.workspaceAppearance && root.dataset.workspaceAppearance !== saved.scope) return;
-        setAppearance(saved.studioTheme, saved.theme);
-      } catch {}
-    });
     paint();
   });
 })();

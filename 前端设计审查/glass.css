@@ -57,7 +57,7 @@ dialog{background-color:rgba(26,37,56,.94);border-radius:19px;max-height:min(86d
 .quickFloat::after,.nodeWorld .node::after{content:"";position:absolute;inset:3px;pointer-events:none;border:1px solid #e1f3ff29;border-radius:inherit}
 .floatGrip{width:100%;touch-action:none;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:space-between;color:white;background:none;border:none;padding:1px 3px 7px;font-size:12px;text-shadow:0 1px 4px #0d172cd9}
 .floatGrip:active{cursor:grabbing}.floatGrip span{font-size:16px;line-height:1}.floatGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-.floatGrid button{display:grid;place-items:center;gap:3px;min-height:43px;color:white;background:linear-gradient(135deg,#9ab2d347,#1d2b446b);border:1px solid #e2f3ff59;border-radius:11px;box-shadow:inset 0 1px #f4fbff36;text-shadow:0 1px 3px #09162c;font-size:10px;font-weight:600}
+.floatGrid button{display:grid;place-items:center;gap:3px;min-height:43px;color:white;background:linear-gradient(135deg,#9ab2d347,#1d2b446b);border:1px solid #e2f3ff59;border-radius:11px;box-shadow:inset 0 1px #f4fbff36;text-shadow:0 1px 3px #09162c;font-size:var(--text-caption, 0.75rem);font-weight:600}
 .floatGrid button:hover{background-color:#546887}.floatGrid svg{width:15px;height:15px}.medium{backdrop-filter:var(--edge-filter,blur(1px))}
 .nodeWorld .node{background-color:#26354ed9;border-radius:15px;backdrop-filter:var(--edge-filter,blur(1px))}.nodeWorld .edges{stroke:#a7b8ed}.dragNode{background:#c1d9ff14;color:#dae8ff}
 .sample .frame{background:linear-gradient(140deg,#546783,#323850);color:#e9f3ff}.shot.selected{border-color:#bfdfff}

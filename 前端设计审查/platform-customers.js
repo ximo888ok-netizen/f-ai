@@ -1,3 +1,4 @@
+import { workbenchLabels } from './studio-nav-labels.js';
 import { date, field, h, input, link, panel, path, select, textarea } from './live-ui.js';
 import { sectionTitle, table } from './merchant-ui.js';
 import { activityPanel, auditPanel, ledgerPanel } from './platform-activity.js';
@@ -7,7 +8,7 @@ const storage = { shared: '共享数据库', dedicated: '独立数据库' };
 const databaseState = { ready: '可用', preparing: '准备中', unavailable: '暂不可用' };
 const modelKinds = { text: '文本对话', image: '图像生成', video: '视频生成', embedding: '向量嵌入',
   transcription: '语音转写', speech: '语音合成', realtime: '实时语音', gateway: '工作区网关' };
-const sections = { detail: ['工作区详情', detailPanels], activity: ['任务与模型用量', activityPanel],
+const sections = { detail: ['工作区详情', detailPanels], activity: [workbenchLabels.tasks, activityPanel],
   ledger: ['积分流水', ledgerPanel], audit: ['操作审计', auditPanel] };
 
 const badge = (label, tone) => '<span class="tag" data-tone="' + tone + '">' + h(label) + '</span>';
@@ -90,7 +91,7 @@ function detailPanels(ctx, endpoint, { workspace, database, members, wallet, fea
   ]));
   const credit = panel('工作区积分', wallet ? facts([['总余额', h(wallet.balance)], ['冻结积分', h(wallet.reserved)],
     ['可用积分', h(wallet.available)]]) : empty('暂无法读取工作区积分。'));
-  const capabilities = panel('前台功能', features ? table('前台功能', ['功能', '平台管控', '客户前台', '生效版本', '开放范围', '平台操作'],
+  const capabilities = panel(workbenchLabels.library, features ? table(workbenchLabels.library, ['功能', '平台管控', '客户前台', '生效版本', '开放范围', '平台操作'],
     features, featureCells, '该工作区暂无前台功能。') : empty('暂无法读取前台功能。'));
   const channels = panel('模型通道', models ? table('模型通道', ['模型', '类型', '状态'], models, model => [
     '<strong>' + h(model.name) + '</strong>' + code(model.id), h(modelKinds[model.kind] ?? model.kind),

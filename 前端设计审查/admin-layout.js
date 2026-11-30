@@ -1,3 +1,4 @@
+import { workbenchLabels } from './studio-nav-labels.js';
 import { h, date, select } from './live-ui.js';
 import { tabs, connection } from './admin-data.js';
 
@@ -69,7 +70,7 @@ export const options = (label, key, values, selected) =>
 export function shell(ctx, tab, body, status = '') {
   const mode = connection(ctx).mode;
   return (
-    '<div class="admin-shell"><div class="admin-topbar"><div class="admin-topbar-left"><nav class="admin-breadcrumb" aria-label="所在位置"><a href="#settings">设置与诊断</a> / ' +
+    '<div class="admin-shell"><div class="admin-topbar"><div class="admin-topbar-left"><nav class="admin-breadcrumb" aria-label="所在位置"><a href="#settings">' + h(workbenchLabels.settings) + '</a> / ' +
     h(tabs[tab]) +
     '</nav><div class="admin-title-row"><h1>管理员控制台</h1>' +
     badge(connectionNames[mode]) +

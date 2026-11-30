@@ -45,7 +45,7 @@ function exportConfig(ctx) {
 export async function adminPage(ctx) {
   if (!canOpenAdmin(ctx.workspace)) {
     ctx.html(
-      '<h1>管理员控制台</h1><p role="alert">此入口仅供企业工作区所有者和管理员使用。</p><a href="#settings">返回设置与诊断</a>'
+      '<h1>管理员控制台</h1><p role="alert">此入口仅供企业工作区所有者和管理员使用。</p><a href="#settings">返回设置</a>'
     );
     return;
   }

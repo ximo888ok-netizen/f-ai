@@ -6,6 +6,7 @@ export function bindStudioAppearance(onError) {
   let active;
   function apply(group, preferences) {
     if (group === 'palette') window.applyStudioTheme(preferences.studioTheme ?? 'glass', preferences.theme, true);
+    else if (group === 'style') window.applyStudioStyle?.(preferences.studioStyle ?? 'glass', true);
     else window.applyStudioMotion(preferences.studioMotion);
   }
 
@@ -25,6 +26,7 @@ export function bindStudioAppearance(onError) {
     });
   }
   document.addEventListener('studio-theme', event => save('palette', event.detail));
+  document.addEventListener('studio-style', event => save('style', event.detail));
   document.addEventListener('studio-motion', event => save('motion', { studioMotion: event.detail }));
 
   return (workspaceId, accountId) => {
@@ -35,12 +37,12 @@ export function bindStudioAppearance(onError) {
     }
     if (active?.auth.accountId === accountId && active.auth.workspaceId === workspaceId) return;
     document.documentElement.dataset.workspaceAppearance = workspaceId + '/' + accountId;
-    const scope = { auth: { accountId, workspaceId }, revision: { palette: 0, motion: 0 }, saved: {} };
+    const scope = { auth: { accountId, workspaceId }, revision: { palette: 0, motion: 0, style: 0 }, saved: {} };
     active = scope;
     scope.queue = requestStudio('/v1/settings', scope.auth).then(({ preferences }) => {
       scope.saved = preferences;
       if (active !== scope) return;
-      for (const group of ['palette', 'motion']) {
+      for (const group of ['palette', 'motion', 'style']) {
         if (!scope.revision[group]) apply(group, preferences);
       }
     }).catch(error => { if (active === scope) onError(error); });

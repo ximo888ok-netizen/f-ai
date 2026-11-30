@@ -1,3 +1,4 @@
+import { merchantLabels } from './studio-nav-labels.js';
 import { workspaceAction, workspaceData } from './admin-workspace.js';
 import { openAdminDialog } from './admin-forms.js';
 import { overviewView } from './admin-layout.js';
@@ -28,14 +29,14 @@ export async function overviewPage(ctx) {
     const status = result.status === 'fulfilled' ? (result.value.items.length ? ready : empty) : '暂时无法读取';
     return item(title, status, link('查看' + title, route));
   });
-  show(ctx, '工作区总览', panel('需要跟进', grid(...followUp)) + overviewView(data), '');
+  show(ctx, merchantLabels.overview, panel('需要跟进', grid(...followUp)) + overviewView(data), '');
   ctx.click('admin-action', () => ctx.reload());
 }
 
 export async function creditsPage(ctx) {
   const data = await workspaceData(ctx, 'credits');
   if (!ctx.active()) return;
-  show(ctx, '积分与额度', creditsView(data) + memberLimitsView(data));
+  show(ctx, merchantLabels.credits, creditsView(data) + memberLimitsView(data));
   ctx.click('admin-action', (action, button) => {
     const operationId = retryKey();
     openAdminDialog(ctx, action, button.dataset.id, data, async values => {

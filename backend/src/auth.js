@@ -35,13 +35,14 @@ function requireStudioTransport(request) {
   }
 }
 function cookieHeader(request, token, maxAge) {
-  return studioCookie + '=' + token + '; Path=/v1; HttpOnly; SameSite=Lax; Max-Age=' + maxAge +
+  return studioCookie + '=' + token + '; Path=/v1; HttpOnly; SameSite=Lax' +
+    (maxAge === undefined ? '' : '; Max-Age=' + maxAge) +
     (request.protocol === 'https' ? '; Secure' : '');
 }
 function sessionResponse(request, reply, session) {
   if (!studioRequest(request)) return session;
   const { token, ...identity } = session;
-  reply.header('set-cookie', cookieHeader(request, token, 24 * 3600));
+  reply.header('set-cookie', cookieHeader(request, token));
   return { ...identity, token: null };
 }
 
@@ -223,7 +224,21 @@ export function registerAuth(app, db, verification, desktopTrial = false) {
   });
 
   route(app, 'GET', '/v1/auth/me', { tenant: false, tags, summary: 'Get account and available workspaces' },
-    async request => ({ account: request.account, workspaces: await getWorkspaces(db, request.account.id) }));
+    async request => {
+      const workspaces = await getWorkspaces(db, request.account.id);
+      const saved = await row(db, 'SELECT preferred_workspace_id AS id FROM accounts WHERE id = $1', [request.account.id]);
+      return { account: request.account, workspaces,
+        preferredWorkspaceId: workspaces.find(workspace => workspace.id === saved?.id)?.id ?? null };
+    });
+
+  route(app, 'PUT', '/v1/auth/workspace', { tenant: false, tags, summary: 'Set the preferred Studio workspace',
+    body: object({ workspaceId: uuid }) }, async (request, reply) => {
+    const saved = await row(db, "UPDATE accounts SET preferred_workspace_id = $2 WHERE id = $1 AND EXISTS " +
+      "(SELECT 1 FROM memberships WHERE account_id = $1 AND workspace_id = $2 AND state = 'active') RETURNING id",
+    [request.account.id, request.body.workspaceId]);
+    if (!saved) throw notFound('Workspace');
+    reply.code(204).send();
+  });
 
   route(app, 'POST', '/v1/auth/logout', { tenant: false, tags, summary: 'Revoke the current session' },
     async (request, reply) => {

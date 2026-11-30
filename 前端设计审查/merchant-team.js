@@ -1,3 +1,4 @@
+import { merchantLabels } from './studio-nav-labels.js';
 import { confirmDialog } from './live-ui.js';
 import { memberCreditLimit } from './merchant-credit-limit.js';
 import { action, date, field, form, grid, h, input, item, link, list, panel, path, select } from './live-ui.js';
@@ -56,7 +57,7 @@ export async function membersPage(ctx) {
   const inviteList = list(invitations.items, invite => item(invite.email, roleNames[invite.role] + ' · ' + date(invite.expiresAt),
     badge(invite.status) + invitationControls(invite, owner)), '暂无邀请记录。');
   const invitePage = paging(invitations,'invite-page');
-  ctx.html(sectionTitle('成员与邀请', '邀请同事、管理角色与本企业工作区访问。',formShortcut('邀请成员','invite')) +
+  ctx.html(sectionTitle(merchantLabels.members, '邀请同事、管理角色与本企业工作区访问。',formShortcut('邀请成员','invite')) +
     panel('企业成员', queryForm + roster + paging(members)) +
     grid(panel('邀请成员', ticket + inviteForm), panel('邀请记录', inviteList + invitePage)));
 

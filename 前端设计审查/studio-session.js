@@ -13,7 +13,7 @@ export async function requestStudio(url, { accountId, workspaceId, method = 'GET
     response = await fetch(url, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new Error('无法连接后端，请检查服务后重试。');
+    throw Object.assign(new Error('网络连接中断，请检查网络后重试。', { cause: error }), { code: 'STUDIO_OFFLINE' });
   }
   if (!response.ok) {
     const data = (await response.json().catch(() => ({}))).error ?? {};

@@ -1,65 +1,4 @@
-// All faces share one coordinate system. The photograph stays a single, undistorted texture.
-function solid(className, front) {
-  const block = document.createElement('div');
-  block.className = 'relief-solid ' + className;
-  for (const side of ['front', 'back', 'left', 'right', 'top', 'bottom']) {
-    const face = document.createElement('div');
-    face.className = 'relief-face relief-' + side;
-    if (side === 'front' && front) face.append(front);
-    else face.setAttribute('aria-hidden', 'true');
-    block.append(face);
-  }
-  return block;
-}
-
-export function mountDisplay(container, signal) {
-  const photo = container.querySelector('img');
-  if (signal.aborted || container.classList.contains('spatial-ready')) return;
-  if (!photo && !container.hasAttribute('data-empty-display')) return;
-  const world = document.createElement('div');
-  world.className = 'relief-world';
-  const floor = document.createElement('div');
-  floor.className = 'relief-floor';
-  floor.setAttribute('aria-hidden', 'true');
-  const pedestal = solid('relief-pedestal');
-  pedestal.setAttribute('aria-hidden', 'true');
-  world.append(floor, pedestal);
-  if (photo) world.append(solid('relief-sample', photo));
-  container.replaceChildren(world);
-  container.classList.add('spatial-ready');
-
-  const target = container.closest('.live-desk-stage') || container;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  let frame = 0, clientX = 0, clientY = 0;
-  function reset() {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    container.style.removeProperty('--pointer-turn');
-    container.style.removeProperty('--pointer-pitch');
-  }
-  function move() {
-    frame = 0;
-    if (reduce.matches || document.hidden || document.documentElement.dataset.motion === 'off') return reset();
-    const bounds = target.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return;
-    const normalize = value => Math.max(-1, Math.min(1, 2 * value - 1));
-    const x = normalize((clientX - bounds.left) / bounds.width);
-    const y = normalize((clientY - bounds.top) / bounds.height);
-    container.style.setProperty('--pointer-turn', (x * 15) + 'deg');
-    container.style.setProperty('--pointer-pitch', (-y * 7) + 'deg');
-  }
-  target.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse' || reduce.matches || document.documentElement.dataset.motion === 'off') return;
-    clientX = event.clientX;
-    clientY = event.clientY;
-    if (!frame) frame = requestAnimationFrame(move);
-  }, { passive: true, signal });
-  target.addEventListener('pointerleave', reset, { signal });
-  document.addEventListener('studio-motion', reset, { signal });
-  document.addEventListener('visibilitychange', reset, { signal });
-  reduce.addEventListener('change', reset, { signal });
-  signal.addEventListener('abort', reset, { once: true });
-}
+export { mountDisplay } from './live-sample-display.js';
 
 const glassVertex = `#version 300 es
 precision highp float;
@@ -188,12 +127,18 @@ export function mountGlassField(host) {
   const clonePal = c => [[...c[0]], [...c[1]], [...c[2]], [...c[3]], c[4], c[5]];
   let current = clonePal(targetPalette());
   let weights = targetWeights();
-  let frame = 0, previous = 0, time = 18, tx = .5, ty = .5, x = .5, y = .5, tMouseAlpha = 0, mouseAlpha = 0;
+  let frame = 0, previous = 0, activeUntil = 0, time = 18, tx = .5, ty = .5, x = .5, y = .5, tMouseAlpha = 0, mouseAlpha = 0;
 
-  let gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
-  let program = null, uniforms = null;
-  if (gl) {
-    program = gl.createProgram();
+  let gl, ctx2d, uniforms;
+  let initialized = false;
+  function initialize() {
+    initialized = true;
+    gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power' });
+    if (!gl) {
+      ctx2d = canvas.getContext('2d', { alpha: false });
+      return;
+    }
+    const program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, glassVertex], [gl.FRAGMENT_SHADER, glassFragment]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
@@ -204,7 +149,6 @@ export function mountGlassField(host) {
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       gl.deleteProgram(program);
-      program = null;
       gl = null;
     } else {
       gl.useProgram(program);
@@ -212,8 +156,6 @@ export function mountGlassField(host) {
         .map(name => [name, gl.getUniformLocation(program, name)]));
     }
   }
-  const ctx2d = !gl ? canvas.getContext('2d', { alpha: false }) : null;
-  if (!gl && !ctx2d) return;
 
   const rgbCss = (v, a = 1) => `rgba(${Math.round(v[0] * 255)},${Math.round(v[1] * 255)},${Math.round(v[2] * 255)},${a})`;
   function draw2d(w, h) {
@@ -244,15 +186,20 @@ export function mountGlassField(host) {
     return Number.isFinite(parsed) ? parsed : 1;
   }
 
+  function visible() {
+    return !document.hidden && root.dataset.style !== 'pro' && !root.hasAttribute('data-desktop-lite') &&
+      !root.hasAttribute('data-custom-wallpaper') && !forced.matches && !gl?.isContextLost();
+  }
+
   function draw(now) {
     frame = 0;
-    const lost = gl ? gl.isContextLost() : false;
-    const visible = !document.hidden && !root.hasAttribute('data-custom-wallpaper') && !forced.matches && !lost;
-    canvas.hidden = !visible;
-    if (!visible) return;
+    canvas.hidden = !visible();
+    if (canvas.hidden) return;
+    if (!initialized) initialize();
+    if (!gl && !ctx2d) return;
     const speed = readSpeed();
-    const moving = root.dataset.motion !== 'off' && speed > 0;
-    const motionScale = reduced.matches ? 0.30 : 1.0;
+    const motionAllowed = root.dataset.motion !== 'off' && !reduced.matches;
+    const moving = motionAllowed && speed > 0 && now < activeUntil;
     const target = targetPalette();
     const tw = targetWeights();
     let maxDiff = 0;
@@ -260,14 +207,14 @@ export function mountGlassField(host) {
     maxDiff = Math.max(maxDiff, Math.abs(target[4] - current[4]), Math.abs(target[5] - current[5]),
       Math.abs(tw[0] - weights[0]), Math.abs(tw[1] - weights[1]), Math.abs(tw[2] - weights[2]),
       Math.abs(tMouseAlpha - mouseAlpha), Math.hypot(tx - x, ty - y));
-    const blending = maxDiff > 0.002 && !reduced.matches;
+    const blending = maxDiff > 0.002 && motionAllowed;
     const dt = previous ? Math.min(.08, Math.max(.004, (now - previous) / 1000)) : 0.016;
-    if (moving && previous) time += dt * 0.66 * speed * motionScale;
+    if (moving && previous) time += dt * 0.66 * speed;
     previous = now;
     const ease = 1 - Math.exp(-10.5 * dt);
-    x += (tx - x) * ease;
-    y += (ty - y) * ease;
-    mouseAlpha += (tMouseAlpha - mouseAlpha) * (1 - Math.exp(-7.5 * dt));
+    x += (tx - x) * (blending ? ease : 1);
+    y += (ty - y) * (blending ? ease : 1);
+    mouseAlpha += (tMouseAlpha - mouseAlpha) * (blending ? (1 - Math.exp(-7.5 * dt)) : 1);
     const rate = blending ? (1 - Math.exp(-6.2 * dt)) : 1;
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) current[i][j] += (target[i][j] - current[i][j]) * rate;
     for (let i = 0; i < 3; i++) weights[i] += (tw[i] - weights[i]) * rate;
@@ -290,31 +237,44 @@ export function mountGlassField(host) {
     } else if (ctx2d) {
       draw2d(width, height);
     }
-    if (moving || blending) frame = requestAnimationFrame(draw);
+    if (moving || blending) schedule();
+    else previous = 0;
   }
+
+  function schedule() {
+    if (!frame && visible()) frame = requestAnimationFrame(draw);
+  }
+
   function refresh() {
     cancelAnimationFrame(frame);
-    previous = 0;
-    frame = requestAnimationFrame(draw);
+    frame = previous = 0;
+    canvas.hidden = !visible();
+    if (canvas.hidden) {
+      activeUntil = 0;
+      tMouseAlpha = 0;
+    } else schedule();
   }
   window.addEventListener('pointermove', event => {
-    if (event.pointerType !== 'mouse') return;
+    if (event.pointerType !== 'mouse' || !visible() || root.dataset.motion === 'off' || reduced.matches) return;
     tx = event.clientX / Math.max(1, innerWidth);
     ty = 1 - event.clientY / Math.max(1, innerHeight);
     tMouseAlpha = 1;
-    if (!frame) frame = requestAnimationFrame(draw);
+    activeUntil = performance.now() + 500;
+    schedule();
   }, { passive: true });
-  root.addEventListener('pointerleave', () => {
+  function clearPointer() {
     tMouseAlpha = 0;
-    if (!frame) frame = requestAnimationFrame(draw);
-  });
-  window.addEventListener('blur', () => { tMouseAlpha = 0; });
+    activeUntil = 0;
+    schedule();
+  }
+  root.addEventListener('pointerleave', clearPointer);
+  window.addEventListener('blur', clearPointer);
   window.addEventListener('resize', refresh);
   document.addEventListener('visibilitychange', refresh);
   document.addEventListener('studio-material', refresh);
   reduced.addEventListener('change', refresh);
   forced.addEventListener('change', refresh);
-  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); cancelAnimationFrame(frame); canvas.hidden = true; });
-  new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ['data-motion','data-scheme','data-theme','data-custom-wallpaper'] });
+  canvas.addEventListener('webglcontextlost', event => { event.preventDefault(); refresh(); });
+  new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ['data-motion','data-scheme','data-theme','data-style','data-desktop-lite','data-custom-wallpaper'] });
   refresh();
 }

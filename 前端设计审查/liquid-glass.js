@@ -2,28 +2,9 @@
 const surfaceSelector = '.topline, .app-shell .rail, .card, .live-panel, dialog, .ui-dialog, .composerShell';
 const glassSelector = surfaceSelector + ', button, a:is(.smallbtn, .primary, .plain, .start), .uploadButton, .navitem, #queueLink';
 const highlightSelector = '.topline, .primary, .workspace-new, .quick-drop, [data-spotlight], .glass-card';
-const filterId = 'fai-liquid-refraction';
 const root = document.documentElement;
+const opticalGlow = () => root.dataset.style !== 'pro' && !document.hidden && !['off', 'reduced'].includes(root.dataset.motion ?? 'on');
 let initialized = false;
-function injectRefraction() {
-    if (!CSS.supports('backdrop-filter', 'url(#' + filterId + ')'))
-        return;
-    const definitions = document.querySelector('#glassFilters');
-    if (!definitions)
-        return;
-    if (!document.getElementById(filterId)) {
-        definitions.insertAdjacentHTML('beforeend', `
-      <filter id="${filterId}" x="-4%" y="-4%" width="108%" height="108%"
-              filterUnits="objectBoundingBox" primitiveUnits="objectBoundingBox"
-              color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="6 4" numOctaves="1" seed="8" result="ripples"/>
-        <feFlood x="4%" y="12%" width="92%" height="76%" flood-color="#808080" result="neutralCenter"/>
-        <feComposite in="neutralCenter" in2="ripples" operator="over" result="rimMap"/>
-        <feDisplacementMap in="SourceGraphic" in2="rimMap" scale=".022" xChannelSelector="R" yChannelSelector="G"/>
-      </filter>`);
-    }
-    root.classList.add('liquid-refraction-ready');
-}
 function markSurfaces(container) {
     if (container.matches(glassSelector))
         container.classList.add('liquid-glass');
@@ -32,7 +13,7 @@ function markSurfaces(container) {
     }
 }
 function bindMouseHighlight() {
-    const motion = matchMedia('(any-hover: hover) and (any-pointer: fine) and (forced-colors: none)');
+    const motion = matchMedia('(any-hover: hover) and (any-pointer: fine) and (forced-colors: none) and (prefers-reduced-motion: no-preference)');
     const contrast = matchMedia('(prefers-contrast: more), (prefers-reduced-transparency: reduce)');
     let target = null;
     let active = null;
@@ -49,7 +30,8 @@ function bindMouseHighlight() {
     }
     let glowNeedsClearing = true;
     function clearGlowItems() {
-        if (!glowNeedsClearing) return;
+        if (!glowNeedsClearing)
+            return;
         glowNeedsClearing = false;
         for (const el of document.querySelectorAll('.glass-glow-item')) {
             el.style.setProperty('--glow-opacity', '0');
@@ -66,9 +48,11 @@ function bindMouseHighlight() {
     function paintGlowItems() {
         glowNeedsClearing = true;
         const proximity = 220;
-        for (const el of document.querySelectorAll('.glass-glow-item')) {
-            const bounds = el.getBoundingClientRect();
-            if (!bounds.width || !bounds.height) continue;
+        const items = [...document.querySelectorAll('.glass-glow-item')]
+            .map(element => [element, element.getBoundingClientRect()]);
+        for (const [el, bounds] of items) {
+            if (!bounds.width || !bounds.height)
+                continue;
             const dx = Math.max(bounds.left - clientX, 0, clientX - bounds.right);
             const dy = Math.max(bounds.top - clientY, 0, clientY - bounds.bottom);
             const dist = Math.hypot(dx, dy);
@@ -78,7 +62,8 @@ function bindMouseHighlight() {
                 el.style.setProperty('--mx', (clientX - bounds.left).toFixed(1) + 'px');
                 el.style.setProperty('--my', (clientY - bounds.top).toFixed(1) + 'px');
                 el.style.setProperty('--glow-opacity', eased.toFixed(3));
-            } else {
+            }
+            else {
                 el.style.setProperty('--glow-opacity', '0');
             }
         }
@@ -101,18 +86,19 @@ function bindMouseHighlight() {
         paintGlowItems();
     }
     window.addEventListener('pointermove', event => {
-        if (event.pointerType === 'touch' || root.dataset.motion === 'off') {
+        if (event.pointerType === 'touch' || !opticalGlow() || !motion.matches || contrast.matches) {
             clear();
             return;
         }
         clientX = event.clientX;
         clientY = event.clientY;
-        const surface = motion.matches && !contrast.matches && event.target instanceof Element
+        const surface = event.target instanceof Element
             ? event.target.closest(highlightSelector)
             : null;
         if (surface instanceof HTMLElement && !surface.matches(':disabled, [aria-disabled="true"]')) {
             target = surface;
-        } else {
+        }
+        else {
             target = null;
         }
         frame ??= requestAnimationFrame(paint);
@@ -124,14 +110,15 @@ function bindMouseHighlight() {
     document.addEventListener('visibilitychange', clear);
     motion.addEventListener('change', clear);
     contrast.addEventListener('change', clear);
-    new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
+    new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion', 'data-style'] });
 }
 function bindDesktopComposerGlow() {
     const main = document.querySelector('#main');
     if (!main)
         return;
     const forcedColors = matchMedia('(forced-colors: active)');
-    let composer, frame = 0, x = 0, y = 0;
+    let composer;
+    let frame = 0, x = 0, y = 0;
     function clear() {
         if (frame)
             cancelAnimationFrame(frame);
@@ -139,9 +126,11 @@ function bindDesktopComposerGlow() {
         composer?.style.removeProperty('--glow-opacity');
         composer = undefined;
     }
-    main.addEventListener('pointermove', event => {
+    main.addEventListener('pointermove', (event) => {
+        if (!(event instanceof PointerEvent))
+            return;
         const target = event.target instanceof Element && event.target.closest('.agent-composer.glass-glow-item');
-        if (!target || event.pointerType === 'touch' || forcedColors.matches || ['off', 'reduced'].includes(root.dataset.motion)) {
+        if (!target || event.pointerType === 'touch' || forcedColors.matches || ['off', 'reduced'].includes(root.dataset.motion ?? '')) {
             clear();
             return;
         }
@@ -165,8 +154,9 @@ function bindDesktopComposerGlow() {
             composer.style.setProperty('--glow-opacity', '1');
         });
     }, { passive: true });
-    main.addEventListener('pointerout', event => {
-        if (composer?.contains(event.target) && !(event.relatedTarget instanceof Node && composer.contains(event.relatedTarget)))
+    main.addEventListener('pointerout', (event) => {
+        if (event instanceof PointerEvent && event.target instanceof Node && composer?.contains(event.target) &&
+            !(event.relatedTarget instanceof Node && composer.contains(event.relatedTarget)))
             clear();
     }, { passive: true });
     main.addEventListener('pointercancel', clear);
@@ -174,9 +164,8 @@ function bindDesktopComposerGlow() {
     window.addEventListener('blur', clear);
     document.addEventListener('visibilitychange', clear);
     forcedColors.addEventListener('change', clear);
-    new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion'] });
+    new MutationObserver(clear).observe(root, { attributeFilter: ['data-motion', 'data-style'] });
 }
-
 export function initLiquidGlass() {
     if (initialized)
         return;
@@ -185,10 +174,16 @@ export function initLiquidGlass() {
         bindDesktopComposerGlow();
         return;
     }
-    injectRefraction();
-    markSurfaces(document.body);
+    if (root.dataset.style !== 'pro')
+        markSurfaces(document.body);
+    new MutationObserver(() => {
+        if (root.dataset.style !== 'pro')
+            markSurfaces(document.body);
+    }).observe(root, { attributeFilter: ['data-style'] });
     bindMouseHighlight();
     new MutationObserver(records => {
+        if (root.dataset.style === 'pro')
+            return;
         for (const record of records) {
             for (const node of record.addedNodes) {
                 if (node instanceof HTMLElement)

@@ -177,7 +177,7 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
     { method: 'POST', path: desk, status: 201 })).json();
   await visible('台账验收店铺');
   assert.equal(await page.getByRole('link', {name:'登录商家后台',exact:true}).count(),0);
-  assert.equal(await page.locator('a[href="https://mms.pinduoduo.com/"], a[href^="/merchant"]').count(),0);
+  assert.equal(await page.locator('a[href="https://mms.pinduoduo.com/"], #main a[href^="/merchant"]').count(),0);
   await act('显示店铺编辑表单', page.getByText('管理店铺', { exact: true }));
   await submit('shop-edit-' + shop.id, { name: '验收店铺停用', enabled: 'no' }, { method: 'PATCH', path: desk + '/' + shop.id });
   await visible('验收店铺停用');

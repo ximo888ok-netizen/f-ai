@@ -1,6 +1,6 @@
 import { field, form, h, input, notice, select } from './live-ui.js';
 import { blankResult, integrationStatus, paneTitle } from './live-agent-integrations.js';
-import { platformNames, rememberedShop, rememberShop } from './desk-shops.js';
+import { platformLabel, platformNames, rememberedShop, rememberShop } from './desk-shops.js';
 import { describeError } from './studio-errors.js';
 import { studioIcon } from './studio-icons.js';
 
@@ -103,7 +103,13 @@ export async function bindCommerceSdk(ctx,directory) {
     query.querySelector('[data-query-state]').textContent=!s.enabled?'店铺已停用。':!ops.length?'当前版本没有此平台的在线经营查询。':!s.commerce?'尚无有效经营授权。':'店铺授权已配置 · 每次查询返回一页数据';
     changeOp();
   }
-  fields.shopId.onchange=()=>{rememberShop(ctx,fields.shopId.value);changeShop();};fields.operation.onchange=changeOp;changeShop();
+  fields.shopId.onchange=()=>{
+    rememberShop(ctx,fields.shopId.value);
+    const heading = query.closest('.scene-desk')?.querySelector('.scene-heading h1');
+    if (heading) heading.textContent = platformLabel('commerce', shops, fields.shopId.value);
+    changeShop();
+  };
+  fields.operation.onchange=changeOp;changeShop();
   ctx.submit('commerce-query',async f=>{
     const id=f.get('shopId'),op=f.get('operation');fields.shopId.disabled=fields.operation.disabled=true;
     try{

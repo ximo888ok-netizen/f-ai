@@ -27,7 +27,7 @@ test('workspace administration updates the actual wallet, permissions, models an
   const memberEmail = 'admin-fixture@example.test';
   await page.goto(origin + '/#settings', {waitUntil:'domcontentloaded'});
   await page.locator('[data-form=settings]').waitFor({timeout:30000});
-  assert.equal(await page.locator('a[href^="#admin"], a[href^="/merchant"]').count(), 0);
+  assert.equal(await page.locator('a[href^="#admin"], #main a[href^="/merchant"]').count(), 0);
   await page.locator('#profile').click();
   assert.equal(await page.locator('#account-menu a[href^="#admin"]').count(), 0);
   await page.keyboard.press('Escape');
@@ -227,7 +227,7 @@ test(
     await page.reload();
     await page.getByRole('alert').filter({ hasText: '仅供企业工作区' }).waitFor();
     await page.goto(origin + '/#settings');
-    await page.locator('#main h1').filter({ hasText: '设置与诊断' }).waitFor();
+    await page.locator('#main h1').filter({ hasText: '设置' }).waitFor();
     assert.equal(await page.locator('.admin-entry-card').count(), 0);
     assert.equal(await page.locator('[data-account-admin]').count(), 0);
   }

@@ -38,19 +38,40 @@ test('workbench, merchant and platform entry points serve their complete static 
   }
   t.diagnostic('Validated ' + queue.size + ' page and asset URLs');
 });
-test('customer HTML and scripts contain no merchant dashboard destinations', async t => {
+test('only the workbench account menu can provide a merchant dashboard destination', async t => {
   const app = Fastify();
   t.after(() => app.close());
   registerStudio(app);
-  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !/^(merchant|platform)/.test(f)))) {
+  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !/^(merchant|platform|live-account-menu\.js$)/.test(f)))) {
     const response = await app.inject({ method:'GET', url:file === 'ai.html' ? '/' : '/studio/' + file });
     assert.equal(response.statusCode,200,file);
     assert.ok(!/["'`]\/(?:merchant|platform(?:-admin)?)(?:[#/?"'`]|$)|id="merchantLink"/.test(response.body), file + ' exposes an admin destination');
   }
   assert.equal((await app.inject({url:'/merchant'})).statusCode,200);
+  const accountMenu = await app.inject({ url: '/studio/live-account-menu.js' });
+  assert.match(accountMenu.body, /if \(ctx\.enterprise && ctx\.manager\) \{[\s\S]*?merchant\.href = '\/merchant'/);
   for (const url of ['/', '/studio/live-account-menu.js', '/studio/live-settings.js']) {
     const response = await app.inject({url});
     assert.doesNotMatch(response.body, /data-account-admin|adminEntry\(|href=["']#admin/);
   }
   assert.equal((await app.inject({url:'/studio/admin-demo.js'})).statusCode,404);
+});
+
+test('workbench and merchant navigation use the shared labels', async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  registerStudio(app);
+  const markup = (await app.inject({url:'/'})).body;
+  const merchant = (await app.inject({url:'/studio/merchant.js'})).body;
+  const {workbenchLabels, merchantLabels} = await import('../../前端设计审查/studio-nav-labels.js');
+  for (const route of ['home', 'chat', 'library', 'data', 'capabilities', 'tasks', 'team', 'account', 'settings']) {
+    assert.match(markup, new RegExp('data-studio-label="' + route + '"[^>]*>' + workbenchLabels[route] + '<'));
+  }
+  for (const route of Object.keys(merchantLabels)) {
+    assert.match(merchant, new RegExp('\\[merchantLabels\\.' + route + ', '));
+  }
+  for (const label of ['插件市场', '资料库', '最近任务', 'AI 加油站', '设置与诊断', '去邀约']) {
+    assert.ok(!markup.includes('>' + label + '<'), label);
+  }
+  assert.doesNotMatch(merchant, /['"](?:前台功能|任务与模型用量|企业知识库|专家与技能|功能管理)['"]/);
 });

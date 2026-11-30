@@ -243,7 +243,7 @@ export async function buildApp({
   registerFeishuChannel(app,workspaceDb,feishu);
   registerWechatChannels(app,workspaceDb,wechat);
   registerSmsChannel(app,workspaceDb,sms);
-  registerSupport(app, workspaceDb);
+  registerSupport(app, workspaceDb, Boolean(modelVault));
   registerCustomerService(app, workspaceDb, customerAnswer, integrations);
   registerDeskShops(app, workspaceDb, integrations, shopAuth);
   registerShopAuth(app, workspaceDb, shopAuth, shopTokenExchange);

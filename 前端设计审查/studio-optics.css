@@ -14,32 +14,35 @@
 
 /* 银白磨砂：用通透冷墨灰替代死黑，保留玻璃呼吸感 */
 :root[data-material="white"] {
-  --ink: #192536;
   --text-primary: #192536;
-  --sub: #344257;
   --text-secondary: #344257;
-  --muted: #4d5b6d;
-  --text-tertiary: #4d5b6d;
+  --text-tertiary: #414f61;
+  --text-muted: var(--text-tertiary);
+  --ink: var(--text-primary);
+  --sub: var(--text-secondary);
+  --muted: var(--text-tertiary);
 }
 
 /* 雾灰磨砂：柔和冷白光泽 */
 :root[data-material="gray"] {
-  --ink: #f4f7fc;
   --text-primary: #f4f7fc;
-  --sub: #e0e8f3;
   --text-secondary: #e0e8f3;
-  --muted: #cbd8e7;
-  --text-tertiary: #cbd8e7;
+  --text-tertiary: #d8e2ef;
+  --text-muted: var(--text-tertiary);
+  --ink: var(--text-primary);
+  --sub: var(--text-secondary);
+  --muted: var(--text-tertiary);
 }
 
 /* 黑曜磨砂：低眩光柔白 */
 :root:is([data-material="dark"], [data-material="black"]) {
-  --ink: #f4f7fd;
   --text-primary: #f4f7fd;
-  --sub: #dfe8f5;
   --text-secondary: #dfe8f5;
-  --muted: #c5d2e4;
-  --text-tertiary: #c5d2e4;
+  --text-tertiary: #d0dcec;
+  --text-muted: var(--text-tertiary);
+  --ink: var(--text-primary);
+  --sub: var(--text-secondary);
+  --muted: var(--text-tertiary);
 }
 
 html, body {
@@ -53,14 +56,18 @@ html, body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* 标题降重提气：从粗黑 700 降至轻盈 500–560，留出磨砂呼吸感 */
+/* 标题字重从页面标题到区块标题逐级降低。 */
 h1, h2, h3, .brand-name, .titlebar-brand, .greeting-title, .hero-title,
 #main h1, #main h2, #main h3, .admin-title-row h1, .adm-panel-title, .admin-entry-title {
   font-family: var(--font-display) !important;
-  font-weight: 500 !important;
+  font-weight: var(--heading-weight, 560) !important;
   letter-spacing: 0.015em !important;
   line-height: 1.32;
 }
+
+h1 { --heading-weight: 600; }
+h2 { --heading-weight: 560; }
+h3 { --heading-weight: 520; }
 
 :root[data-material="white"] :is(#main h1, #main h2, .admin-title-row h1, .adm-kpi-val) {
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
@@ -257,6 +264,11 @@ input, textarea, select {
   backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
   -webkit-backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
   transition: box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-style="glass"]:not([data-desktop-lite]) :is(.titlebar, .sidebar) {
+  -webkit-backdrop-filter: var(--studio-refraction, blur(var(--blur, 28px)) saturate(var(--sat, 185%))) !important;
+  backdrop-filter: var(--studio-refraction, blur(var(--blur, 28px)) saturate(var(--sat, 185%))) !important;
 }
 
 /* 连续大圆角，还原液态玻璃水滴感 */

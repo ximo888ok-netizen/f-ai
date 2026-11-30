@@ -1,3 +1,4 @@
+import { merchantLabels } from './studio-nav-labels.js';
 import { confirmDialog } from './live-ui.js';
 import { bindReadiness } from './merchant-readiness.js';
 import { auditActions } from './admin-workspace.js';
@@ -36,7 +37,7 @@ export async function featuresPage(ctx) {
       (feature.mode === 'trial' ? '试用 · ' + selected.size + ' 人' : '全企业') + '</span><span class="merchant-feature-toggle">设置</span></summary>' +
       form('feature-' + feature.id, controls, '保存功能设置') + capabilityList + '</details>';
   });
-  ctx.html(sectionTitle('功能管理', ctx.workspace.name) + panel('企业功能', rows.join('')));
+  ctx.html(sectionTitle(merchantLabels.features, ctx.workspace.name) + panel('企业功能', rows.join('')));
   if (!ctx.active()) return;
   for (const mode of document.querySelectorAll('#merchantContent [name=mode]')) {
     mode.addEventListener('change', () => {

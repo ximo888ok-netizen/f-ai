@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createStudioFixture } from '../test-support/ui-actions.js';
+
+test('glass and business appearances leave the main thread idle after controls settle',
+  { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 120000 }, async t => {
+    const { page, open } = await createStudioFixture(t);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => {
+      const requestFrame = window.requestAnimationFrame;
+      window.studioFrameRequests = 0;
+      window.requestAnimationFrame = callback => {
+        window.studioFrameRequests++;
+        return requestFrame(callback);
+      };
+      window.studioMetrics = { lcpMs: 0, cls: 0, longTasks: 0, maxTaskMs: 0, maxObservedInteractionMs: 0 };
+      const observe = (type, update, options = {}) => {
+        if (!PerformanceObserver.supportedEntryTypes.includes(type)) return;
+        new PerformanceObserver(entries => entries.getEntries().forEach(update)).observe({ type, buffered: true, ...options });
+      };
+      observe('largest-contentful-paint', entry => { window.studioMetrics.lcpMs = Math.round(entry.startTime); });
+      observe('layout-shift', entry => { if (!entry.hadRecentInput) window.studioMetrics.cls += entry.value; });
+      observe('longtask', entry => {
+        window.studioMetrics.longTasks++;
+        window.studioMetrics.maxTaskMs = Math.max(window.studioMetrics.maxTaskMs, Math.round(entry.duration));
+      });
+      observe('event', entry => {
+        if (entry.interactionId) window.studioMetrics.maxObservedInteractionMs =
+          Math.max(window.studioMetrics.maxObservedInteractionMs, entry.duration);
+      }, { durationThreshold: 16 });
+    });
+    await open('chat/new', '.agent-composer');
+    t.diagnostic('Authenticated composer loaded');
+    const switcher = page.locator('.head-themes .dm-track');
+    await switcher.waitFor();
+    t.diagnostic('Material switch mounted');
+    async function idleFrameRequests(settleMs, sampleMs = 5000) {
+      return page.evaluate(async ({ settleMs, sampleMs }) => {
+        await new Promise(resolve => setTimeout(resolve, settleMs));
+        const before = window.studioFrameRequests;
+        await new Promise(resolve => setTimeout(resolve, sampleMs));
+        return window.studioFrameRequests - before;
+      }, { settleMs, sampleMs });
+    }
+    assert.equal(await idleFrameRequests(600), 0, 'glass must leave requestAnimationFrame idle');
+    await page.waitForFunction(() => document.querySelector('#glassFilters filter[id^=refraction-] feImage'));
+    assert.ok(await page.locator('#glassFilters filter').count() <= 4);
+    assert.equal(await page.locator('.card:not(.composerShell)[style*="--edge-filter"]').count(), 0);
+    const lens = page.locator('#glassFilters feImage').first();
+    assert.equal(await lens.evaluate(async node => {
+      const image = new Image();
+      image.src = node.getAttribute('href');
+      await image.decode();
+      return image.naturalWidth > 0;
+    }), true);
+    assert.match(await page.locator('.titlebar').evaluate(node => getComputedStyle(node).backdropFilter), /url\(/);
+    const metrics = await page.evaluate(() => ({
+      ...window.studioMetrics,
+      glassRefreshMs: Math.round(performance.getEntriesByName('studio:glass-refresh').at(-1).duration * 10) / 10,
+    }));
+    t.diagnostic('Initial glass paint ' + JSON.stringify(metrics));
+
+    await switcher.focus();
+    const beforeSelection = await page.evaluate(() => window.studioFrameRequests);
+    const thumb = switcher.locator('.dm-thumb-mover');
+    const initialLeft = (await thumb.boundingBox()).x;
+    await switcher.press('Home');
+    await page.waitForFunction(() => document.documentElement.dataset.material === 'dark');
+    assert.equal(await switcher.getByRole('radio', { name: '黑曜玻璃', checked: true }).count(), 1);
+    assert.ok(await page.evaluate(before => window.studioFrameRequests > before, beforeSelection), 'material changes schedule frames');
+    assert.equal(await idleFrameRequests(2200, 500), 0, 'material motion stops after settling');
+    assert.ok((await thumb.boundingBox()).x < initialLeft - 20, 'the thumb settles at the black material');
+    await page.evaluate(() => window.applyStudioStyle('pro'));
+    await switcher.press('End');
+    await page.waitForFunction(() => document.documentElement.dataset.material === 'white');
+    assert.equal(await page.locator('html').getAttribute('data-style'), 'pro');
+    assert.equal(await idleFrameRequests(600), 0, 'business style must leave requestAnimationFrame idle');
+    assert.equal(await page.locator('#glassFilters filter').count(), 0, 'business style releases lens resources');
+    t.diagnostic('Largest observed interaction duration ' + await page.evaluate(() => window.studioMetrics.maxObservedInteractionMs) + 'ms');
+  });

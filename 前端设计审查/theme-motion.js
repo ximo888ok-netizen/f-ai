@@ -42,7 +42,7 @@
       const label = value => track.querySelector('input[value="' + value + '"]').parentElement.getBoundingClientRect();
       const origin = active?.thumb.getBoundingClientRect() ?? label(previous);
       finish();
-      if (!dialog.open || document.hidden || reduced.matches || contrast.matches || root.dataset.motion === 'off') {
+      if (!dialog.open || document.hidden || reduced.matches || contrast.matches || root.dataset.motion === 'off' || root.dataset.style === 'pro') {
         paint();
         return;
       }
@@ -113,8 +113,8 @@
     window.addEventListener('resize', finish);
     document.addEventListener('visibilitychange', finish);
     dialog.addEventListener('close', finish);
-    new MutationObserver(() => { if (root.dataset.motion === 'off') finish(); })
-      .observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+    new MutationObserver(() => { if (root.dataset.motion === 'off' || root.dataset.style === 'pro') finish(); })
+      .observe(root, { attributes: true, attributeFilter: ['data-motion', 'data-style'] });
     return { play, finish };
   };
 })();

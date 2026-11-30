@@ -147,14 +147,14 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.waitForURL(url => url.hash === '#chat/new');
     await page.locator('#chatStage .agent-composer').waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: 'AI 加油站', exact: true }).click();
+    await page.getByRole('link', { name: '积分与额度', exact: true }).click();
     await page.locator('[data-fuel-balance]').getByText('100', { exact: true }).waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '去邀约', exact: true }).click();
+    await page.getByRole('link', { name: '成员与邀请', exact: true }).click();
     await page.getByRole('heading', { name: '接受企业邀请' }).waitFor();
 
     const inviteEmail = randomUUID() + '@example.test';
-    assert.equal(await page.locator('a[href^="/merchant"]').count(), 0);
+    assert.equal(await page.locator('a[href="/merchant"]').count(), 1);
     await page.goto(origin + '/merchant#members');
     const invitationCreated = responseFor(page, 'POST', '/v1/invitations');
     await save(page, 'invite', { email: inviteEmail });
@@ -167,7 +167,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await invitee.getByRole('button', { name: '创建账号', exact: true }).click();
     await registerFromPage(invitee, app, inviteEmail, 'invitee-fixture-password');
     await form(invitee, 'accept').locator('button').click();
-    await invitee.getByRole('heading', { name: '电商工作台', exact: true }).waitFor();
+    await invitee.getByRole('heading', { name: '工作台', exact: true }).waitFor();
     await invitee.locator('#profile').click();
     assert.equal(await invitee.locator('#workspace-selector').inputValue(), workspace);
     await invitee.close();
@@ -222,9 +222,9 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
 
     const stages = page.getByRole('navigation', { name: '核心工作区切换' });
     const homeRead = responseFor(page, 'GET', '/v1/plugins');
-    await stages.getByRole('link', { name: '电商工作台', exact: true }).click();
+    await stages.getByRole('link', { name: '工作台', exact: true }).click();
     await homeRead;
-    await page.getByRole('heading', { name: '电商工作台', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '工作台', exact: true }).waitFor();
     covered('从顶部导航进入电商工作台并读取插件目录');
     const workbenchRead = responseFor(page, 'GET', '/v1/tasks');
     await stages.getByRole('link', { name: '图片生成', exact: true }).click();
@@ -299,7 +299,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     covered('新建任务提交、后台执行、浏览器显示结果（本地模型替身）');
 
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '设置与诊断', exact: true }).click();
+    await page.getByRole('link', { name: '设置', exact: true }).click();
     const preferences = form(page, 'settings').locator('[name=taskNotifications]');
     await preferences.uncheck();
     const preferencesSaved = responseFor(page, 'PATCH', '/v1/settings');
