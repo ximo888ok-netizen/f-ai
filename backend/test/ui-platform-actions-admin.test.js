@@ -39,6 +39,7 @@ test('platform owner manages members, access, credits, features, connections and
   assert.equal(registration.statusCode, 201, registration.body);
   const member = registration.json();
   const memberId = member.account.id;
+  const personal = member.workspaces[0].id;
   await page.goto(origin + '/merchant#members');
   const invitationForm = form(page, 'invite');
   await type(invitationForm, { email: memberEmail });
@@ -52,7 +53,7 @@ test('platform owner manages members, access, credits, features, connections and
   await act('复制当前邀请链接', page.locator('[data-copy-invite]'));
   await page.locator('#merchantNotice').filter({ hasText: /邀请链接已复制|链接已选中/ }).waitFor();
   const memberContext = await browser.newContext({reducedMotion:'reduce'});
-  await seedStudioSession(memberContext, origin, member.token, member.workspaces[0].id);
+  await seedStudioSession(memberContext, origin, member.token, personal);
   const memberPage = await memberContext.newPage();
   memberPage.setDefaultTimeout(10000);
   async function browserAction(browserPage, label, control, method, pathname, expectedStatus) {

@@ -240,6 +240,7 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
       { method: 'POST', path: recordPath + '/import' })).json();
     assert.equal(imported.inserted, 1);
     assert.equal((await read(recordPath + '/lookup?reference=' + copy.reference)).reference, copy.reference);
+    await page.locator('.live-item').filter({ hasText: copy.reference }).getByRole('link', { name: '编辑', exact: true }).waitFor();
     if (details.orderRef) {
       const related = await act('查询关联订单 ' + model.label, link('查询关联订单').first(), { method: 'GET', path: bookPath + '/records/orders' });
       assert.equal(new URL(related.url()).searchParams.get('q'), 'orders-main');

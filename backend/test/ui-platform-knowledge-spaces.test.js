@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
 import { createStudioFixture } from '../test-support/ui-actions.js';
-import { setStudioCookie } from '../test-support/studio-browser-session.js';
+import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 test('knowledge navigation switches authorized spaces, presents documents and attaches the selected library to a new task', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000,
 }, async t => {
-  const { page, app, open, origin } = await createStudioFixture(t);
+  const { browser, app, origin } = await createStudioFixture(t);
   async function call(method, url, expected, payload, session, workspace = session?.workspaces[0].id) {
     const headers = session ? { authorization: 'Bearer '+session.token, 'x-workspace-id': workspace } : {};
     const res = await app.inject({method,url,headers,payload});
@@ -32,10 +32,12 @@ test('knowledge navigation switches authorized spaces, presents documents and at
     [restricted,'内部核算','财务','型号 A17 核算。'],
   ]) await call('POST',root+'/'+base.id+'/documents',201,{name:title,category,content},owner);
 
-  await open('resources', '.kb-center');
-  await setStudioCookie(page.context(), origin, personal.token);
-  await page.evaluate(workspace=>sessionStorage.setItem('fai.live.workspace',workspace),personal.workspaces[0].id);
-  await page.reload();
+  const context=await browser.newContext({reducedMotion:'reduce', viewport:{width:1440,height:960}});
+  await context.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
+  await seedStudioSession(context, origin, personal.token, personal.workspaces[0].id);
+  const page=await context.newPage();
+  const openResources=()=>page.goto(origin+'/#resources',{waitUntil:'domcontentloaded'});
+  await openResources();
   await page.getByRole('heading',{name:own.name,exact:true}).waitFor();
   const center=page.locator('.kb-center');
   const widthOK=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
@@ -79,7 +81,7 @@ test('knowledge navigation switches authorized spaces, presents documents and at
   await composer.press('Enter');
   assert.deepEqual((await request).postDataJSON(),{query:'A17',baseIds:[shared.id]});
   await page.locator('.agent-log').getByRole('link',{name:/商品参数与规格/}).waitFor();
-  await open('resources',center);
+  await openResources();
   await center.getByRole('link',{name:'我的个人知识库'}).click();
   await center.getByRole('heading',{name:own.name,exact:true}).waitFor();
   assert.equal(await center.getByText('退换货处理细则').count(),0);
