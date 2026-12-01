@@ -68,7 +68,8 @@ export async function assetDetails(ctx,id) {
   ctx.html(heading(asset.name)+link('返回素材库','assets')+panel('文件与授权',
     '<dl class="live-facts">'+pairs.map(([k,v])=>'<dt>'+h(k)+'</dt><dd>'+h(v)+'</dd>').join('')+'</dl>'+
     action('下载原文件','asset-file')+action('校验原文件','asset-verify')+'<p data-check-file role="status"></p>')+
-    (isImage ? link('以这张图开始处理','media/images/new/'+path(id)) : '') + (review?.html ?? ''));
+    (isImage ? link('以这张图开始处理','media/images/new/'+path(id)) +
+      link('作为首帧制作视频','desk/video/quick/asset/'+path(id)) : '') + (review?.html ?? ''));
   if (review) ctx.submit('source-review', review.save);
   ctx.click('asset-file',()=>downloadFile(ctx,endpoint+'/content',asset.name));
   ctx.click('asset-verify',async()=>{

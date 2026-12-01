@@ -462,5 +462,18 @@ test('model discovery, selection, media persistence and remote polling use the p
   await workOnce(deps);
   assert.equal((await finished(lost.id)).errorCode, 'PROVIDER_OUTCOME_UNKNOWN');
   assert.equal(posts.length, 3);
+  const blocked = await Promise.all([
+    api('POST', '/v1/tasks/' + lost.id + '/regenerate', other, { idempotencyKey: 'retry-lost-receipt' }),
+    api('POST', '/v1/tasks', other, { parentId: lost.id, idempotencyKey: 'revise-lost-receipt',
+      capabilityId: 'video.compose', modelId: 'a-video', mode: 'chat', parameters: { prompt: '改用蓝色的杯子' } }),
+  ]);
+  assert.deepEqual(blocked.map(reply => [reply.statusCode, reply.json().error?.code]), [
+    [409, 'PROVIDER_OUTCOME_UNKNOWN'], [409, 'PROVIDER_OUTCOME_UNKNOWN'],
+  ]);
+  const lookup = response(await api('GET', '/v1/tasks?idempotencyKey=model-lost-receipt', other), 200);
+  assert.deepEqual(lookup.items.map(({ id, errorCode }) => ({ id, errorCode })), [
+    { id: lost.id, errorCode: 'PROVIDER_OUTCOME_UNKNOWN' },
+  ]);
+  assert.deepEqual(response(await api('GET', '/v1/tasks/' + lost.id + '/inputs', other), 200).parameters, { prompt: '杯' });
   assert.deepEqual(response(await api('GET', '/v1/credits/wallet', other), 200), { balance: 10, reserved: 0, available: 10 });
 });

@@ -1,11 +1,57 @@
 import { assetPreview } from '../live-asset-preview.js';
-import { mainImageCapabilityId } from './options.js';
+import { newImageJob, submitImageJob } from './jobs.js';
 import { describeError } from '../studio-errors.js';
-import { h, link, path, uid } from '../live-ui.js';
+import { h, link, path, select } from '../live-ui.js';
 
 const pending = new Set(['queued', 'running']);
 const states = { queued: '排队中', running: '生成中', cancelled: '已取消' };
 const taskUrl = id => '/v1/tasks/' + path(id);
+const comparableImage = type => ['image/png', 'image/jpeg'].includes(type);
+const needsVerification = task => task?.errorCode === 'PROVIDER_OUTCOME_UNKNOWN';
+
+function taskStatus(task) {
+  if (task.state !== 'failed') return states[task.state] ?? '正在准备成品…';
+  const reason = task.errorCode ? ' · ' + describeError({ code: task.errorCode }) : '';
+  return (needsVerification(task) ? '待核实' : '生成失败') + reason;
+}
+
+async function readableSources(ctx, ids) {
+  const reads = await Promise.allSettled(ids.map(id => ctx.api('/v1/assets/' + path(id))));
+  return reads.flatMap((read, index) => read.status === 'fulfilled' && read.value.id === ids[index] &&
+    comparableImage(read.value.mediaType) ? [read.value] : []);
+}
+
+function compareImages(ctx, sources, resultId) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ui-dialog';
+  dialog.setAttribute('aria-label', '原图与成品对照');
+  const selector = sources.length > 1 ? '<label>选择原图' +
+    select('source', sources.map(source => [source.id, source.name]), sources[0].id) + '</label>' : '';
+  dialog.innerHTML = '<header class="ui-dialog-header"><h2>原图与成品对照</h2>' +
+    '<button class="ui-icon-button" type="button" aria-label="关闭">×</button></header>' +
+    '<div class="ui-dialog-body">' + selector + '<div class="quick-fields">' +
+    '<section><h3>原图</h3><div class="quick-result-image"></div></section>' +
+    '<section><h3>生成成品</h3><div class="quick-result-image"></div></section></div></div>';
+  const lifetime = new AbortController();
+  const view = {...ctx, signal:lifetime.signal};
+  const [original, result] = [...dialog.querySelectorAll('.quick-result-image')].map(node => assetPreview(view, node));
+  const close = () => dialog.close();
+  ctx.signal.addEventListener('abort', close, {once:true});
+  dialog.addEventListener('close', () => {
+    lifetime.abort();
+    ctx.signal.removeEventListener('abort', close);
+    dialog.remove();
+  }, {once:true});
+  dialog.querySelector('button').addEventListener('click', close);
+  dialog.querySelector('select')?.addEventListener('change', event => {
+    const source = sources[event.target.selectedIndex];
+    void original(source.id, source.name);
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  void original(sources[0].id, sources[0].name);
+  void result(resultId, '生成成品');
+}
 
 export function bindQuickResults(ctx, container, onSettled) {
   let current, timer;
@@ -31,6 +77,23 @@ export function bindQuickResults(ctx, container, onSettled) {
       link('用这张图继续编辑', 'desk/image/advanced/' + asset) + link('分层编辑', 'psd/new/' + asset));
   }
 
+  async function previewResult(job, id, mediaType) {
+    await assetPreview(ctx, job.view.image)(id, job.recipe.label);
+    if (!ctx.active() || !job.view.image.isConnected || !job.view.image.querySelector('img') || !comparableImage(mediaType)) return;
+    job.view.links.insertAdjacentHTML('beforeend', link('作为首帧制作视频', 'desk/video/quick/asset/' + path(id)));
+    const batch = current;
+    if (!batch.assetIds.length) return;
+    batch.sources ??= readableSources(ctx, batch.assetIds);
+    const sources = await batch.sources;
+    if (!sources.length || !ctx.active() || current !== batch) return;
+    const compare = document.createElement('button');
+    compare.type = 'button';
+    compare.className = 'smallbtn';
+    compare.textContent = '对照原图';
+    compare.addEventListener('click', () => compareImages(ctx, sources, id));
+    job.view.links.append(compare);
+  }
+
   async function showImage(job, task) {
     const output = task.result;
     if (output?.assetId && /^image\//.test(output.mediaType ?? '')) {
@@ -46,12 +109,12 @@ export function bindQuickResults(ctx, container, onSettled) {
         job.delivered = true;
         job.view.status.textContent = '已生成 · ' + final.width + ' × ' + final.height;
         showActions(job, final.assetId);
-        void assetPreview(ctx, job.view.image)(final.assetId, job.recipe.label);
+        void previewResult(job, final.assetId, 'image/png');
       } catch (error) {
         if (!ctx.active()) return;
         job.view.status.textContent = '原图已生成，尺寸校准未完成。' + describeError(error);
         showActions(job, output.assetId);
-        void assetPreview(ctx, job.view.image)(output.assetId, job.recipe.label);
+        void previewResult(job, output.assetId, output.mediaType);
       }
     } else if (output?.type === 'image' && typeof output.url === 'string' && output.url.startsWith('https://')) {
       const image = new Image();
@@ -70,9 +133,7 @@ export function bindQuickResults(ctx, container, onSettled) {
       try {
         job.task = await ctx.api(taskUrl(job.task.id));
         if (!ctx.active() || current !== batch) return;
-        job.view.status.textContent = states[job.task.state] ?? (job.task.state === 'failed'
-          ? '生成失败' + (job.task.errorCode ? ' · ' + describeError({ code: job.task.errorCode, message: job.task.errorCode }) : '')
-          : '正在准备成品…');
+        job.view.status.textContent = taskStatus(job.task);
         if (job.task.state === 'succeeded') await showImage(job, job.task);
       } catch (error) {
         if (ctx.active()) job.view.status.textContent = '暂时无法读取进度。' + describeError(error);
@@ -85,16 +146,23 @@ export function bindQuickResults(ctx, container, onSettled) {
       completed: batch.jobs.filter(job => job.delivered).length,
       total: batch.jobs.length,
       unconfirmed: batch.jobs.some(job => !job.task),
+      needsVerification: batch.jobs.some(job => needsVerification(job.task)),
     });
   }
 
   return async (recipes, assetIds) => {
     const signature = JSON.stringify([recipes, assetIds]);
     const retry = current?.signature === signature && current.jobs.some(job => !job.task);
+    if (!retry && current?.signature === signature && current.jobs.some(job => needsVerification(job.task))) {
+      throw Object.assign(new Error('原任务结果待核实'), { code: 'PROVIDER_OUTCOME_UNKNOWN' });
+    }
+    if (!retry && current?.signature === signature && current.jobs.some(job => pending.has(job.task?.state))) {
+      throw new Error('这批图片正在生成，请通过成品区的任务入口查看进度。');
+    }
     if (!retry) {
       clear();
       container.replaceChildren();
-      current = { signature, jobs: recipes.map(recipe => ({ recipe, requestId: uid(), resizeId: uid() })) };
+      current = { signature, assetIds, jobs: recipes.map(newImageJob) };
       current.jobs.forEach(job => { job.view = panelFor(job); });
     }
     const batch = current;
@@ -103,15 +171,10 @@ export function bindQuickResults(ctx, container, onSettled) {
     for (const job of batch.jobs.filter(entry => !entry.task)) {
       try {
         job.view.status.textContent = '正在提交…';
-        job.task = await ctx.api('/v1/tasks', { method: 'POST', body: {
-          capabilityId: mainImageCapabilityId, mode: 'workflow', idempotencyKey: job.requestId,
-          parameters: { ...job.recipe.parameters, ...(assetIds.length ? { assetIds } : {}) },
-          ...(job.recipe.modelId ? { modelId: job.recipe.modelId } : {}),
-          ...(job.recipe.imageQuality ? { imageQuality: job.recipe.imageQuality } : {}),
-        } });
+        job.task = await submitImageJob(ctx, job, assetIds);
         if (!ctx.active()) return null;
         job.view.links.innerHTML = link('查看任务', 'tasks/' + path(job.task.id));
-        job.view.status.textContent = states[job.task.state] ?? (job.task.state === 'failed' ? '生成失败' : '正在准备成品…');
+        job.view.status.textContent = taskStatus(job.task);
         if (job.task.state === 'succeeded') await showImage(job, job.task);
       } catch (error) {
         if (!ctx.active()) return null;

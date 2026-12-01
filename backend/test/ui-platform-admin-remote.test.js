@@ -46,13 +46,13 @@ test(
     await shell.getByRole('heading', { name: '管理审计日志' }).waitFor();
     assert.equal(await shell.locator('.adm-tabs a').count(), 6);
     assert.equal(await shell.locator('.adm-trend-svg').evaluate((el) => getComputedStyle(el).height), '160px');
-    assert.equal(await shell.locator('h1').evaluate((el) => getComputedStyle(el).fontWeight), '500');
+    assert.equal(await shell.locator('h1').evaluate((el) => getComputedStyle(el).fontWeight), '600');
     assert.equal(
       await shell
         .locator('.adm-kpi-val')
         .first()
         .evaluate((el) => getComputedStyle(el).fontWeight),
-      '400'
+      '500'
     );
 
     await openTab(page, 'users');

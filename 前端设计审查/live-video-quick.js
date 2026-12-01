@@ -1,12 +1,13 @@
 import { waitForModelTask } from './live-agent-model.js';
+import { submitStudioTask } from './live-api.js';
 import { describeError } from './studio-errors.js';
 import { uid } from './live-ui.js';
-import { videoLimits, videoPlanSettings, videoTaskInput } from './live-video-prompt-options.js';
+import { videoLimits, videoPlanSettings, videoTaskInput, videoTemplates } from './live-video-prompt-options.js';
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
 import { bindVideoQuickMedia } from './live-video-quick-media.js';
 import { videoQuickView } from './live-video-quick-view.js';
 import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
-  videoTaskLink as taskLink, videoTaskPending as pending } from './live-video-workflow.js';
+  videoTaskLink as taskLink, videoTaskPending as pending, videoTaskNeedsVerification as outcomeUnknown } from './live-video-workflow.js';
 
 function scriptInput(input, maxLength) {
   return { capabilityId: 'model.chat', mode: 'workflow', parameters: { messages: [
@@ -36,7 +37,9 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   const report = message => { find('[data-video-quick-status]').textContent = message; };
   const model = () => models.find(entry => entry.id === fields.modelId.value);
   const limits = () => videoLimits(model(), 'frame', capability);
-  let workflow, busy = false;
+  const verificationRuns = new Map();
+  const uncertainVideos = new Map();
+  let workflow, shownRun, shownVideo, busy = false;
 
   bindFrameModelAdditions(ctx, fields.modelId, settings => {
     ({models, capability, available, planner} = settings);
@@ -45,9 +48,20 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   const media = bindVideoQuickMedia(ctx, root, assets, recentIds, { change: refresh, report, locked: () => busy });
   const draft = () => ({ frameKey: media.frame()?.key, modelId: fields.modelId.value, notes: fields.notes.value.trim(),
     ...readVideoSettings(fields) });
-  const current = input => workflow?.signature === JSON.stringify(input) ? workflow : undefined;
+  const current = input => {
+    const signature = JSON.stringify(input);
+    return workflow?.signature === signature ? workflow : verificationRuns.get(signature);
+  };
+  const videoPayload = (input, asset) => videoTaskInput({ ...input, capabilityId: frameVideoCapabilityId,
+    prompt: editor.value.trim(), asset });
   const videoCost = capability?.cost ?? 0;
   const planCost = planner?.cost ?? 0;
+
+  function showVideo(task) {
+    if (!task || task === shownVideo) return;
+    shownVideo = task;
+    return player.show(task);
+  }
 
   function refresh() {
     const bounds = limits();
@@ -56,25 +70,35 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
 
     const input = draft();
     const run = current(input);
-    const hasScript = Boolean(run?.script);
+    if (run !== shownRun) {
+      shownRun = run;
+      editor.value = run?.script ?? '';
+    }
+    const hasScript = typeof run?.script === 'string';
+    const frame = media.frame();
+    const uncertainVideo = hasScript && frame?.id && uncertainVideos.get(JSON.stringify(videoPayload(input, frame)));
+    const videoTask = uncertainVideo || run?.video?.task;
+    const review = outcomeUnknown(run?.plan) ? '脚本' : uncertainVideo ? '视频' : '';
     const planPending = pending(run?.plan);
-    const videoPending = pending(run?.video?.task);
-    const completed = run?.video?.task?.state === 'succeeded';
-    const phase = run?.video ? 3 : hasScript ? 2 : run?.plan || (busy && run) ? 1 : 0;
+    const videoPending = pending(videoTask);
+    const completed = videoTask?.state === 'succeeded';
+    const phase = videoTask ? 3 : hasScript ? 2 : run?.plan || (busy && run) ? 1 : 0;
     updateVideoProgress(root, phase);
     find('[data-video-quick-preview]').hidden = hasScript;
     find('[data-video-quick-script]').hidden = !hasScript || videoPending || completed;
     planTask.hidden = !run?.plan;
-    result.hidden = !run?.video?.task;
+    planTask.innerHTML = run?.plan ? taskLink(run.plan, '查看脚本任务') : '';
+    result.hidden = !videoTask;
+    void showVideo(videoTask);
     editor.readOnly = busy || videoPending;
-    submit.textContent = completed ? '视频任务已完成' : videoPending ? '查看生成进度' : hasScript ?
-      (run.video?.task?.state === 'failed' ? '重试生成视频' : '确认脚本并生成') : planPending ? '查看脚本进度' : '生成脚本';
+    submit.textContent = review ? review + '结果待核实' : completed ? '视频任务已完成' : videoPending ? '查看生成进度' : hasScript ?
+      (videoTask?.state === 'failed' && !outcomeUnknown(videoTask) ? '重试生成视频' : '确认脚本并生成') : planPending ? '查看脚本进度' : '生成脚本';
     const balance = wallet.available;
     find('[data-video-quick-cost]').textContent = '可用 ' + balance + ' 积分 · ' +
       (hasScript || planPending ? '视频 ' + videoCost : '脚本 ' + planCost + ' + 视频 ' + videoCost) + ' 积分';
     const waiting = planPending || videoPending;
-    let issue = '';
-    if (!waiting && !completed) {
+    let issue = review ? review + '结果待核实。可查看原任务，或修改输入后另行提交。' : '';
+    if (!waiting && !completed && !review) {
       if (!input.frameKey) issue = '请添加商品图并确认首帧。';
       else if (!available) issue = '当前工作区未配置图片转视频服务。';
       else if (!hasScript && !planner?.available) issue = '生成脚本需要工作区启用文本模型。';
@@ -87,7 +111,7 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   }
 
   function start(payload, idempotencyKey) {
-    return ctx.api('/v1/tasks', { method: 'POST', body: { ...payload, idempotencyKey } });
+    return submitStudioTask(ctx, { ...payload, idempotencyKey });
   }
 
   async function prepare(run, input) {
@@ -97,6 +121,10 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     planTask.hidden = false;
     run.plan = await waitForModelTask(ctx, run.plan, 45000);
     if (pending(run.plan)) return '脚本仍在生成，可继续查看同一任务。';
+    if (outcomeUnknown(run.plan)) {
+      verificationRuns.set(run.signature, run);
+      return '';
+    }
     const text = run.plan.state === 'succeeded' && run.plan.result?.text?.trim();
     if (!text) {
       run.plan = undefined;
@@ -111,22 +139,30 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     report('正在提交或读取视频任务…');
     if (!pending(run.video?.task)) {
       const asset = await media.uploadFrame(frame);
-      const payload = videoTaskInput({ ...input, capabilityId: frameVideoCapabilityId, prompt: editor.value.trim(), asset });
+      const payload = videoPayload(input, asset);
       const data = JSON.stringify(payload);
+      if (uncertainVideos.has(data)) return '';
       if (run.video?.data !== data || run.video?.task) run.video = { data, key: uid() };
       run.video.task = await start(payload, run.video.key);
     }
     refresh();
-    await player.show(run.video.task);
     run.video.task = await waitForModelTask(ctx, run.video.task, 45000);
     if (!ctx.active()) return '';
-    await player.show(run.video.task);
+    if (outcomeUnknown(run.video.task)) {
+      uncertainVideos.set(run.video.data, run.video.task);
+      verificationRuns.set(run.signature, run);
+    }
+    await showVideo(run.video.task);
     return pending(run.video.task) ? '视频仍在生成，可继续查看同一任务。' : '';
   }
 
   form.addEventListener('input', refresh);
   form.addEventListener('change', refresh);
-  editor.addEventListener('input', refresh);
+  editor.addEventListener('input', () => {
+    const run = current(draft());
+    if (run) run.script = editor.value;
+    refresh();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (!ctx.active() || busy || submit.disabled) return;
@@ -134,7 +170,7 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     const frame = media.frame();
     workflow = current(input) ?? { signature: JSON.stringify(input), planKey: uid() };
     const run = workflow;
-    const hadScript = Boolean(run.script);
+    const hadScript = typeof run.script === 'string';
     let message = '';
     busy = true;
     controls.inert = fields.modelId.inert = true;
@@ -156,4 +192,16 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     }
   });
   refresh();
+  if (ctx.args.length > 2) {
+    const [, , source, id] = ctx.args;
+    if (ctx.args.length !== 4 || source !== 'asset' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
+      report('首帧链接无效，请从当前工作区选择商品图。');
+      return;
+    }
+    report('正在载入商品首帧…');
+    if (await media.useFirstFrame(id.toLowerCase())) {
+      if (!fields.notes.value.trim()) fields.notes.value = videoTemplates[0][2];
+      refresh();
+    }
+  }
 }

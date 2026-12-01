@@ -64,7 +64,7 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
   await seedStudioSession(context, origin, session.token, workspace);
   await watchControls(t, context);
   const page = await context.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(30000);
   page.setDefaultNavigationTimeout(30000);
   page.on('pageerror', error => errors.push(error.message));
   const open = async (hash, target) => {

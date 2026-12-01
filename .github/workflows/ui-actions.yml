@@ -46,7 +46,9 @@ jobs:
           FAI_UI_REPORT_DIR: ${{ runner.temp }}/ui-controls
         run: |
           if [[ "$AREA" == baseline ]]; then
-            suites=(test/studio-browser.test.js test/studio-navigation-browser.test.js)
+            suites=(test/studio-browser.test.js test/studio-navigation-browser.test.js test/ui-audit.test.js)
+          elif [[ "$AREA" == media ]]; then
+            suites=(test/ui-media*.test.js test/creation-*-browser.test.js)
           else
             suites=(test/ui-"$AREA"*.test.js)
           fi

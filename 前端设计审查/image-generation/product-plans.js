@@ -73,18 +73,23 @@ function planResults(ctx, plan, url, drafts) {
   const apply = canApply && options.length ? form('image-plan-apply',
     field('商品草稿', select('draftId', options, '', 'required')) +
     (available.some(image => image.position > 0)
-      ? field('同时替换所选详情图', select('detailPosition', available.filter(image => image.position > 0).map(image => [String(image.position), image.title]), '', 'multiple'))
-      : ''), '应用到草稿') : canApply ? link('创建商品草稿', 'drafts/new/plan/' + path(plan.id)) : '';
+      ? field('替换整组详情图（选填）', select('detailPosition', available.filter(image => image.position > 0).map(image => [String(image.position), image.title]), '', 'multiple'))
+      : ''), '仅替换主图') : canApply ? link('创建商品草稿', 'drafts/new/plan/' + path(plan.id)) : '';
   ctx.html(heading(plan.source.productName, planStates[plan.state]) +
     '<div class="live-row">' + link('返回方案列表', route) + action('刷新状态', 'image-plan-refresh') + '</div>' +
     panel('生成结果', list(plan.images, image => item(image.title,
-      imageStates[image.state] + (image.errorCode ? ' · ' + image.errorCode : ''),
+      image.errorCode === 'PROVIDER_OUTCOME_UNKNOWN' ? '待核实' : imageStates[image.state] + (image.errorCode ? ' · ' + image.errorCode : ''),
       '<div class="live-row">' + (image.taskId ? link('查看任务', 'tasks/' + path(image.taskId)) : '') +
       (image.canRetry ? action('重试此图', 'image-plan-retry', image.position) : '') +
       (image.deliveryUrl ? action('预览图片', 'image-plan-preview', image.position) +
         action('下载带标识图片', 'image-plan-download', image.position) : '') + '</div>'))) +
     '<div data-plan-preview></div>' +
     (apply ? panel('写入拼多多商品草稿', apply) : ''));
+  const applyForm = document.querySelector('[data-form=image-plan-apply]');
+  const detailSelect = applyForm?.querySelector('[name=detailPosition]');
+  detailSelect?.addEventListener('change', () => {
+    applyForm.querySelector('button').textContent = detailSelect.selectedOptions.length ? '替换主图和整组详情图' : '仅替换主图';
+  });
   const preview = assetPreview(ctx, document.querySelector('[data-plan-preview]'));
   ctx.click('image-plan-refresh', ctx.reload);
   ctx.click('image-plan-preview', index => {

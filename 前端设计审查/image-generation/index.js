@@ -151,10 +151,11 @@ export function bindImageGeneration(ctx, capability, wallet, planning, models) {
     } catch { /* The account page remains available if this balance read fails. */ }
   }
 
-  const submit = bindQuickResults(ctx, results, ({ completed, total, unconfirmed }) => {
+  const submit = bindQuickResults(ctx, results, ({ completed, total, unconfirmed, needsVerification }) => {
     if (!agent || resultsCurrent) {
       status.textContent = '已完成 ' + completed + ' / ' + total + ' 张目标尺寸成品。' + (unconfirmed
-        ? '参数保持不变时，可再次点击生成以重试未确认的任务。' : completed < total ? '其余结果见成品预览。' : '');
+        ? '参数保持不变时，可再次点击生成以重试尚未核对到回执的任务。' :
+          needsVerification ? '服务商未确认结果，请通过成品区的任务入口核查。' : completed < total ? '其余结果见成品预览。' : '');
     }
     void updateWallet();
   });

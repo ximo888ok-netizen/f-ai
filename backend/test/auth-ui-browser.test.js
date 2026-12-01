@@ -193,3 +193,24 @@ test('reference login uses the local comparison images and keeps the live passwo
     assert.equal(await stage.count(),0);
   }
 });
+
+test('platform login keeps the CAPTCHA response and image controls usable at every shell width', {
+  skip: !playwrightPath, timeout: 90000,
+}, async t => {
+  const { page, origin } = await browserSetup(t, false);
+  await page.setViewportSize({ width: 1920, height: 960 });
+  await page.goto(origin + '/platform', { waitUntil: 'domcontentloaded' });
+  const answer = page.locator('#entry-captcha');
+  await page.locator('[data-captcha-image]:visible').waitFor();
+  for (const width of [1920, 1366, 900, 390, 320]) {
+    await page.setViewportSize({ width, height: width >= 900 ? 960 : 760 });
+    const field = await answer.boundingBox();
+    const imageButton = await page.locator('[data-refresh-captcha]').boundingBox();
+    assert.ok(field.width >= 100, width + 'px viewport squeezes the CAPTCHA response to ' + field.width + 'px');
+    assert.ok(field.x + field.width + 6 <= imageButton.x + 0.5, width + 'px viewport overlaps the CAPTCHA controls');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + 'px viewport has horizontal overflow');
+  }
+  await answer.click();
+  await page.keyboard.type('12345');
+  assert.equal(await answer.inputValue(), '12345');
+});

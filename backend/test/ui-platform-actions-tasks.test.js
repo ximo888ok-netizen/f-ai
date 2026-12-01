@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { GeneratedFile } from '../src/model-file.js';
+import { ProviderError } from '../src/providers.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
@@ -43,6 +44,34 @@ function provider(providers, { id, capability, kind, protocol, run }) {
     signature: id + '-test-signature', supports: entry => entry.id === capability, run,
   });
 }
+
+test('an unknown provider outcome keeps task details available without offering another submission', options, async t => {
+  const { page, open, act, api } = await createStudioFixture(t, { configureProviders(providers) {
+    provider(providers, { id: 'uncertain-chat', capability: 'model.chat', kind: 'text', protocol: 'chat-completions',
+      run: async () => { throw new ProviderError('PROVIDER_OUTCOME_UNKNOWN'); } });
+  } });
+  const task = await api('POST', '/v1/tasks', { idempotencyKey: 'unknown-task-outcome', modelId: 'uncertain-chat',
+    capabilityId: 'model.chat', mode: 'workflow', parameters: { messages: [{ role: 'user', content: '核对原请求' }] } });
+  const status = page.locator('#execution-state');
+  const writes = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === 'POST' && (pathname.startsWith('/v1/tasks') || pathname === '/v1/schedules')) writes.push(pathname);
+  });
+  await open('tasks/' + task.id, status);
+  await status.getByText('待核实', { exact: true }).waitFor({ timeout: 20000 });
+  await status.getByText(/工作台已释放.*积分/).waitFor();
+  assert.equal(await status.getByRole('button', { name: '重新生成' }).count(), 0);
+  assert.equal(await status.getByRole('link', { name: '修改参数再提交' }).count(), 0);
+  const refreshed = await act('只读取原任务进行核对', status.getByRole('button', { name: '重新读取原任务' }),
+    request('GET', '/v1/tasks/' + task.id));
+  assert.equal((await refreshed.json()).id, task.id);
+  await open('create/models/model.chat/revise/' + task.id);
+  await page.waitForURL('**/#tasks/' + task.id, { timeout: 10000 });
+  await status.getByText('待核实', { exact: true }).waitFor();
+  assert.equal(await form(page, 'task').count(), 0);
+  assert.deepEqual(writes, []);
+});
 
 test('workspace shell, text and voice tasks, schedules, settings and notifications work in Chrome', options, async t => {
   const audio = process.env.FAI_TEST_FFMPEG_PATH ? execFileSync(process.env.FAI_TEST_FFMPEG_PATH,

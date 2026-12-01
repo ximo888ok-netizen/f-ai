@@ -92,6 +92,11 @@ test('member enters invited workspace, and an expired session preserves the same
   assert.equal(await page.getByRole('link', { name: '商家后台', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
   await draft.fill('查看我的商品');
+  await selector.selectOption(member.workspaces[0].id);
+  const switchDialog = page.getByRole('dialog', { name: '切换工作区' });
+  await switchDialog.getByRole('button', { name: '留在当前页' }).click();
+  assert.equal(await selector.inputValue(), owner.workspaces[0].id);
+  assert.equal(await draft.inputValue(), '查看我的商品');
   await page.context().clearCookies();
   await page.locator('.agent-send').click();
   await page.getByRole('dialog', { name: '登录已过期' }).getByRole('button', { name: '重新登录' }).click();
@@ -113,6 +118,33 @@ test('member enters invited workspace, and an expired session preserves the same
   assert.equal(await editor.locator('[name=title]').inputValue(), '需保留工作台草稿');
   assert.equal(await editor.locator('[name=variant-specification]').inputValue(), '附加规格 A');
   assert.equal(await editor.locator('[name=variant-sku]').inputValue(), 'SKU-REAUTH');
+
+  const picture = { name: 'switch-draft.png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2ZkAAAAASUVORK5CYII=', 'base64') };
+  await page.evaluate(() => { location.hash = 'desk/image'; });
+  const quickImage = page.locator('[data-image-mode=quick]');
+  const imagePhoto = quickImage.locator('[data-quick-upload=products] .quick-photos li');
+  await quickImage.locator('[data-quick-upload=products] input[type=file]').setInputFiles(picture);
+  await imagePhoto.waitFor();
+  await selector.selectOption(member.workspaces[0].id);
+  await switchDialog.getByRole('button', { name: '留在当前页' }).click();
+  assert.equal(await selector.inputValue(), owner.workspaces[0].id);
+  assert.match(await imagePhoto.innerText(), /switch-draft\.png/);
+
+  await page.evaluate(() => { location.hash = 'desk/video/quick'; });
+  const quickVideo = page.locator('[data-video-quick]');
+  const videoPhoto = quickVideo.locator('[data-video-quick-photos] li');
+  await quickVideo.locator('[data-video-quick-file]').setInputFiles(picture);
+  await videoPhoto.waitFor();
+  await selector.selectOption(member.workspaces[0].id);
+  await switchDialog.getByRole('button', { name: '留在当前页' }).click();
+  assert.equal(await selector.inputValue(), owner.workspaces[0].id);
+  assert.equal(await videoPhoto.locator('button[aria-pressed=true]').getAttribute('aria-label'), '设为首帧：switch-draft.png');
+  await videoPhoto.locator('[data-video-quick-remove]').click();
+  await videoPhoto.waitFor({ state: 'detached' });
+  await selector.selectOption(member.workspaces[0].id);
+  await page.waitForURL('**/#home');
+  await page.waitForFunction(id => document.querySelector('#workspace-selector')?.value === id, member.workspaces[0].id);
 
   const manager = await browser.newPage();
   await setStudioCookie(manager.context(), origin, owner.token);

@@ -79,7 +79,7 @@
   display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px;
   border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; color: var(--sub); font-size: .8125rem;
 }
-#studio :is(#main, #merchantContent) .entry-alternate button {
+#studio :is(#main, #merchantContent, #platformContent) .entry-alternate button {
   min-height: 32px; padding: 0 2px; margin: 0; color: var(--accent);
   background: transparent; border: 0; box-shadow: none; font: 600 .8125rem/1.4 var(--font);
 }

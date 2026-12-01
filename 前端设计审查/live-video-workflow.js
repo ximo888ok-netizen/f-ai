@@ -4,6 +4,7 @@ import { describeError } from './studio-errors.js';
 
 export const frameVideoCapabilityId = 'video.from-image';
 export const videoTaskPending = task => ['queued', 'running'].includes(task?.state);
+export const videoTaskNeedsVerification = task => task?.errorCode === 'PROVIDER_OUTCOME_UNKNOWN';
 export const videoTaskLink = (task, label) => link(label, 'tasks/' + path(task.id));
 
 export async function loadFrameVideo(ctx, plugin, tasks) {
@@ -57,7 +58,8 @@ export function bindVideoResult(ctx, result) {
   async function show(task) {
     if (!ctx.active()) return;
     clear();
-    const label = videoTaskPending(task) ? '正在生成视频' : task.state === 'succeeded' ? '成片' : '视频未完成';
+    const label = videoTaskPending(task) ? '正在生成视频' : task.state === 'succeeded' ? '成片' :
+      videoTaskNeedsVerification(task) ? '视频结果待核实' : '视频未完成';
     result.innerHTML = '<h4>' + label + '</h4><p role="status"></p>' + videoTaskLink(task, '查看视频任务与下载');
     result.hidden = false;
     const status = result.querySelector('[role="status"]');

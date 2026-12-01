@@ -14,7 +14,7 @@ import { requestStudio, workspaceKey } from './studio-session.js';
 import { getAll, scopedStudioApi } from './live-api.js';
 import { describeError } from './studio-errors.js';
 export { describeError } from './studio-errors.js';
-import { action, h, heading, notice } from './live-ui.js';
+import { action, confirmDialog, h, heading, notice } from './live-ui.js';
 export * from './live-ui.js';
 
 const main = document.querySelector('#main');
@@ -72,7 +72,7 @@ const pages = {
   settings: [workbenchLabels.settings, workspacePage('settings')],
   admin: ['管理员控制台', loadPage(() => import('./studio-admin.js'), 'adminPage')],
 };
-const updateHeader = bindWorkbenchHeader(workspaceNavigation(pages), switchWorkspace, showError);
+const updateHeader = bindWorkbenchHeader(workspaceNavigation(pages), switchWorkspaceFromHeader, showError);
 let identity = null;
 let workspace = null;
 let currentRender;
@@ -147,6 +147,14 @@ function setIdentity(data, selected) {
     sessionStorage.removeItem(storedAccountKey);
   }
 }
+async function switchWorkspaceFromHeader(id) {
+  const session = identity;
+  if (drafts.hasUnsavedChanges() && !(await confirmDialog('切换工作区',
+    '当前页面有未保存的输入。继续切换会离开此页，已受理的任务仍在原工作区。',
+    '继续切换', '留在当前页', { focusCancel: true }))) return;
+  if (session && session === identity && !expired) await switchWorkspace(id);
+}
+
 async function switchWorkspace(id, resetRoute = true) {
   const session = identity;
   if (!session?.workspaces.some(entry => entry.id === id)) throw new Error('当前账号无法访问这个工作区。');
@@ -176,6 +184,7 @@ function viewContext(controller, routeArgs, section) {
     },
     preserveInput: drafts.preserveInput,
     trackDraftList: drafts.trackDraftList,
+    trackTransientDraft: check => drafts.trackTransientDraft(check, controller.signal),
     notify: (message, level = 'success') => toast(message, level),
     go: to => {
       if (!active()) return;

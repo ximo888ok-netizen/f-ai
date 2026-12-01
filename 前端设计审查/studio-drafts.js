@@ -38,8 +38,20 @@ export function bindSessionDrafts(root) {
   const layouts = new WeakMap();
   const memory = new Map();
   const attempted = new Set();
+  const edited = new WeakSet();
+  const transientChecks = new Set();
+  const recordEdit = event => { if (event.isTrusted) edited.add(event.target); };
+  root.addEventListener('input', recordEdit);
+  root.addEventListener('change', recordEdit);
   const keyFor = (account, route) => draftPrefix + account + '.' + route;
   const lists = () => [...root.querySelectorAll('[data-session-draft-list]')].filter(list => layouts.has(list));
+
+  function changedLists() {
+    return lists().filter(list => {
+      const { initial } = layouts.get(list);
+      return initial.length !== list.children.length || initial.some((child, index) => child !== list.children[index]);
+    });
+  }
 
   function snapshotFor(account, route) {
     const key = keyFor(account, route);
@@ -61,21 +73,29 @@ export function bindSessionDrafts(root) {
     trackDraftList(list, reset) {
       layouts.set(list, { initial: [...list.children], reset });
     },
+    trackTransientDraft(check, signal) {
+      if (signal.aborted) return;
+      transientChecks.add(check);
+      signal.addEventListener('abort', () => transientChecks.delete(check), { once: true });
+    },
+    hasUnsavedChanges() {
+      return [...transientChecks].some(check => check()) || changedLists().length > 0 ||
+        editable(root).some(([, field]) => inFlight.has(field) ||
+          (edited.has(field) && field.type !== 'search' && !/(^|-)(filter|search)(-|$)/.test(field.form?.dataset.form ?? '') &&
+            JSON.stringify(valueOf(field)) !== JSON.stringify(initialValue(field))));
+    },
     capture(account, workspace, route) {
       if (!account || !workspace) return;
-      const changedLists = lists().filter(list => {
-        const { initial } = layouts.get(list);
-        return initial.length !== list.children.length || initial.some((child, index) => child !== list.children[index]);
-      });
+      const changed = changedLists();
       const fields = Object.fromEntries(editable(root).flatMap(([key, field]) => {
         const value = valueOf(field);
         const pending = inFlight.get(field);
         if (pending !== undefined && value === '') return [[key, pending]];
-        const dirty = changedLists.some(list => list.contains(field)) || JSON.stringify(value) !== JSON.stringify(initialValue(field));
+        const dirty = changed.some(list => list.contains(field)) || JSON.stringify(value) !== JSON.stringify(initialValue(field));
         return dirty ? [[key, value]] : [];
       }));
-      if (!Object.keys(fields).length && !changedLists.length) return;
-      const structures = Object.fromEntries(changedLists.map(list => [list.dataset.sessionDraftList, list.children.length]));
+      if (!Object.keys(fields).length && !changed.length) return;
+      const structures = Object.fromEntries(changed.map(list => [list.dataset.sessionDraftList, list.children.length]));
       const key = keyFor(account, route);
       const snapshot = { account, workspace, route, fields, structures };
       memory.set(key, snapshot);

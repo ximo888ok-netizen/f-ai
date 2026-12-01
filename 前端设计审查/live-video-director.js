@@ -1,4 +1,5 @@
 import { waitForModelTask } from './live-agent-model.js';
+import { submitStudioTask } from './live-api.js';
 import { describeError } from './studio-errors.js';
 import { uid } from './live-ui.js';
 import { videoLimits, videoTaskInput } from './live-video-prompt-options.js';
@@ -7,7 +8,7 @@ import { bindVideoQuickMedia } from './live-video-quick-media.js';
 import { directorDirections, directorFacts, directorPlanInput } from './live-video-director-plan.js';
 import { directorStage, directorSteps, videoDirectorView } from './live-video-director-view.js';
 import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
-  videoTaskLink, videoTaskPending } from './live-video-workflow.js';
+  videoTaskLink, videoTaskPending, videoTaskNeedsVerification } from './live-video-workflow.js';
 
 const requestLabels = { insights: '挖掘商品信息', directions: '生成创作方向', script: '生成脚本', video: '确认脚本并生成' };
 
@@ -37,6 +38,7 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
   const planCost = planner?.cost ?? 0;
   const videoCost = capability?.cost ?? 0;
   let phase = 'setup', run, busy = false, issue = '';
+  const unverifiedTasks = new Map();
   const leftNotice = text => { find('[data-video-quick-status]').textContent = text; };
   const stageNotice = text => { find('[data-director-status]').textContent = text; };
   const report = text => (phase === 'setup' ? leftNotice : stageNotice)(text);
@@ -65,15 +67,17 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
   function sync() {
     if (phase === 'setup') updateVideoSettings(root, fields, bounds());
     const kind = nextRequest(phase, run);
-    const waiting = videoTaskPending(run?.attempts[kind]?.task);
-    const cost = waiting || run?.completed ? 0 : kind === 'video' ? videoCost : planCost;
+    const task = run?.attempts[kind]?.task;
+    const waiting = videoTaskPending(task);
+    const verifying = videoTaskNeedsVerification(task);
+    const cost = waiting || verifying || run?.completed ? 0 : kind === 'video' ? videoCost : planCost;
     find('[data-video-quick-cost]').textContent = '可用 ' + wallet.available + ' 积分 · 本步 ' + cost +
       ' 积分' + (phase === 'setup' ? ' · 全流程 ' + (3 * planCost + videoCost) + ' 积分' : '');
-    issue = validation(kind, waiting);
+    issue = verifying ? '当前步骤结果待核实，请查看原任务。' : validation(kind, waiting);
     submit.disabled = phase !== 'setup' || busy || Boolean(issue);
     submit.hidden = phase !== 'setup';
     next.disabled = busy || Boolean(issue) || Boolean(run?.completed);
-    next.textContent = run?.completed ? '视频任务已完成' : waiting ? '查看' + (kind === 'video' ? '视频' : '当前') + '进度' :
+    next.textContent = run?.completed ? '视频任务已完成' : verifying ? '待核实' : waiting ? '查看' + (kind === 'video' ? '视频' : '当前') + '进度' :
       run?.reviseScript ? '重试生成视频' : requestLabels[kind];
     reset.disabled = busy;
     if (!busy) report(issue);
@@ -96,7 +100,8 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
 
   async function runTask(kind, payload) {
     const attempt = run.attempts[kind] ??= { key: uid(), payload };
-    attempt.task ??= await ctx.api('/v1/tasks', { method: 'POST', body: { ...attempt.payload, idempotencyKey: attempt.key } });
+    const signature = JSON.stringify(attempt.payload);
+    attempt.task ??= unverifiedTasks.get(signature) ?? await submitStudioTask(ctx, { ...attempt.payload, idempotencyKey: attempt.key });
     if (!ctx.active()) return;
     run.taskLinks[kind] = attempt.task;
     render();
@@ -105,6 +110,10 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
     if (!ctx.active()) return;
     if (kind === 'video') await player.show(attempt.task);
     if (videoTaskPending(attempt.task)) return '任务仍在执行，可继续查看同一任务。';
+    if (videoTaskNeedsVerification(attempt.task)) {
+      unverifiedTasks.set(signature, attempt.task);
+      return '';
+    }
     if (attempt.task.state !== 'succeeded') {
       delete run.attempts[kind];
       if (kind === 'video') run.reviseScript = true;

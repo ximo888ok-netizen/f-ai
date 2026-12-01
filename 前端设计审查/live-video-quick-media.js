@@ -15,6 +15,8 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
   const empty = root.querySelector('[data-video-quick-empty]');
   const images = assets.filter(asset => mime.has(asset.mediaType));
   let cover;
+  let selectionRevision = 0;
+  ctx.trackTransientDraft(() => selected.length > 0);
 
   function render() {
     root.querySelector('[data-video-quick-count]').textContent = selected.length + ' / ' + quickVideoLimit;
@@ -33,6 +35,7 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
   function choose(entry) {
     if (selected.length >= quickVideoLimit) { report('商品图最多可选 ' + quickVideoLimit + ' 张。'); return false; }
     selected.push(entry);
+    selectionRevision++;
     cover ??= entry;
     render();
     change();
@@ -105,6 +108,34 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
   ctx.signal.addEventListener('abort', () => selected.forEach(entry => { if (entry.url) URL.revokeObjectURL(entry.url); }), { once: true });
   return {
     frame: () => cover,
+    async useFirstFrame(id) {
+      const revision = selectionRevision;
+      const current = () => ctx.active() && revision === selectionRevision && !locked();
+      let url;
+      try {
+        const asset = await ctx.api('/v1/assets/' + path(id));
+        if (!current()) return;
+        if (asset.id !== id || !mime.has(asset.mediaType)) {
+          report('无法载入首帧，请选择 PNG 或 JPEG 商品图。');
+          return;
+        }
+        const response = await ctx.api('/v1/assets/' + path(id) + '/content', {raw:true});
+        const blob = await response.blob();
+        if (!current()) return;
+        if (blob.type !== asset.mediaType) throw new Error('首帧格式不符');
+        const image = new Image();
+        image.src = url = URL.createObjectURL(blob);
+        await image.decode();
+        if (!current()) return;
+        choose({key:id, id, name:asset.name, url});
+        url = undefined;
+        return true;
+      } catch {
+        if (current()) report('无法载入首帧，请从当前工作区重新选择商品图。');
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+      }
+    },
     async uploadFrame(entry) {
       if (!entry.id) {
         const body = new FormData();

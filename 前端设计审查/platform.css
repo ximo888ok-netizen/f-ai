@@ -8,8 +8,11 @@
   margin-inline: auto;
   padding: 28px 24px;
 }
-.platform-layout:has(.platform-menu[hidden]) { grid-template-columns: minmax(0, 680px); justify-content: center; }
-.platform-layout:has(.entry-split) { grid-template-columns: minmax(0, 1fr); max-width: none; }
+.platform-layout:has(.platform-menu[hidden]):not(:has(.entry-split)) { grid-template-columns: minmax(0, 680px); justify-content: center; }
+.platform-layout:has(.entry-split) { grid-template-columns: minmax(0, 1fr); max-width: 1160px; }
+@media (min-width: 900px) {
+  #studio #platformContent .entry-split { min-height: clamp(520px, calc(100dvh - 142px), 700px); }
+}
 #platformContent { min-width: 0; }
 #platformContent h1 { overflow-wrap: anywhere; }
 

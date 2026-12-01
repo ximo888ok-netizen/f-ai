@@ -25,3 +25,16 @@ export function scopedStudioApi(request, signal, workspaceId, accountId) {
   }
   return api;
 }
+
+export async function submitStudioTask(ctx, body) {
+  try {
+    return await ctx.api('/v1/tasks', { method: 'POST', body });
+  } catch (error) {
+    const rejected = error.status >= 400 && error.status < 500;
+    if (rejected || error.name === 'AbortError' || ctx.active?.() === false || !body.idempotencyKey) throw error;
+    const url = '/v1/tasks?idempotencyKey=' + encodeURIComponent(body.idempotencyKey) + '&limit=1';
+    const accepted = await ctx.api(url).then(result => result.items[0]).catch(() => undefined);
+    if (accepted) return accepted;
+    throw error;
+  }
+}

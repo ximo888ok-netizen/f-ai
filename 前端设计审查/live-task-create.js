@@ -79,6 +79,7 @@ export async function create(ctx, args = ctx.args) {
   if (!capability.requiresConfirmation) fields += field('定时运行时间（留空则立即执行）', input('runAt', 'type="datetime-local"'));
   const edit=await editContext(ctx,capability,args);
   if (!ctx.active()) return;
+  if (edit?.awaitingVerification) return ctx.go(taskRoute(edit.id));
   const description = '本次任务 ' + capability.cost + ' 积分 · 当前可用 ' + wallet.available + ' 积分';
   const preflight = ['image.try-on', 'image.replace-product', 'video.try-on', 'video.replace-product'].includes(capability.id)
     ? notice('请先在素材详情保存源文件预检。工具需要授权素材时，也需登记授权凭证。') + link('打开素材库预检', 'assets') : '';

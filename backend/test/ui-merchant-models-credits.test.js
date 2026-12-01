@@ -89,8 +89,11 @@ test('merchant wallet and limits read back in the member workbench and enterpris
   await seedStudioSession(memberContext, origin, token, workspace);
   const memberTab=await memberContext.newPage();
   await memberTab.goto(origin+'/#account');
-  await memberTab.getByText('21 可用积分',{exact:true}).waitFor();
-  await memberTab.getByText(/额度上限 8/).waitFor();
+  const memberBalance=memberTab.locator('[data-fuel-balance]');
+  await memberBalance.waitFor();
+  assert.equal(await memberBalance.textContent(),'21');
+  const memberLimit=memberTab.locator('.fuel-numbers > div').filter({has:memberTab.getByText('额度上限',{exact:true})});
+  assert.equal(await memberLimit.locator('dd').textContent(),'8');
   await api('PATCH','/v1/members/'+account.id,{role:'admin'});
   await memberTab.goto(origin+'/merchant#credits');
   await memberTab.locator('.admin-shell .adm-table').first().waitFor();

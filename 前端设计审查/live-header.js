@@ -20,8 +20,10 @@ export function bindWorkbenchHeader(updateNavigation, switchWorkspace, onError) 
     const selector = crumb.firstElementChild;
     selector.title = ctx.workspace.name;
     selector.addEventListener('change', async () => {
+      const selected = selector.value;
+      selector.value = ctx.workspace.id;
       selector.disabled = true;
-      try { await switchWorkspace(selector.value); }
+      try { await switchWorkspace(selected); }
       catch (error) { if (ctx.active()) { selector.value = ctx.workspace.id; onError(error); } }
       finally { selector.disabled = false; }
     });

@@ -124,9 +124,12 @@ test('product categories, catalog transfers, ROI and asset controls persist and 
     { method: 'POST', path: assets, status: 201 })).json();
   await visible(image.name);
   const assetRow = page.locator('.live-item').filter({ hasText: image.name });
-  await page.locator('[data-record-query]').fill('未登记的素材');
-  assert.equal(await assetRow.isVisible(), false);
-  await page.locator('[data-record-query]').fill(image.name);
+  const noMatch = await submit('asset-search', { query: '未登记的素材' }, { method: 'GET', path: assets });
+  assert.deepEqual((await noMatch.json()).items, []);
+  await assetRow.waitFor({ state: 'hidden' });
+  const match = await submit('asset-search', { query: image.name }, { method: 'GET', path: assets });
+  assert.deepEqual((await match.json()).items.map(({ id }) => id), [uploaded.id]);
+  await assetRow.waitFor();
   assert.deepEqual(await download('素材列表下载', assetRow.getByRole('button', { name: '下载', exact: true }),
     { method: 'GET', path: assets + '/' + uploaded.id + '/content' }), image.buffer);
   await act('打开素材文件详情', assetRow.getByRole('link', { name: '文件详情', exact: true }),

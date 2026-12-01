@@ -8,7 +8,7 @@ import { modelIdSchema } from './models.js';
 import { requireFeature } from './merchant-features.js';
 import { imageDelivery, imageDeliveryFields, imagePlanRetryUrl, productImagePlanPath as root } from './product-image-contract.js';
 import { eventCursor } from './task-events.js';
-import { stableJson, submitInTransaction } from './tasks.js';
+import { requireKnownProviderOutcome, stableJson, submitInTransaction } from './tasks.js';
 
 const tags = ['Product image plans'];
 const generationCapability = 'image.main-image';
@@ -103,7 +103,7 @@ async function describe(db, key, plan) {
   const attempts = plan.confirmedAt ? await currentImages(db, key) : [];
   const images = layout.images.map((image, index) => {
     const current = attempts[index] ?? {state:'planned',taskId:null,attempt:0,errorCode:null,assetId:null,eventCursor:'0'};
-    const canRetry = ['failed','cancelled'].includes(current.state);
+    const canRetry = ['failed','cancelled'].includes(current.state) && current.errorCode !== 'PROVIDER_OUTCOME_UNKNOWN';
     return {...image,position:index,...current,canRetry,
       retryUrl:canRetry ? imagePlanRetryUrl(plan.id,index) : null,
       ...imageDelivery(current.assetId)};
@@ -144,7 +144,7 @@ export function registerProductImagePlans(app, db, providers, shops) {
     const key = planKey(context, planId);
     return db.transaction(async tx => {
       const plan = await getPlan(tx, key, true);
-      const previous = await row(tx, `SELECT a.attempt,a.task_id AS "taskId",t.state,t.input->>'modelId' AS "modelId",
+      const previous = await row(tx, `SELECT a.attempt,a.task_id AS "taskId",t.state,t.error_code AS "errorCode",t.input->>'modelId' AS "modelId",
         successor.task_id AS "retryTaskId" FROM product_image_attempts a
         JOIN tasks t ON t.id=a.task_id AND t.workspace_id=a.workspace_id AND t.account_id=a.account_id
         LEFT JOIN product_image_attempts successor ON successor.workspace_id=a.workspace_id AND successor.account_id=a.account_id
@@ -153,6 +153,7 @@ export function registerProductImagePlans(app, db, providers, shops) {
       if (!previous) throw notFound('Image attempt');
       const attempt = previous.attempt + 1;
       if (previous.retryTaskId) return {created:false,image:{position:index,attempt,taskId:previous.retryTaskId}};
+      requireKnownProviderOutcome(previous.errorCode);
       if (!['failed','cancelled'].includes(previous.state)) throw new ApiError(409,'IMAGE_RETRY_NOT_AVAILABLE','Only failed or cancelled images can be retried');
       const task = await queueImage(tx, providers, shops, context, plan, index, attempt, previous.modelId ?? plan.requestedModelId, previous.taskId);
       return {created:true,image:{position:index,attempt,taskId:task.id}};
@@ -247,7 +248,7 @@ export function registerProductImagePlans(app, db, providers, shops) {
 
   route(app, 'POST', root+'/:id/apply-to-draft', {
     tags,params,body:object({draftId:uuid,draftRevision:revision,detailPositions:{...array(integer(1,7),7),uniqueItems:true}}),
-    summary:'Replace the main and selected detail images of an owned Pinduoduo draft',response:{200:listingDraft},
+    summary:'Replace the main image and optionally the detail image set of an owned Pinduoduo draft',response:{200:listingDraft},
   }, async request => {
     const key = planKey(request.context, request.params.id);
     const {draftId,draftRevision,detailPositions} = request.body;
@@ -259,7 +260,7 @@ export function registerProductImagePlans(app, db, providers, shops) {
         throw new ApiError(409,'IMAGE_NOT_READY','Choose successfully generated images that are still available');
       }
       const [main,...details] = selected.map((image,index) => ({role:index === 0?'main':'detail',assetId:image.assetId}));
-      return applyDraftImages(tx, planKey(request.context, draftId), draftRevision, {main,details});
+      return applyDraftImages(tx, planKey(request.context, draftId), draftRevision, {main,details:details.length ? details : undefined});
     });
   });
 

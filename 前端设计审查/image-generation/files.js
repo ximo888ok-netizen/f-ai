@@ -15,6 +15,7 @@ export function bindQuickFiles(ctx, form, onChange, onError, onSelect) {
   const entries = { products: [], reference: [] };
   let current = 'products';
   let locked = false;
+  ctx.trackTransientDraft(() => entries.products.length > 0 || entries.reference.length > 0);
 
   function add(kind, files) {
     if (locked || !files.length) return;

@@ -209,11 +209,13 @@ test('product image plans generate one main and three details, retry one failure
   assert.deepEqual(await wallet(),{balance:13,reserved:0,available:13});
 
   const draftUrl = '/v1/studio/pinduoduo-drafts/'+randomUUID();
+  const draftDetail = await upload(owner,fixtureImage('#670011'));
   const draft = await json(owner,'PUT',draftUrl,200,{revision:0,title:'测试保温杯',sku:'QA-BLUE',stock:12,
     variants:[{specification:'大号',sku:'QA-BLUE-L',stock:3,assetId:source.id}],
-    images:[{role:'main',assetId:source.id},{role:'sku',assetId:source.id}]});
-  const fill = {draftId:draft.id,draftRevision:1,detailPositions:[1,2,3]};
-  await json(owner,'POST',base+'/apply-to-draft',409,fill);
+    images:[{role:'main',assetId:source.id},{role:'sku',assetId:source.id},
+      {role:'detail',assetId:draftDetail.id},{role:'detail',assetId:source.id}]});
+  const fill = {draftId:draft.id,draftRevision:draft.revision,detailPositions:[2,3,1]};
+  assert.equal((await json(owner,'POST',base+'/apply-to-draft',409,fill)).error.code,'IMAGE_NOT_READY');
   assert.deepEqual(await json(owner,'GET',draftUrl,200),draft);
   await json(owner,'POST',taskUrl(partial.images[0].taskId)+'/regenerate',409,{idempotencyKey:randomUUID()});
   const retryUrl = partial.images[2].retryUrl;
@@ -251,16 +253,28 @@ test('product image plans generate one main and three details, retry one failure
   assert.equal(providerCalls.filter(title=>title==='使用场景').length,2);
   assert.deepEqual(providerErrors,[]);
 
-  const applied = await json(owner,'POST',base+'/apply-to-draft',200,fill);
-  assert.equal(applied.revision,2);
+  const [main,...details] = final.images;
+  const mainOnly = { ...fill, detailPositions: [] };
+  const mainApplied = await json(owner,'POST',base+'/apply-to-draft',200,mainOnly);
+  assert.equal(mainApplied.revision,draft.revision+1);
+  assert.deepEqual(mainApplied.images,[{role:'main',assetId:main.assetId},...draft.images.slice(1)]);
+  assert.deepEqual(await json(owner,'GET',draftUrl,200),mainApplied);
+  assert.deepEqual(await json(owner,'POST',base+'/apply-to-draft',200,mainOnly),mainApplied);
+  assert.equal((await json(owner,'POST',base+'/apply-to-draft',409,fill)).error.code,'DRAFT_CHANGED');
+  assert.deepEqual(await json(owner,'GET',draftUrl,200),mainApplied);
+
+  const replacement = { ...fill, draftRevision: mainApplied.revision };
+  const applied = await json(owner,'POST',base+'/apply-to-draft',200,replacement);
+  assert.equal(applied.revision,mainApplied.revision+1);
   assert.equal(applied.title,draft.title);
   assert.equal(applied.stock,draft.stock);
   assert.equal(applied.sku,draft.sku);
   assert.deepEqual(applied.variants,draft.variants);
-  const [main,...details] = final.images;
   assert.deepEqual(applied.images,[
-    {role:'main',assetId:main.assetId},{role:'sku',assetId:source.id},...details.map(({assetId})=>({role:'detail',assetId})),
+    {role:'main',assetId:main.assetId},{role:'sku',assetId:source.id},
+    ...replacement.detailPositions.map(position=>({role:'detail',assetId:final.images[position].assetId})),
   ]);
+  assert.deepEqual(await json(owner,'GET',draftUrl,200),applied);
   for (const image of final.images) {
     const saved = await call(owner,'GET','/v1/assets/'+image.assetId+'/content');
     assert.equal(saved.statusCode,200);
@@ -305,10 +319,13 @@ test('product image plans generate one main and three details, retry one failure
   assert.equal(restricted.deliveryUrl,null);
   assert.equal((await json(owner,'GET',taskUrl(main.taskId),200)).imagePlan.deliveryUrl,null);
   await json(owner,'GET',main.deliveryUrl,404);
+  assert.equal((await json(owner,'POST',base+'/apply-to-draft',409,replacement)).error.code,'IMAGE_NOT_READY');
+  assert.deepEqual(await json(owner,'GET',draftUrl,200),applied);
   await db.query('UPDATE assets SET rights_restricted=false WHERE id=$1',[main.assetId]);
-  assert.deepEqual(await json(owner,'POST',base+'/apply-to-draft',200,fill),applied);
-  await json(owner,'POST',base+'/apply-to-draft',409,{...fill,detailPositions:[3,2,1]});
-  await json(other,'POST',base+'/apply-to-draft',404,fill);
+  assert.deepEqual(await json(owner,'POST',base+'/apply-to-draft',200,replacement),applied);
+  assert.equal((await json(owner,'POST',base+'/apply-to-draft',409,{...replacement,detailPositions:[3,2,1]})).error.code,
+    'DRAFT_CHANGED');
+  await json(other,'POST',base+'/apply-to-draft',404,replacement);
 
   const corrupt = await json(owner,'POST',root,201,{...planInput,id:randomUUID(),productName:'损坏图片测试',detailCount:0});
   const corruptUrl = root+'/'+corrupt.id;
@@ -321,4 +338,20 @@ test('product image plans generate one main and three details, retry one failure
   assert.equal(broken.deliveryUrl,null);
   assert.deepEqual(await wallet(),{balance:10,reserved:0,available:10});
   assert.deepEqual(providerErrors,[]);
+
+  const uncertain = await json(owner,'POST',root,201,{...planInput,id:randomUUID(),detailCount:0});
+  const uncertainUrl = root+'/'+uncertain.id;
+  await json(owner,'PUT',uncertainUrl,200,{...layout,images:layout.images.slice(0,1)});
+  const pending = await json(owner,'POST',uncertainUrl+'/confirm',202,confirm);
+  const {taskId} = pending.images[0];
+  await db.query("UPDATE tasks SET state='running', attempts=1, lease_until=now(), provider_sent_at=now() WHERE id=$1", [taskId]);
+  assert.equal(await workOnce({db,providers,shops}),true);
+  const unknown = (await json(owner,'GET',uncertainUrl,200)).images[0];
+  assert.equal(unknown.errorCode,'PROVIDER_OUTCOME_UNKNOWN');
+  assert.equal(unknown.canRetry,false);
+  assert.equal(unknown.retryUrl,null);
+  const attemptsBeforeRetry = await taskCount();
+  assert.equal((await json(owner,'POST',uncertainUrl+'/images/0/retry',409,{taskId})).error.code,'PROVIDER_OUTCOME_UNKNOWN');
+  assert.deepEqual(await taskCount(),attemptsBeforeRetry);
+  assert.deepEqual(await wallet(),{balance:10,reserved:0,available:10});
 });

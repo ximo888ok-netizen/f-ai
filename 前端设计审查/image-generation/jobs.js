@@ -1,4 +1,5 @@
 import { path, uid } from '../live-ui.js';
+import { submitStudioTask } from '../live-api.js';
 import { mainImageCapabilityId } from './options.js';
 
 export const imageTaskPending = state => state === 'queued' || state === 'running';
@@ -9,12 +10,12 @@ export function newImageJob(recipe) {
 
 export function submitImageJob(ctx, job, assetIds, mode = 'workflow') {
   const { recipe, requestId } = job;
-  return ctx.api('/v1/tasks', { method: 'POST', body: {
+  return submitStudioTask(ctx, {
     capabilityId: mainImageCapabilityId, mode, idempotencyKey: requestId,
     parameters: { ...recipe.parameters, ...(assetIds.length ? { assetIds } : {}) },
     ...(recipe.modelId ? { modelId: recipe.modelId } : {}),
     ...(recipe.imageQuality ? { imageQuality: recipe.imageQuality } : {}),
-  } });
+  });
 }
 
 export function readImageJob(ctx, id) {

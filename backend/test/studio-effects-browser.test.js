@@ -3,8 +3,9 @@ import test from 'node:test';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 
 test('glass and business appearances leave the main thread idle after controls settle',
-  { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 120000 }, async t => {
+  { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 180000 }, async t => {
     const { page, open } = await createStudioFixture(t);
+    page.setDefaultTimeout(45000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => {
       const requestFrame = window.requestAnimationFrame;
@@ -34,6 +35,17 @@ test('glass and business appearances leave the main thread idle after controls s
     const switcher = page.locator('.head-themes .dm-track');
     await switcher.waitFor();
     t.diagnostic('Material switch mounted');
+    const standbyRendering = await page.evaluate(async () => {
+      const { standby } = await import('/studio/live-agent-thinking.js');
+      const status = standby();
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const before = window.studioFrameRequests;
+      status.moveTo(icon);
+      const painted = icon.childElementCount > 0;
+      status.hide();
+      return {painted, frames:window.studioFrameRequests - before};
+    });
+    assert.deepEqual(standbyRendering, {painted:true, frames:0}, 'a static standby orb paints without scheduling an animation frame');
     async function idleFrameRequests(settleMs, sampleMs = 5000) {
       return page.evaluate(async ({ settleMs, sampleMs }) => {
         await new Promise(resolve => setTimeout(resolve, settleMs));

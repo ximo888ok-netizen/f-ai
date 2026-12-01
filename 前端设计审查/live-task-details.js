@@ -40,7 +40,9 @@ export async function taskDetails(ctx, id) {
     if (output.assetId) {
       outputPanel += action('下载结果', 'asset-download', output.assetId) + link('在素材库查看', 'assets/' + path(output.assetId)) + '<div id="media-result"></div>';
       if (['image/png','image/jpeg'].includes(output.mediaType)) {
-        outputPanel += action('下载带标识图片','delivery-download',output.assetId) + link('用作新草稿主图', 'drafts/new/image/' + path(output.assetId));
+        outputPanel += action('下载带标识图片','delivery-download',output.assetId) +
+          link('用作新草稿主图', 'drafts/new/image/' + path(output.assetId)) +
+          link('作为首帧制作视频', 'desk/video/quick/asset/' + path(output.assetId));
       } else if (output.mediaType==='video/mp4') {
         const {available}=await ctx.api('/v1/video-export/status');
         if (available) outputPanel += action('下载带标识视频','delivery-download',output.assetId) +
@@ -67,16 +69,20 @@ export async function taskDetails(ctx, id) {
     }
     else outputPanel += result(output);
   }
-  const controls = (task.state === 'queued' && task.attempts === 0 ? action('取消任务', 'cancel-task') : '') +
+  const awaitingVerification = task.state === 'failed' && task.errorCode === 'PROVIDER_OUTCOME_UNKNOWN';
+  const controls = awaitingVerification
+    ? notice('服务商尚未确认原请求的结果。请先通过服务商记录或支持渠道核对，避免重复生成和计费。') +
+      action('重新读取原任务', 'refresh-task')
+    : (task.state === 'queued' && task.attempts === 0 ? action('取消任务', 'cancel-task') : '') +
     (task.imagePlan ? (task.imagePlan.canRetry ? action('重试此图', 'regenerate-task') : '') :
       (!pending(task) && capability && !capability.requiresConfirmation && capability.available ? action('重新生成', 'regenerate-task') : ''));
   const parent=task.parentId?link('查看原任务',taskRoute(task.parentId)):'';
-  const revise=!task.imagePlan&&!pending(task)&&capability&&!voice?link('修改参数再提交','create/'+capability.pluginId+'/'+capability.id+'/revise/'+path(id)):'';
+  const revise=!awaitingVerification&&!task.imagePlan&&!pending(task)&&capability&&!voice?link('修改参数再提交','create/'+capability.pluginId+'/'+capability.id+'/revise/'+path(id)):'';
   const follow=task.capabilityId==='model.chat'&&task.state==='succeeded'&&output?.text?link('继续这段对话','models/follow/'+path(id)):'';
   if (!ctx.active()) return;
   ctx.html(heading(capability ? cardTitle(capability) : task.capabilityId, task.id) +
-    panel('执行状态', '<div id="execution-state">' + item(states[task.state], date(task.updatedAt) + ' · ' +
-      task.cost + ' 积分' + (task.featureVersion ? ' · 功能版本 ' + task.featureVersion : '') + (task.errorCode ? ' · ' + task.errorCode : ''), controls+revise+follow+parent+(task.imagePlan ? link('查看整组方案', 'image-plans/' + path(task.imagePlan.planId)) : '')) + '</div>' +
+    panel('执行状态', '<div id="execution-state">' + item(awaitingVerification ? '待核实' : states[task.state], date(task.updatedAt) + ' · ' +
+      (awaitingVerification ? '工作台已释放 ' : '') + task.cost + ' 积分' + (task.featureVersion ? ' · 功能版本 ' + task.featureVersion : '') + (task.errorCode ? ' · ' + task.errorCode : ''), controls+revise+follow+parent+(task.imagePlan ? link('查看整组方案', 'image-plans/' + path(task.imagePlan.planId)) : '')) + '</div>' +
       '<div data-task-trace>' + notice('正在读取执行轨迹…') + '</div>'+journalPanel()) +
     (showStream ? replyStreamPanel() : '') + (outputPanel ? panel('实际结果', outputPanel) : '') +
     '<div class="live-row">' + (voice ? link('继续语音问答', 'models/voice') : task.capabilityId === 'model.chat' ? link('返回文字对话', 'models') : '') +
@@ -90,6 +96,7 @@ export async function taskDetails(ctx, id) {
     const version = traceVersion(record);
     if (version !== lastTrace) { lastTrace = version; void refreshTrace(); }
   }
+  ctx.click('refresh-task', () => ctx.reload());
   ctx.click('cancel-task', async () => { await ctx.api(taskPath(id) + '/cancel', { method: 'POST' }); ctx.reload(); });
   ctx.click('regenerate-task', async () => {
     const stableKey = retryKeys.get(id) ?? uid();

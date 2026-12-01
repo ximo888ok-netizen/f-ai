@@ -1,4 +1,5 @@
 import { waitForModelTask } from './live-agent-model.js';
+import { submitStudioTask } from './live-api.js';
 import { bindPopover } from './live-popover.js';
 import { onModelAdded } from './workspace-updates.js';
 import { describeError } from './studio-errors.js';
@@ -8,6 +9,7 @@ import { videoInputs, videoLimits, videoPlanInput, videoSkills, videoTaskInput, 
 import { videoModelOptions, videoPromptView } from './live-video-prompt-view.js';
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
 import { takeMediaVideo } from './live-agent-media.js';
+import { videoTaskNeedsVerification, videoTaskPending, videoTaskLink } from './live-video-workflow.js';
 
 export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, states) {
   const [directory, assets] = await Promise.all([ctx.api('/v1/models'), ctx.all('/v1/assets')]);
@@ -31,6 +33,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
   let mode = 'direct', type = incoming?.imageId ? 'frame' : 'text', modelId, planned, busy = false;
   let planKey = retryKey();
   const submitKey = retryKey();
+  const unverifiedPlans = new Map();
 
   function setInputType(next) {
     type = next;
@@ -82,14 +85,24 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
     control('skill').hidden = mode !== 'plan';
     control('skill').textContent = '编导技能 · ' + (videoSkills.find(([id]) => id === input.skill)?.[1] ?? videoSkills[0][1]);
     const videoCost = activeCapability()?.cost ?? 0;
-    const waiting = mode === 'plan' && planned?.signature === JSON.stringify(input) && ['queued', 'running'].includes(planned.task?.state);
-    const planningCost = mode === 'plan' && !readyPlan && !waiting ? planner?.cost ?? 0 : 0;
+    const signature = JSON.stringify(input);
+    const original = mode === 'plan' && unverifiedPlans.get(signature);
+    const currentPlan = mode === 'plan' && planned?.signature === signature ? planned.task : undefined;
+    const waiting = videoTaskPending(currentPlan);
+    const planningCost = mode === 'plan' && !readyPlan && !waiting && !original ? planner?.cost ?? 0 : 0;
     find('[data-video-cost]').textContent = '可用 ' + wallet.available + ' 积分 · ' +
       (mode === 'plan' && !readyPlan ? '编导 ' + planningCost + ' + 成片 ' + videoCost : '成片 ' + videoCost) + ' 积分';
-    const reason = issue(input, readyPlan, limits) || (!waiting && wallet.available < videoCost + planningCost ? '可用积分不足。' : '');
-    submit.textContent = mode === 'direct' ? '生成视频' : readyPlan ? '确认并生成' : waiting ? '继续查看编导' : '生成编导方案';
+    const reason = original ? '编导结果待核实，请查看原任务。' : issue(input, readyPlan, limits) ||
+      (!waiting && wallet.available < videoCost + planningCost ? '可用积分不足。' : '');
+    submit.textContent = mode === 'direct' ? '生成视频' : readyPlan ? '确认并生成' : original ? '待核实' :
+      waiting ? '继续查看编导' : '生成编导方案';
     submit.disabled = busy || Boolean(reason);
-    if (!busy) report(reason || (readyPlan ? '可修改成片方案，确认后再提交。' : ''));
+    if (!busy) {
+      report(reason || (readyPlan ? '可修改成片方案，确认后再提交。' : waiting ? '编导仍在执行。' : ''));
+      if (original || waiting) {
+        find('[data-video-status]').insertAdjacentHTML('beforeend', ' ' + videoTaskLink(original || currentPlan, '查看编导任务'));
+      }
+    }
     form.dispatchEvent(new Event('video-settings-change'));
   }
 
@@ -135,7 +148,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
   });
 
   async function enqueue(payload, keyFor) {
-    return ctx.api('/v1/tasks', { method: 'POST', body: { ...payload, idempotencyKey: keyFor(payload) } });
+    return submitStudioTask(ctx, { ...payload, idempotencyKey: keyFor(payload) });
   }
 
   form.addEventListener('submit', async event => {
@@ -171,9 +184,9 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
       if (task.state === 'succeeded' && task.result?.text?.trim()) {
         planText.value = task.result.text.trim();
         find('[data-video-plan-task]').innerHTML = link('查看编导任务', 'tasks/' + path(task.id));
-      } else if (['queued', 'running'].includes(task.state)) {
-        message = '编导仍在执行，可继续查看同一任务。';
-      } else {
+      } else if (videoTaskNeedsVerification(task)) {
+        unverifiedPlans.set(signature, task);
+      } else if (!videoTaskPending(task)) {
         planned = undefined;
         planKey = retryKey();
         message = '编导未返回可用方案，可在任务记录查看原因。';

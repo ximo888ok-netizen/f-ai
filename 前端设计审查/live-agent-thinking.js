@@ -13,8 +13,7 @@ function orb(svg,look,size) {
     if (next===current) return;
     handle?.destroy();
     current=next;
-    handle=mountOrb(svg,{...looks[next],size});
-    if (next==='still' || next==='standby') handle.pause();
+    handle=mountOrb(svg,{...looks[next],size,autoplay:next!=='still' && next!=='standby'});
   }
   set(look);
   return {set,destroy(){handle?.destroy();handle=current=null;}};

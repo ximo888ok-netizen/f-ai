@@ -7,6 +7,9 @@ export async function editContext(ctx, capability, args) {
   const url='/v1/tasks/'+path(id);
   const [source, previous]=await Promise.all([ctx.api(url+'/inputs'),ctx.api(url)]);
   if (source.capabilityId !== capability.id || ['queued','running'].includes(previous.state)) throw new Error('请选择同一能力的已结束任务。');
+  if (previous.state === 'failed' && previous.errorCode === 'PROVIDER_OUTCOME_UNKNOWN') {
+    return { id: previous.id, awaitingVerification: true };
+  }
   let history=[];
   if (follow) {
     if (previous.state!=='succeeded' || !previous.result?.text) throw new Error('上一轮没有可继续的文字回复。');

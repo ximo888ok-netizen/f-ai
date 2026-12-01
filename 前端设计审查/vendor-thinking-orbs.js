@@ -354,7 +354,7 @@ function distribute(state, count, shape) {
  * and `play()` carries on. The orb draws in `currentColor`, so the svg's CSS `color` tints it.
  * With reduced motion it holds still. Needs a browser: call it once the svg is on the page.
  */
-export function mountOrb(svg, { state: asked, variant, size = 20, speed = 1, label, shape, render = DOTS, density = 1, dotSize = 1, tilt = 20, direction } = {}) {
+export function mountOrb(svg, { state: asked, variant, size = 20, speed = 1, label, shape, render = DOTS, density = 1, dotSize = 1, tilt = 20, direction, autoplay = true } = {}) {
     // A state that doesn't exist (from plain JS, say) falls back to idle, and a variant the state doesn't have to its default.
     // Idle was once called base, so that name still finds it.
     const named = asked === "base" ? "idle" : asked;
@@ -689,7 +689,8 @@ export function mountOrb(svg, { state: asked, variant, size = 20, speed = 1, lab
         if (!raf && !still && !dead)
             raf = requestAnimationFrame(frame);
     };
-    play();
+    if (autoplay)
+        play();
     return {
         pause,
         play,

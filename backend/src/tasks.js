@@ -33,6 +33,7 @@ const taskFields = [
   "COALESCE(capability_id = 'model.chat' AND input->'parameters'->'stream' = 'true'::jsonb, false) AS streamed",
 ].join(', ');
 const stateSchema = choice('queued', 'running', 'succeeded', 'failed', 'cancelled');
+const unknownProviderOutcome = 'PROVIDER_OUTCOME_UNKNOWN';
 const taskReadFields = taskFields + `, COALESCE((SELECT MAX(e.id) FROM task_events e WHERE e.task_id=tasks.id),0)::text AS "eventCursor",
   (SELECT jsonb_build_object('planId',a.plan_id,'position',a.position,'attempt',a.attempt,'assetId',asset.id,'latest',
     NOT EXISTS(SELECT 1 FROM product_image_attempts successor WHERE successor.workspace_id=a.workspace_id
@@ -48,11 +49,17 @@ const taskReadFields = taskFields + `, COALESCE((SELECT MAX(e.id) FROM task_even
 function presentTask(task) {
   if (task.imagePlan) {
     const {planId,position,latest,assetId} = task.imagePlan;
-    const canRetry = latest && ['failed','cancelled'].includes(task.state);
+    const canRetry = latest && ['failed','cancelled'].includes(task.state) && task.errorCode !== unknownProviderOutcome;
     task.imagePlan = {...task.imagePlan,canRetry,retryUrl:canRetry ? imagePlanRetryUrl(planId,position) : null,
       ...imageDelivery(assetId)};
   }
   return task;
+}
+
+export function requireKnownProviderOutcome(errorCode) {
+  if (errorCode === unknownProviderOutcome) {
+    throw new ApiError(409, unknownProviderOutcome, 'Verify the original task with the provider before creating a new execution');
+  }
 }
 
 export function stableJson(value) {
@@ -264,8 +271,9 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
   }, async (request, reply) => {
     const parent = request.body.parentId;
     if (parent) {
-      const source = await findTask(db, request.context, parent, 'capability_id, state');
+      const source = await findTask(db, request.context, parent, 'capability_id, state, error_code');
       if (source.capability_id !== request.body.capabilityId || ['queued','running'].includes(source.state)) throw invalid('Select a finished task of the same capability');
+      requireKnownProviderOutcome(source.error_code);
     }
     const result = await submit(db, providers, shops, request.context, request.body, parent ?? null);
     reply.code(result.created ? 202 : 200);
@@ -312,6 +320,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
       return readTask(db, request.context, result.image.taskId);
     }
     if (['queued', 'running'].includes(previous.state)) throw new ApiError(409, 'TASK_IN_PROGRESS', 'Wait for the original task to finish');
+    requireKnownProviderOutcome(previous.error_code);
     if (catalog.get(previous.capability_id).requiresConfirmation) {
       throw new ApiError(409, 'CONFIRMATION_REQUIRED', 'Create a fresh shop preview before submitting again');
     }
