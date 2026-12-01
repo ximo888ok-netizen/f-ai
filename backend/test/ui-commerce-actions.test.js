@@ -173,6 +173,12 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
   { ...options, timeout: 420000 }, async t => {
   const fixture = await createStudioFixture(t);
   const { page, open, act, api, read } = fixture;
+  let throttled = false;
+  page.on('response', response => {
+    if (response.status() !== 429 || throttled) return;
+    throttled = true;
+    t.diagnostic('Rate limited ' + response.request().method() + ' ' + new URL(response.url()).pathname);
+  });
   const { form, link, button, visible, submit, download } = controls(fixture);
   await open('commerce', page.locator('#scene-operations-shops-tab'));
   await act('经营页切换到店铺管理', page.locator('#scene-operations-shops-tab'));
@@ -242,8 +248,9 @@ test('shop directory, all ledger modules, report filters, imports and downloads 
     assert.equal((await read(recordPath + '/lookup?reference=' + copy.reference)).reference, copy.reference);
     await page.waitForFunction(() => {
       const input = document.querySelector('[data-form="operation-import"] input[type="file"]');
-      return input?.files.length === 0;
+      return input?.files.length === 0 || Boolean(document.querySelector('#main .live-error'));
     });
+    assert.deepEqual(await page.locator('#main .live-error:visible').allTextContents(), [], 'Reloaded ledger ' + kind);
     if (details.orderRef) {
       const related = await act('查询关联订单 ' + model.label, link('查询关联订单').first(), { method: 'GET', path: bookPath + '/records/orders' });
       assert.equal(new URL(related.url()).searchParams.get('q'), 'orders-main');

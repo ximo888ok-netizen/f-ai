@@ -9,15 +9,22 @@ import {createAgentTools} from '../../前端设计审查/live-agent-actions.js';
 const req=createRequire(import.meta.url);
 const id='qwen-card-test';
 const options={skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:60000};
-test('Qwen allows four independent outputs while disallowing four references per output',options,async t=>{
+
+async function reviewPage(t) {
   const app=req('fastify')();
+  let browser;
+  t.after(async()=>{try{await browser?.close();}finally{await app.close();}});
   registerStudio(app);
   app.get('/review-view',(_,reply)=>reply.type('text/html').send('<!doctype html><body></body>'));
   const origin=await app.listen({port:0,host:'127.0.0.1'});
-  const browser=await req(process.env.FAI_TEST_PLAYWRIGHT_PATH).chromium.launch();
-  t.after(async()=>{await browser.close();await app.close();});
+  browser=await req(process.env.FAI_TEST_PLAYWRIGHT_PATH).chromium.launch({channel:'chrome',headless:true});
   const page=await browser.newPage();
   await page.goto(origin+'/review-view');
+  return page;
+}
+
+test('Qwen allows four independent outputs while disallowing four references per output',options,async t=>{
+  const page=await reviewPage(t);
   await page.evaluate(async id=>{
     const {mountAgentToolCard}=await import('/studio/live-agent-tool-ui.js');
     const ctx={workspace:{id:'w'},account:{id:'a'},active:()=>true,signal:new AbortController().signal,
@@ -49,14 +56,7 @@ test('Qwen allows four independent outputs while disallowing four references per
 test('image card uses the available workspace gateway when there is no named image model',options,async t=>{
   const cap=catalog.get('image.main-image');
   assert.equal(providerFor(new Map([['gateway',{supports:c=>c.id===cap.id}]]),cap), 'gateway');
-  const app=req('fastify')();
-  registerStudio(app);
-  app.get('/review-view',(_,reply)=>reply.type('text/html').send('<!doctype html><body></body>'));
-  const origin=await app.listen({port:0,host:'127.0.0.1'});
-  const browser=await req(process.env.FAI_TEST_PLAYWRIGHT_PATH).chromium.launch();
-  t.after(async()=>{await browser.close();await app.close();});
-  const page=await browser.newPage();
-  await page.goto(origin+'/review-view');
+  const page=await reviewPage(t);
   await page.evaluate(async()=>{
     const {mountAgentToolCard}=await import('/studio/live-agent-tool-ui.js');
     const ctx={workspace:{id:'gw'},account:{id:'a'},active:()=>true,signal:new AbortController().signal,
