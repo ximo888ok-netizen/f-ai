@@ -15,7 +15,7 @@ function ready() {
 test('follow every distinct local navigation destination and switch each scene tab in the served directory', {
   skip: !enabled, timeout: 900000,
 }, async t => {
-  const { page, origin, api } = await createStudioFixture(t);
+  const { page, origin, api } = await createStudioFixture(t, { requestRateLimitMax: 6000 });
   for (const platform of ['taobao','pinduoduo','douyin']) {
     await api('PUT','/v1/copywriting/rules/'+platform,{revision:0,titleLimit:30,sellingPointLimit:50,forbiddenPhrases:[]});
   }

@@ -171,7 +171,7 @@ function ledgerSample(kind) {
 
 test('shop directory, all ledger modules, report filters, imports and downloads use the real server',
   { ...options, timeout: 420000 }, async t => {
-  const fixture = await createStudioFixture(t);
+  const fixture = await createStudioFixture(t, { requestRateLimitMax: 6000 });
   const { page, open, act, api, read } = fixture;
   let throttled = false;
   page.on('response', response => {

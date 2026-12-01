@@ -93,6 +93,7 @@ export async function buildApp({
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
   videoDelivery = null, customerAnswer = null, loopbackOnly = false,
   platformOperatorIds = platformOperators(), stateDir = null, desktopTrial = false,
+  requestRateLimitMax = 600,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
   const app = Fastify({
@@ -112,7 +113,7 @@ export async function buildApp({
   });
   await app.register(rateLimit, {
     global: true,
-    max: 600,
+    max: requestRateLimitMax,
     timeWindow: '1 minute',
     errorResponseBuilder: () => new ApiError(429, 'RATE_LIMITED', 'Too many requests'),
   });
