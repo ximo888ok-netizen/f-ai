@@ -142,6 +142,7 @@ test('owner registers all seven model types and members select their workspace m
       const row = page.getByRole('row').filter({ hasText:label });
       await row.getByRole('switch', { name:'启用模型 byo-' + kind }).waitFor();
       await tab.bringToFront();
+      await tab.evaluate(() => window.dispatchEvent(new Event('focus')));
       if (kind === 'text') {
         await row.getByText('未验证').waitFor();
         await row.locator('summary').click();

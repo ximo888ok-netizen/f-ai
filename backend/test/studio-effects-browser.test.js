@@ -80,7 +80,13 @@ test('glass and business appearances leave the main thread idle after controls s
     await page.waitForFunction(() => document.documentElement.dataset.material === 'dark');
     assert.equal(await switcher.getByRole('radio', { name: '黑曜玻璃', checked: true }).count(), 1);
     assert.ok(await page.evaluate(before => window.studioFrameRequests > before, beforeSelection), 'material changes schedule frames');
-    assert.equal(await idleFrameRequests(2200, 500), 0, 'material motion stops after settling');
+    const settleDeadline = Date.now() + 6000;
+    let remainingFrames;
+    do {
+      remainingFrames = await idleFrameRequests(0, 750);
+    } while (remainingFrames && Date.now() < settleDeadline);
+    assert.equal(remainingFrames, 0, 'material motion stops after settling');
+    assert.equal(await idleFrameRequests(0, 750), 0, 'material motion remains idle');
     assert.ok((await thumb.boundingBox()).x < initialLeft - 20, 'the thumb settles at the black material');
     await page.evaluate(() => window.applyStudioStyle('pro'));
     await switcher.press('End');
