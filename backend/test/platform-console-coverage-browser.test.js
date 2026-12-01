@@ -237,10 +237,13 @@ test('platform navigation, filtering, pagination and customer controls work with
   await link('下一页').waitFor();
   await act('流水下一页',link('下一页'));
   await link('上一页').waitFor();
-  await act('流水上一页',link('上一页'));
+  await act('流水上一页',link('上一页'),{method:'GET',path:customerPath+'/ledger'});
+  await link('上一页').waitFor({state:'hidden'});
   const trace = link('查看任务').first();
-  const traced = new URL(await trace.getAttribute('href'),origin).hash.split('taskId=')[1];
-  await act('从积分流水回查实际任务',trace,{method:'GET',path:activity});
+  const traceRoute = new URL(await trace.getAttribute('href'),origin).hash;
+  const traced = traceRoute.split('taskId=')[1];
+  const queried = await act('从积分流水回查实际任务',trace,{method:'GET',path:activity});
+  assert.equal(new URL(queried.url()).searchParams.get('taskId'),traced);
   await rows('任务与语音会话明细').filter({hasText:traced}).waitFor();
   assert.equal(await rows('任务与语音会话明细').count(),1);
 
