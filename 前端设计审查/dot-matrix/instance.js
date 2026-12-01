@@ -4,6 +4,7 @@ import { bindMaterialInteraction } from './interaction.js';
 import { createSwitchShader } from './shader.js';
 
 let nextRadioGroup = 0;
+const maximumSettleMs = 1900;
 
 export function createSwitchInstance(host, controls) {
   const { getActiveIndex, animate, proStyle, toggleSound, enqueue } = controls;
@@ -110,6 +111,7 @@ export function createSwitchInstance(host, controls) {
   const shader = createSwitchShader(view);
   const abort = new AbortController();
   let canvasKey = '';
+  let settleBy = 0;
 
   function measureAndSize(pro) {
     const w = track.clientWidth, h = track.clientHeight;
@@ -153,8 +155,10 @@ export function createSwitchInstance(host, controls) {
 
   function requestPaint() {
     if (geom.w && !document.hidden) {
-      if (animate() && view.canPaint) enqueue(instance);
-      else shader.paintStatic(proStyle() || !view.canPaint);
+      if (animate() && view.canPaint) {
+        settleBy = performance.now() + maximumSettleMs;
+        enqueue(instance);
+      } else shader.paintStatic(proStyle() || !view.canPaint);
     }
   }
 
@@ -199,7 +203,12 @@ export function createSwitchInstance(host, controls) {
       requestPaint();
     },
     step(dt, timeSec, breath) {
-      return geom.w !== 0 && shader.step(dt, timeSec, breath);
+      if (!geom.w) return false;
+      if (!state.isDragging && timeSec * 1000 >= settleBy) {
+        shader.paintStatic(false, true);
+        return false;
+      }
+      return shader.step(dt, timeSec, breath);
     },
     dispose() {
       ro.disconnect();

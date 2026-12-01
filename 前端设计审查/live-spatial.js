@@ -208,14 +208,14 @@ export function mountGlassField(host) {
       Math.abs(tw[0] - weights[0]), Math.abs(tw[1] - weights[1]), Math.abs(tw[2] - weights[2]),
       Math.abs(tMouseAlpha - mouseAlpha), Math.hypot(tx - x, ty - y));
     const blending = maxDiff > 0.002 && motionAllowed;
-    const dt = previous ? Math.min(.08, Math.max(.004, (now - previous) / 1000)) : 0.016;
-    if (moving && previous) time += dt * 0.66 * speed;
+    const elapsed = previous ? Math.max(.004, (now - previous) / 1000) : 0.016;
+    if (moving && previous) time += Math.min(.08, elapsed) * 0.66 * speed;
     previous = now;
-    const ease = 1 - Math.exp(-10.5 * dt);
+    const ease = 1 - Math.exp(-10.5 * elapsed);
     x += (tx - x) * (blending ? ease : 1);
     y += (ty - y) * (blending ? ease : 1);
-    mouseAlpha += (tMouseAlpha - mouseAlpha) * (blending ? (1 - Math.exp(-7.5 * dt)) : 1);
-    const rate = blending ? (1 - Math.exp(-6.2 * dt)) : 1;
+    mouseAlpha += (tMouseAlpha - mouseAlpha) * (blending ? (1 - Math.exp(-7.5 * elapsed)) : 1);
+    const rate = blending ? (1 - Math.exp(-6.2 * elapsed)) : 1;
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) current[i][j] += (target[i][j] - current[i][j]) * rate;
     for (let i = 0; i < 3; i++) weights[i] += (tw[i] - weights[i]) * rate;
     current[4] += (target[4] - current[4]) * rate;

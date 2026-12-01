@@ -9,10 +9,24 @@ test('glass and business appearances leave the main thread idle after controls s
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.addInitScript(() => {
       const requestFrame = window.requestAnimationFrame;
+      const cancelFrame = window.cancelAnimationFrame;
+      const delayedFrames = new Map();
+      let delayedId = 0;
       window.studioFrameRequests = 0;
       window.requestAnimationFrame = callback => {
         window.studioFrameRequests++;
-        return requestFrame(callback);
+        if (!window.studioSlowFrames) return requestFrame(callback);
+        const id = --delayedId;
+        delayedFrames.set(id, setTimeout(() => {
+          delayedFrames.delete(id);
+          callback(performance.now());
+        }, 150));
+        return id;
+      };
+      window.cancelAnimationFrame = id => {
+        if (id >= 0) return cancelFrame(id);
+        clearTimeout(delayedFrames.get(id));
+        delayedFrames.delete(id);
       };
       window.studioMetrics = { lcpMs: 0, cls: 0, longTasks: 0, maxTaskMs: 0, maxObservedInteractionMs: 0 };
       const observe = (type, update, options = {}) => {
@@ -54,7 +68,6 @@ test('glass and business appearances leave the main thread idle after controls s
         return window.studioFrameRequests - before;
       }, { settleMs, sampleMs });
     }
-    assert.equal(await idleFrameRequests(600), 0, 'glass must leave requestAnimationFrame idle');
     await page.waitForFunction(() => document.querySelector('#glassFilters filter[id^=refraction-] feImage'));
     assert.ok(await page.locator('#glassFilters filter').count() <= 4);
     assert.equal(await page.locator('.card:not(.composerShell)[style*="--edge-filter"]').count(), 0);
@@ -66,6 +79,7 @@ test('glass and business appearances leave the main thread idle after controls s
       return image.naturalWidth > 0;
     }), true);
     assert.match(await page.locator('.titlebar').evaluate(node => getComputedStyle(node).backdropFilter), /url\(/);
+    assert.equal(await idleFrameRequests(600), 0, 'glass must leave requestAnimationFrame idle after its lens is ready');
     const metrics = await page.evaluate(() => ({
       ...window.studioMetrics,
       glassRefreshMs: Math.round(performance.getEntriesByName('studio:glass-refresh').at(-1).duration * 10) / 10,
@@ -76,18 +90,14 @@ test('glass and business appearances leave the main thread idle after controls s
     const beforeSelection = await page.evaluate(() => window.studioFrameRequests);
     const thumb = switcher.locator('.dm-thumb-mover');
     const initialLeft = (await thumb.boundingBox()).x;
+    await page.evaluate(() => { window.studioSlowFrames = true; });
     await switcher.press('Home');
     await page.waitForFunction(() => document.documentElement.dataset.material === 'dark');
     assert.equal(await switcher.getByRole('radio', { name: '黑曜玻璃', checked: true }).count(), 1);
     assert.ok(await page.evaluate(before => window.studioFrameRequests > before, beforeSelection), 'material changes schedule frames');
-    const settleDeadline = Date.now() + 6000;
-    let remainingFrames;
-    do {
-      remainingFrames = await idleFrameRequests(0, 750);
-    } while (remainingFrames && Date.now() < settleDeadline);
-    assert.equal(remainingFrames, 0, 'material motion stops after settling');
-    assert.equal(await idleFrameRequests(0, 750), 0, 'material motion remains idle');
+    assert.equal(await idleFrameRequests(2500, 1500), 0, 'material motion stops after settling and stays idle');
     assert.ok((await thumb.boundingBox()).x < initialLeft - 20, 'the thumb settles at the black material');
+    await page.evaluate(() => { window.studioSlowFrames = false; });
     await page.evaluate(() => window.applyStudioStyle('pro'));
     await switcher.press('End');
     await page.waitForFunction(() => document.documentElement.dataset.material === 'white');

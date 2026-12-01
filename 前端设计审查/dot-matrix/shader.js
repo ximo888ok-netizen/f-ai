@@ -129,10 +129,11 @@ export function createSwitchShader(view) {
     renderRim(view, lightMix, pal, breathFade, focus);
   }
 
-  function paintStatic(pro) {
+  function paintStatic(pro, keepHover = false) {
     const p = state.isDragging ? clamp(state.p, 0, 1) : state.target;
     Object.assign(state, { p, trailP: p, prevP: p, vel: 0, flowEnergy: 0, fadeActive: false });
-    Object.assign(hover, { alpha: 0, rx: 0, ry: 0, targetAlpha: 0, targetRx: 0, targetRy: 0 });
+    if (keepHover) Object.assign(hover, { alpha: hover.targetAlpha, rx: hover.targetRx, ry: hover.targetRy });
+    else Object.assign(hover, { alpha: 0, rx: 0, ry: 0, targetAlpha: 0, targetRx: 0, targetRy: 0 });
     for (const ember of embers) ember.life = 0;
     emberAccum = 0;
     positionThumb(p, pro);
