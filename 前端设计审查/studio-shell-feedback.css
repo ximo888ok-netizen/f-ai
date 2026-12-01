@@ -13,7 +13,7 @@
   border-radius: 8px;
   text-overflow: ellipsis;
 }
-#studio .studio-notification-stack {
+.studio-notification-stack {
   position: fixed;
   inset: auto 16px 16px auto;
   display: grid;
@@ -22,7 +22,7 @@
   z-index: 100;
   pointer-events: none;
 }
-#studio .studio-notification {
+.studio-notification-stack .studio-notification {
   display: flex;
   align-items: start;
   gap: 12px;
@@ -34,9 +34,9 @@
   color: var(--text-primary, CanvasText);
   pointer-events: auto;
 }
-#studio .studio-notification[data-level="error"] { border-inline-start: 3px solid currentColor; }
-#studio .studio-notification p { flex: 1; margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
-#studio .studio-notification button {
+.studio-notification-stack .studio-notification[data-level="error"] { border-inline-start: 3px solid currentColor; }
+.studio-notification-stack .studio-notification p { flex: 1; margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.studio-notification-stack .studio-notification button {
   flex: none;
   min-width: 28px;
   min-height: 28px;
