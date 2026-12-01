@@ -75,7 +75,7 @@ test('six onboarding confirmations persist individually and reset; image and vid
     await act('上新清单步骤 '+next,control,{method:'PATCH',path:'/v1/settings'});
     assert.equal((await read('/v1/settings')).preferences.onboardingStep,next);
   }
-  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/video','desk/video/quick','desk/video/director']) {
+  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/image/skills','desk/video','desk/video/quick','desk/video/director']) {
     const panel=page.locator('[data-dual-workflow]');
     await open(route,panel);
     await panel.locator('[data-dual-mode=chat]').click();
@@ -86,8 +86,9 @@ test('six onboarding confirmations persist individually and reset; image and vid
       assert.ok((await panel.locator('[data-dual-prompt]').inputValue()).includes(await chip.getAttribute('data-dual-chip')));
     }
     await panel.locator('[data-dual-apply]').click();
-    const target=page.locator('.quick-image-form textarea[name=prompt],.quick-image-form textarea[name=notes],.video-composer textarea[name=prompt],.video-quick-form textarea[name=notes]').first();
-    assert.ok((await target.inputValue()).startsWith(text),route);
+    const target=page.locator('.quick-image-form textarea[name=prompt],.quick-image-form textarea[name=notes],.video-composer textarea[name=prompt],.video-quick-form textarea[name=notes],[data-skill-run] textarea[name=prompt]').first();
+    if(await target.count()) assert.ok((await target.inputValue()).startsWith(text),route);
+    else assert.equal(await panel.locator('[data-dual-status]').innerText(),'当前工具无需填写创作要求。');
     await panel.locator('[data-dual-mode=flow]').click();
     const steps=panel.locator('[data-dual-step]');
     for (const [i,item] of (await steps.all()).entries()) {
@@ -101,8 +102,6 @@ test('six onboarding confirmations persist individually and reset; image and vid
     if(route.startsWith('desk/video')) assert.equal(await next.isDisabled(),true,route);
     else await next.click();
   }
-  for(const route of ['desk/image/skills','desk/video/skills']) {
-    await open(route,'[data-skill-list]');
-    assert.equal(await page.locator('[data-dual-workflow]').count(),0,route);
-  }
+  await open('desk/video/skills','[data-skill-list]');
+  assert.equal(await page.locator('[data-dual-workflow]').count(),0);
 });
