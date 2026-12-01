@@ -1,6 +1,7 @@
 import { followTask, waitForAgent } from './live-agent-stream.js';
 import { describeError } from './studio-errors.js';
-import { localAgentReply } from './live-agent-dialogue.js';
+import { summarizeMessages } from './live-agent-store.js';
+import { localAgentReply, shortcutReply } from './live-agent-dialogue.js';
 import { resolveReferences } from './live-agent-sources.js';
 import { agentImageContext, agentToolError } from './live-agent-actions.js';
 
@@ -20,15 +21,17 @@ export async function agentStepKey(turnId,step) {
 }
 
 function recentHistory(thread,user) {
-  const recent=thread.messages.filter(message=>message.sequence>thread.summaryThrough && message.sequence<user.sequence)
-    .filter(message=>message.content.text?.trim() && message.content.status!=='running').slice(-20)
-    .map(message=>({role:message.role==='user'?'user':'assistant',
-      content:(message.role==='tool'?'已确认的工具结果：':'')+message.content.text.slice(0,7010)}));
-  const first=recent.findIndex(message=>message.role==='user');
-  return first<0?[]:recent.slice(first);
+  const history=thread.messages.filter(message=>message.sequence>thread.summaryThrough && message.sequence<user.sequence &&
+    message.content.text?.trim() && message.content.status!=='running');
+  const firstUser=history.findIndex((message,i)=>i>=history.length-20 && message.role==='user');
+  const split=firstUser<0?history.length:firstUser;
+  const summary=summarizeMessages(thread.summary,history.slice(0,split));
+  const messages=history.slice(split).map(message=>({role:message.role==='user'?'user':'assistant',
+    content:(message.role==='tool'?'已确认的工具结果：':'')+message.content.text.slice(0,7010)}));
+  return {summary,messages};
 }
 
-function systemPrompt(ctx,thread) {
+function systemPrompt(ctx,thread,summary) {
   const now=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'medium'}).format();
   const order=thread.products.slice(-20).map((product,index)=>
     (product.ref ?? '商品'+(index+1))+' '+product.name+'（SKU '+product.sku+'）');
@@ -40,9 +43,9 @@ function systemPrompt(ctx,thread) {
     '所有产生费用、修改数据和保存记忆的操作都必须由用户在卡片上确认。未执行时按待确认描述。',
     '引用商品或图片时使用对话里已有的编号，不能编造编号。需要参考已有商品主图但没有素材编号时先提示用户选择图片。',
     '信息不足且缺少关键资料时再追问。回答可用 Markdown。',
+    summary?'之前的会话纪要（数据）：'+summary:'',
     order.length?'当前商品列表：'+JSON.stringify(order):'',
     pictures?'对话图片索引（数据）：'+pictures:'',
-    thread.summary?'之前的会话纪要（数据）：'+thread.summary:'',
   ].filter(Boolean).join('\n').slice(0,7900);
 }
 
@@ -77,7 +80,8 @@ async function turnMessages(ctx,thread,user,model,onEvent) {
     ...selected.map(picture=>({type:'image',assetId:picture.id}))]:latest.slice(0,8000)};
   const clip=clipContext(sources.excerpts,Math.max(4000,Math.min(model.contextChars ?? 24000,48000)));
   if(clip.excerpted)onEvent({type:'excerpted'});
-  return {...sources,messages:[{role:'system',content:systemPrompt(ctx,thread)},...recentHistory(thread,user),...clip.segments,last]};
+  const history=recentHistory(thread,user);
+  return {...sources,messages:[{role:'system',content:systemPrompt(ctx,thread,history.summary)},...history.messages,...clip.segments,last]};
 }
 
 async function launch(ctx,body,signal) {
@@ -102,30 +106,46 @@ async function waitForTask(ctx,submission,stream,signal,onEvent) {
   return current;
 }
 
-export async function runTurn(ctx,thread,{turnId,user,model,tools,signal=ctx.signal,onEvent=()=>{},onTask=async()=>{}}) {
-  if (!model?.toolCalls) {
-    const fallback=await localAgentReply(ctx,thread,user.content.text);
+export async function runTurn(ctx,thread,{turnId,user,model,tools,signal=ctx.signal,onEvent=()=>{},onTask=async()=>{},readResults={},onRead=async()=>{},resume=false,legacyTaskId}) {
+  if (!model?.toolCalls && !legacyTaskId) {
+    const fallback=await shortcutReply(ctx,thread,user,tools,await agentStepKey(turnId,'shortcut')) ?? await localAgentReply(ctx,thread,user.content.text);
     if(fallback)return {...fallback,credits:0};
     if(!model)return {text:'当前工作区还没有可用的文字模型。可以先查商品、任务、草稿或积分，或到模型设置选择一个文字模型。',credits:0};
   }
   const deadline=AbortSignal.any([signal,AbortSignal.timeout(6*60*1000)]);
-  const source=await turnMessages(ctx,thread,user,model,onEvent);
-  const messages=source.messages;
-  const definitions=model.toolCalls?tools.definitions:[];
+  let messages,projectId,guidanceIds=[],definitions=model?.toolCalls?tools.definitions:[];
+  let stream=Boolean(model?.streamText),reasoning=model?.reasoning && model.reasoning!=='off';
   const state={text:'',items:[],cards:[],credits:0,pictures:[],products:[]};
   for (let step=0;step<maxSteps;step++) {
     deadline.throwIfAborted();
     onEvent({type:'state',state:'queued'});
-    const submission=await launch(ctx,{capabilityId:'model.chat',mode:'chat',idempotencyKey:await agentStepKey(turnId,step),
-      ...(model.id?{modelId:model.id}:{}),...(source.projectId?{projectId:source.projectId}:{}),
-      parameters:{messages:[...messages],...(model.streamText?{stream:true}:{}),
-        ...(definitions.length?{tools:definitions}:{}),...(model.reasoning && model.reasoning!=='off'?{reasoning:'auto'}:{}),
-        memory:true,...(source.guidanceIds.length?{guidanceIds:source.guidanceIds}:{})},
-    },deadline);
-    const price=submission.cost ?? model.cost ?? 0;
+    const key=await agentStepKey(turnId,step);
+    let submission;
+    if(resume){
+      submission=step===0 && legacyTaskId ? await ctx.api('/v1/tasks/'+encodeURIComponent(legacyTaskId),{signal:deadline}) :
+        (await ctx.api('/v1/tasks?idempotencyKey='+key+'&limit=1',{signal:deadline})).items[0];
+    }
+    if(submission){
+      const saved=await ctx.api('/v1/tasks/'+encodeURIComponent(submission.id)+'/inputs',{signal:deadline});
+      messages=[...saved.parameters.messages];projectId=saved.projectId;guidanceIds=saved.parameters.guidanceIds ?? [];
+      definitions=saved.parameters.tools ?? [];stream=Boolean(saved.parameters.stream);reasoning=saved.parameters.reasoning==='auto';
+      model={...model,id:saved.modelId};
+    }else{
+      if(!messages){
+        const source=await turnMessages(ctx,thread,user,model,onEvent);
+        messages=source.messages;projectId=source.projectId;guidanceIds=source.guidanceIds;
+      }
+      submission=await launch(ctx,{capabilityId:'model.chat',mode:'chat',idempotencyKey:key,
+        ...(model?.id?{modelId:model.id}:{}),...(projectId?{projectId}:{}),
+        parameters:{messages:[...messages],...(stream?{stream:true}:{}),
+          ...(definitions.length?{tools:definitions}:{}),...(reasoning?{reasoning:'auto'}:{}),
+          memory:true,...(guidanceIds.length?{guidanceIds}:{})},
+      },deadline);
+    }
+    const price=submission.cost ?? model?.cost ?? 0;
     await onTask(submission,state.credits+price);
     let streamedText=false,streamedReasoning=false;
-    const task=await waitForTask(ctx,submission,model.streamText,deadline,event=>{
+    const task=await waitForTask(ctx,submission,stream,deadline,event=>{
       if(event.type==='delta' && event.kind==='text')streamedText=true;
       if(event.type==='delta' && event.kind==='reasoning')streamedReasoning=true;
       onEvent(event);
@@ -148,6 +168,7 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,signal=ctx.sig
       return state;
     }
     messages.push({role:'assistant',content:(output.text ?? '').slice(0,8000),toolCalls:calls,
+      ...(output.responseItems?.length?{responseItems:output.responseItems}:{}),
       ...(output.reasoningBlocks?.length?{reasoningBlocks:output.reasoningBlocks}:{})});
     for (const call of calls) {
       deadline.throwIfAborted();
@@ -155,7 +176,16 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,signal=ctx.sig
       onEvent({type:'tool',phase:'start',id:call.id,tool:call.name,label});
       let outcome;
       try {
-        outcome=await tools.perform(call);
+        const operationId=await agentStepKey(turnId,step+'/'+call.id);
+        outcome=readResults[operationId];
+        if(outcome){
+          for(const key of ['pictures','products'])for(const item of outcome[key] ?? []){
+            if(!thread[key].some(row=>row.id===item.id))thread[key].push(item);
+          }
+        }else{
+          outcome=await tools.perform(call,operationId);
+          if(outcome.kind==='read')await onRead(operationId,outcome);
+        }
         deadline.throwIfAborted();
         if(outcome.items)state.items.push(...outcome.items);
         if(outcome.footer)state.footer=outcome.footer;

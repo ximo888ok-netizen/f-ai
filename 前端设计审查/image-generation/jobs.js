@@ -22,7 +22,11 @@ export function readImageJob(ctx, id) {
 }
 
 export async function deliverImageJob(ctx, job, task) {
-  const output = task.result;
+  let output = task.result;
+  if (!output?.assetId && output?.type==='image' && output.url) {
+    try {output=await ctx.api('/v1/tasks/'+path(task.id)+'/image-asset',{method:'POST'});}
+    catch(error){return {url:output.url,archiveError:error};}
+  }
   if (output?.assetId && /^image\//.test(output.mediaType ?? '')) {
     const { width, height } = job.recipe;
     try {

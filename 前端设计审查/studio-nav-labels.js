@@ -14,4 +14,5 @@ export const merchantLabels = Object.freeze({
 export const preferenceLabels = Object.freeze({
   taskNotifications:'接收任务消息', memberNotifications:'接收成员变更消息',
   rememberConversations:'在当前标签页记住首页对话',
+  syncAgentConversations:'将新对话同步至此账号的工作区历史，可跨标签页查看',
 });

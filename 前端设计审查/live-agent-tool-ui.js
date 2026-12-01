@@ -26,9 +26,9 @@ function imageFields(view, card) {
   const details = '<p>' + h(count + ' 张 · ' + imageType + ' · ' + platform + ' · ' + size.replace('x', ' × ') + quote + balance) + '</p>';
   const insufficient = options?.capability && options.wallet.available < count * options.capability.cost;
   const model = options?.models.find(item => item.id === modelId);
-  const limited = /^qwen-image-3\.0(?:-pro)?$/iu.test(model?.model ?? '') && count > 3;
+  const limited = /^qwen-image-3\.0(?:-pro)?$/iu.test(model?.model ?? '') && (card.references?.length ?? 0) > 3;
   const status = optionsError || (!options ? '正在读取生图模型和积分…' : !options.capability?.available || !options.models.length ?
-    '当前没有可用的生图模型。' : insufficient ? '可用积分不足。' : limited ? '此模型单次最多生成 3 张，请选择其他模型。' : '');
+    '当前没有可用的生图模型。' : insufficient ? '可用积分不足。' : limited ? '此模型最多接受 3 张参考图，请减少参考图或选择其他模型。' : '');
   return {
     markup: details + '<div class="agent-tool-references"></div>' +
       field('提示词', textarea('agent-image-prompt', 'maxlength="1200" required data-tool-prompt' + (busy ? ' disabled' : ''), prompt)) +
@@ -45,7 +45,8 @@ function simpleFields(card, view) {
     const title = card.status === 'pending' ? field('草稿标题', input('agent-draft-title',
       'maxlength="200" required data-tool-draft-title value="' + h(view.title) + '"' + (view.busy ? ' disabled' : ''))) :
       '<p>草稿标题 · ' + h(card.args.title) + '</p>';
-    return title + '<p>主图 · ' + h(card.image.ref + ' ' + card.image.name) +
+    const choice=card.status==='pending'?field('保存到',select('agent-target-draft',[['','新建商品草稿'],...(view.drafts ?? []).map(d=>[d.id,d.title])],view.targetId ?? '','data-draft-target')):'';
+    return choice + (view.targetId?'':title) + (view.draftError?'<p role="status">'+h(view.draftError)+'</p>':'') + '<p>主图 · ' + h(card.image.ref + ' ' + card.image.name) +
       (card.product ? ' · SKU ' + h(card.product.sku) : '') + '</p>';
   }
   if (card.name === 'resize_image') return '<p>' + h(card.image.ref + ' ' + card.image.name + ' · ' + card.args.width + ' × ' + card.args.height + ' PNG') + '</p>';
@@ -61,7 +62,7 @@ function progress(card) {
       (picture || job.external ? '<div class="agent-tool-preview" data-tool-preview="' + index + '"></div>' : '') +
       '<div class="live-row" data-tool-result="' + index + '">' + task +
       (picture ? link('查看成品', 'assets/' + path(picture.id)) + button('download', '下载') + button('draft', '用作草稿主图') +
-        button('reference', '以此为参考再生成') : '') + '</div></article>';
+        button('reference', '以此为参考再生成') : job.external ? button('archive','重试保存为素材') : '') + '</div></article>';
   }).join('') + '</div>';
 }
 
@@ -85,6 +86,7 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     const next = { ...current, ...patch };
     await view.change(next);
     Object.assign(current, next);
+    if(patch.status==='pending' && patch.target===null){view.targetId='';void loadDrafts();}
     if (view.card !== current) Object.assign(view.card, next);
     view.draw();
   }
@@ -111,6 +113,12 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
       view.draw();
       if (view.card.status === 'running') view.schedule();
     }
+  }
+
+  async function loadDrafts(){
+    try{view.drafts=await ctx.all('/v1/studio/pinduoduo-drafts');view.draftError='';}
+    catch(error){view.draftError='已有草稿读取失败。'+describeError(error);}
+    view.draw();
   }
 
   function loadOptions() {
@@ -166,12 +174,12 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     const image = editable ? imageFields(view, current) : null;
     const result = current.outcome;
     const retry = state === 'retry';
-    const titleMissing = current.name === 'create_listing_draft' && state === 'pending' && !view.title.trim();
+    const titleMissing = current.name === 'create_listing_draft' && state === 'pending' && !view.targetId && !view.title.trim();
     const controls = state === 'pending' || retry ? '<div class="live-row">' +
       button('confirm', retry ? '重试' : labels[current.name], view.busy || image?.disabled || titleMissing) +
       (state === 'pending' ? button('cancel', '取消', view.busy) : '') + '</div>' : '';
     const waiting = state === 'running' && !current.jobs ? (view.busy ? '正在保存…' :
-      current.name === 'remember' ? '保存结果待确认。请在记忆设置中查看。' : '正在恢复保存…') : '';
+      '正在恢复保存…') : '';
     const status = view.error || current.error || waiting;
     root.innerHTML = '<h3>' + h(titles[current.name]) + '</h3>' +
       (image?.markup ?? (current.jobs ? progress(current) : state === 'pending' || retry ? simpleFields(current, view) : '')) +
@@ -180,6 +188,10 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
       (result?.text ? '<p>' + h(result.text) + (state === 'completed' && result.undo ? ' · ' + button('undo', '撤销', view.busy) : '') + '</p>' : '') +
       (result?.items?.length ? '<div class="live-row">' + result.items.map(item => link(item.title, item.route)).join('') + '</div>' : '') +
       (view.error && result && !current.reported ? button('report', '重试保存结果', view.busy) : '') + controls;
+    if(current.name==='resize_image' || current.name==='create_listing_draft'){
+      const confirm=root.querySelector('[data-tool-action="confirm"]');
+      if(confirm)confirm.dataset.prompt=current.name==='resize_image'?'开始出图':'保存草稿';
+    }
     const references = root.querySelector('.agent-tool-references');
     if (references) {
       for (const picture of current.references) {
@@ -208,6 +220,7 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     }
   });
   root.addEventListener('change', event => {
+    if(event.target.matches('[data-draft-target]')){view.targetId=event.target.value;draw();return;}
     if (!event.target.matches('[data-tool-model]')) return;
     view.modelId = event.target.value;
     try { localStorage.setItem(modelsKey(ctx), view.modelId); } catch { /* The selected model is still used. */ }
@@ -220,7 +233,8 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     const result = action.closest('[data-tool-result]');
     const picture = result && current.jobs[Number(result.dataset.toolResult)].picture;
     switch (action.dataset.toolAction) {
-      case 'confirm': void run(() => tools.confirm(current, { save, prompt: view.prompt, modelId: view.modelId, title: view.title })); break;
+      case 'confirm': void run(() => tools.confirm(current, { save, prompt: view.prompt, modelId: view.modelId, title: view.title, target:view.drafts?.find(d=>d.id===view.targetId) })); break;
+      case 'archive': if(result)void run(()=>tools.archive(current,Number(result.dataset.toolResult),save));break;
       case 'cancel': void run(() => save({ status: 'cancelled' })); break;
       case 'undo': void run(() => tools.undo(current, save)); break;
       case 'report': void run(async () => {}); break;
@@ -245,14 +259,15 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     if (!root.firstElementChild) draw();
     if (!view.busy) {
       if (view.card.status === 'running' && generate) await run(() => tools.advance(view.card, save));
-      else if (view.card.status === 'running' && view.card.name !== 'remember') await run(() => tools.resume(view.card, save));
+      else if (view.card.status === 'running' && !generate) await run(() => tools.resume(view.card, save));
       else if (view.card.outcome && !view.card.reported && !view.error) await run(async () => {});
     }
-    if (active() && (view.card.status === 'running' && (generate || view.card.name !== 'remember') || view.busy)) {
+    if (active() && (view.card.status === 'running' || view.busy)) {
       schedule();
     }
   }
   draw();
+  if(card.name==='create_listing_draft' && card.status==='pending' && !view.drafts)void loadDrafts();
   if (generate && card.status === 'pending' && !view.optionsError) loadOptions();
   schedule(0);
   return root;

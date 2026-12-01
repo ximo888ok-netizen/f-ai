@@ -1,4 +1,5 @@
-import { findProducts, recentDrafts, recentTasks } from './live-agent-tools.js';
+import { registerAgentImage } from './live-agent-actions.js';
+import { findImages, findProducts, recentDrafts, recentTasks } from './live-agent-tools.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
 
 const clean=value=>value.replace(/^[\s：:“”「」"']+|[\s。！？?！”」"']+$/gu,'').trim();
@@ -24,6 +25,38 @@ export function localIntent(raw) {
   if(natural && /店里|商品|货品|SKU/.test(input))return {action:'products',value:clean(natural[1]).replace(/^我的|商品$/gu,'')};
   if (/(?:列出|看看|所有|全部)(?:我的|当前)?商品|^商品[清单列表]*$/u.test(input)) return {action:'products',value:''};
   return null;
+}
+
+export function pendingShortcut(thread,before=Infinity) {
+  const last=thread.messages.findLast(m=>m.sequence<before && m.role==='assistant' && Object.hasOwn(m.content,'shortcut'));
+  if(last?.content.cards?.some(c=>!['pending','cancelled'].includes(c.status)))return null;
+  return last?.content.shortcut ?? null;
+}
+
+export async function shortcutReply(ctx,thread,user,tools,operationId) {
+  const input=user.content.text.trim();
+  let step=pendingShortcut(thread,user.sequence);
+  if(input==='新建商品草稿')return {text:'这份商品草稿叫什么名字？',shortcut:{name:'create_listing_draft',title:''}};
+  if(input==='做方形主图')step={name:'resize_image',width:800,height:800};
+  if(!step)return null;
+  step={...step};
+  if(input==='取消')return {text:'已结束当前操作。',shortcut:null};
+  if(step.name==='create_listing_draft' && !step.title){
+    if(input.length>200)return {text:'草稿标题最多 200 字。',shortcut:step};
+    step.title=input;
+  }
+  const picked=input.match(/^第([1-6])张$/u);
+  const image=picked?step.choices?.[Number(picked[1])-1]:
+    (input==='使用已上传的主图' || (!step.choices && !['更换主图','选择主图'].includes(input)))?user.content.pictures?.at(-1):null;
+  if(image){
+    const picture=registerAgentImage(thread,image,'素材库');
+    const args={image:picture.ref,...(step.name==='resize_image'?{width:step.width,height:step.height}:{title:step.title})};
+    const {card}=await tools.perform({id:operationId,name:step.name,arguments:JSON.stringify(args)},operationId);
+    return {text:'请在下方卡片确认。',cards:[card],shortcut:{...step,choices:null,selected:true},pictures:[picture]};
+  }
+  if(step.selected && !['更换主图','选择主图','做方形主图'].includes(input))return null;
+  step.choices=await findImages(ctx);step.selected=false;
+  return {text:step.choices.length?'请选择一张商品主图。':'素材库里还没有可用的主图，可以上传 JPEG 或 PNG 图片。',shortcut:step};
 }
 
 export async function localAgentReply(ctx,thread,text) {

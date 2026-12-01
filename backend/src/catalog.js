@@ -126,6 +126,14 @@ const assistantBlocks = array({ oneOf: [
   object({ type: choice('text'), text: text(64 * 1024, 0) }),
   object({ type: choice('tool_use'), id: text(200), name: toolName, input: { type: 'object' } }),
 ] }, 64, 1);
+const responseItem = {oneOf:[
+  object({type:choice('reasoning'),id:text(200),summary:array(object({type:choice('summary_text'),text:text(128000,0)}),64),
+    encrypted_content:signature,status:choice('in_progress','completed','incomplete'),
+    content:array(object({type:choice('reasoning_text'),text:text(128000,0)}),64)},['type','id','summary']),
+  object({type:choice('function_call'),call_id:text(200),id:text(200),name:toolName,arguments:toolArguments,
+    status:choice('in_progress','completed','incomplete')},['type','call_id','name','arguments']),
+  object({role:choice('assistant'),content:text(64000,0)}),
+]};
 const textPart = object({ type: choice('text'), text: text(8000) });
 const imagePart = object({ type: choice('image'), assetId: uuid });
 const chatMessage = { oneOf: [
@@ -135,6 +143,7 @@ const chatMessage = { oneOf: [
     role: choice('assistant'), content: text(8000, 0),
     toolCalls: array(object({ id: text(200), name: toolName, arguments: toolArguments }), 16, 1),
     reasoningBlocks: assistantBlocks,
+    responseItems:array(responseItem,64,1),
   }, ['role', 'content']),
   object({ role: choice('tool'), toolCallId: text(200), name: toolName, content: text(6000, 0) }),
 ] };

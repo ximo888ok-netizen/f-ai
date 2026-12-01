@@ -11,7 +11,7 @@ export async function findProducts(ctx, query) {
   const matches = productMatches(products, query);
   const items = matches.slice(0, 5).map(p => ({
     title: p.name, detail: p.sku, route: 'products/edit/' + encodeURIComponent(p.id),
-    product: { name: p.name, sku: p.sku, description: p.description ?? '' },
+    product: { id: p.id, name: p.name, sku: p.sku, description: p.description ?? '' },
   }));
   const text = query ? '找到 ' + matches.length + ' 个与「' + query + '」相关的商品。' : '当前工作区有 ' + matches.length + ' 个商品。';
   return { text: text + (matches.length > 5 ? '先列出前 5 个。' : ''), items,
@@ -41,6 +41,11 @@ export async function findImages(ctx, query = '') {
 }
 
 export async function saveDraft(ctx, draft) {
+  if(draft.target){
+    const saved=await ctx.api(drafts+'/'+path(draft.target.id)+'/main-image',{method:'PATCH',
+      body:{revision:draft.target.revision,assetId:draft.image.id}});
+    return {text:'已更新指定草稿的主图。',items:[{title:saved.title,detail:'继续编辑商品草稿',route:'drafts/'+path(saved.id)}]};
+  }
   const body = { revision: 0, title: draft.title, images: [{ role: 'main', assetId: draft.image.id }] };
   if (draft.product) Object.assign(body, { sku: draft.product.sku, description: draft.product.description });
   const saved = await ctx.api(drafts + '/' + encodeURIComponent(draft.id), { method: 'PUT', body });

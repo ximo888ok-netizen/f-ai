@@ -237,6 +237,7 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         formEl.elements.baseUrl.value = chosen.baseUrl;
         formEl.elements.model.value = chosen.model;
         formEl.elements.streamText.checked = Boolean(chosen.streamText);
+        syncStreamToggle();
         formEl.elements.enabled.checked = true;
         formEl.elements.apiKey.focus();
       });
@@ -263,6 +264,10 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         streamText: formEl.elements.streamText.checked && !formEl.elements.streamText.disabled,
         enabled: formEl.elements.enabled.checked,
       };
+      const preset=presets.find(item=>item.id===presetSelect?.value && item.protocol===body.protocol);
+      if(preset?.kind==='text') Object.assign(body,{vision:preset.vision ?? false,reasoning:preset.reasoning ?? 'off',
+        ...(preset.reasoningFlag?{reasoningFlag:preset.reasoningFlag}:{}),toolCalls:preset.toolCalls ?? true,
+        ...(preset.contextChars?{contextChars:preset.contextChars}:{})});
       const rawKey = String(fd.get('apiKey') ?? '').trim();
       if (rawKey) body.apiKey = rawKey;
       statusEl.textContent = '正在加密保存并热加载…';

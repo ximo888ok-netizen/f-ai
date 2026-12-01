@@ -6,13 +6,13 @@ import { addReference } from './live-agent-sources.js';
 import { referencedChat } from './live-agent-model.js';
 import { uploadMedia } from './live-files.js';
 import { createAgentStore, newAgentThread } from './live-agent-store.js';
+import { pendingShortcut } from './live-agent-dialogue.js';
 import { createAgentTools, registerAgentImage } from './live-agent-actions.js';
 import { mountAgentToolCard } from './live-agent-tool-ui.js';
 import { agentStepKey, runTurn } from './live-agent-loop.js';
 import { agentMessage, paintAgentResult } from './live-agent-render.js';
 import { readAgentFile } from './live-agent-file.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
-import { followTask, waitForAgent } from './live-agent-stream.js';
 
 const starters=[
   ['查商品', '查看我的商品', 'products'], ['建拼多多草稿', '新建商品草稿', 'copywriting'],
@@ -35,7 +35,7 @@ export async function agentHome(ctx) {
   const {preferences}=await ctx.api('/v1/settings');
   if(!ctx.active())return;
   const remember=preferences.rememberConversations!==false;
-  const store=createAgentStore(ctx,remember);
+  const store=createAgentStore(ctx,remember,preferences.syncAgentConversations===true);
   let thread, entries=[], busy=false, running=null, historyEpoch=0;
   if(ctx.args?.[0]==='new') {
     let base=null;
@@ -76,10 +76,22 @@ export async function agentHome(ctx) {
     reset.disabled=busy;
     historyPanel.hidden=!remember || !entries.length;
     historyPanel.disabled=busy;
-    historyPanel.value=thread.persisted && entries.some(item=>item.id===thread.id)?thread.id:'';
+    historyPanel.value=entries.some(item=>item.id===thread.id)?thread.id:'';
     input.placeholder=active?'继续输入消息…':defaultPlaceholder;
     send.disabled=busy || !input.value.trim();
     stop.hidden=!running || running.controller.signal.aborted;
+    const quick=pendingShortcut(thread);
+    const next=view.querySelector('.agent-next');
+    const choices=quick?.choices?.map((picture,i)=>['第'+(i+1)+'张',(i+1)+' · '+picture.name]) ?? [];
+    if(quick?.choices && !choices.length)choices.push(['选择主图','重新选择素材']);
+    if(quick?.selected)choices.push(['更换主图','更换主图']);
+    if(quick)choices.push(['取消','取消']);
+    next.hidden=!quick;
+    next.innerHTML=(quick?.choices?.length===0?'<button type="button" class="smallbtn" data-upload-main>上传主图</button>':'')+
+      choices.map(([value,name])=>'<button type="button" class="smallbtn" data-prompt="'+h(value)+'">'+h(name)+'</button>').join('');
+    const attached=thread.references.findLast(r=>r.kind==='image');
+    const attachment=view.querySelector('.agent-attach');
+    attachment.hidden=!attached;attachment.querySelector('.agent-attachment-name').textContent=attached?.name ?? '';
     controls.busy(busy);
     controls.references(thread.references.map(ref=>({...ref,name:ref.name+(ref.excerpted?' · 已节选':'')})));
   }
@@ -155,7 +167,7 @@ export async function agentHome(ctx) {
     for(const [id,display] of shown) {
       const button=display.element.querySelector('[data-agent-regenerate]');
       if(button)button.hidden=busy || id!==assistant?.requestId ||
-        (assistant.content.status==='running' && !!assistant.content.taskId && !display.element.dataset.agentInterrupted) ||
+        (assistant.content.status==='running' && (assistant.content.turnId || assistant.content.taskId)) ||
         (assistant.content.cards ?? []).some(card=>card.status!=='pending') ||
         !assistant.content.replyTo;
     }
@@ -202,7 +214,9 @@ export async function agentHome(ctx) {
       const data=new FormData();
       data.set('file',file);data.set('source','本地上传');data.set('purpose','对话参考图');
       const image=await uploadMedia(ctx,data);
-      if(ctx.active()){addImage(image,'用户上传');status.textContent='参考图已加入对话。';}
+      if(ctx.active()){addImage(image,'用户上传');status.textContent='参考图已加入对话。';
+        if(pendingShortcut(thread)){busy=false;await submit('使用已上传的主图');}
+      }
     } catch(error){if(ctx.active())status.textContent=describeError(error);}
     finally {if(ctx.active()){busy=false;sync();}}
   }
@@ -215,14 +229,14 @@ export async function agentHome(ctx) {
       const temporary={references:thread.references.filter(ref=>ref.kind!=='image')};
       const edited=await referencedChat(ctx,temporary,modelId,{draft});
       if(ctx.active() && draft===input.value) {
-        thread.input=input.value=edited;
+        input.value=edited;store.saveInput(thread,edited);
         status.textContent='提示词已强化，可以继续编辑。';
       }
     } catch(error){if(ctx.active())status.textContent='强化未完成。'+describeError(error);}
     finally {if(ctx.active()){busy=false;sync();input.focus();}}
   }
 
-  async function execute(target,user,entry) {
+  async function execute(target,user,entry,resume=false) {
     const controller=new AbortController();
     const signal=AbortSignal.any([ctx.signal,controller.signal]);
     running={controller};
@@ -240,7 +254,17 @@ export async function agentHome(ctx) {
       await controls.ready;
       signal.throwIfAborted();
       const result=await runTurn(ctx,target,{
-        turnId:crypto.randomUUID(),user,model:controls.selection().selectedModel,tools:createAgentTools(ctx,target),signal,
+        turnId:entry.content.turnId ?? entry.requestId,user,model:entry.content.model ?? controls.selection().selectedModel,
+        resume,legacyTaskId:entry.content.turnId?undefined:entry.content.taskId,tools:createAgentTools(ctx,target),signal,
+        readResults:entry.content.readResults,
+        async onRead(id,outcome){
+          if(!ctx.active())return;
+          const reads={...entry.content.readResults,[id]:outcome};
+          // Leave space in the message for the final reply and other progress.
+          if(new TextEncoder().encode(JSON.stringify(reads)).length>32000)return;
+          try{await patchEntry(target,entry,current=>({...current,readResults:reads}));}
+          catch(error){if(ctx.active())status.textContent='工具结果暂未同步。'+describeError(error);}
+        },
         async onTask(task,spent){
           credits=spent;
           submittedTaskId=task.id;
@@ -286,11 +310,12 @@ export async function agentHome(ctx) {
     } catch(error) {
       if(!ctx.active())return;
       const stopped=controller.signal.aborted;
-      const resumable=!stopped && submittedTaskId && error.code==='AGENT_STREAM_INTERRUPTED';
+      const resumable=!stopped && (entry.content.turnId || submittedTaskId) && (error.code==='AGENT_STREAM_INTERRUPTED' ||
+        error.name==='TimeoutError' || (!error.status && error.name==='TypeError'));
       const reason=stopped?'已停止接收。已提交的任务可能继续运行并产生积分费用。':describeError(error);
       thinking.fail(reason);
       const content={...entry.content,text:text || reason,status:stopped?'stopped':resumable?'running':'failed',credits,
-        ...(resumable ? {taskId:submittedTaskId} : {}),creditPending:Boolean(stopped || resumable),thinking:thinking.snapshot()};
+        ...(resumable && submittedTaskId ? {taskId:submittedTaskId} : {}),creditPending:Boolean(stopped || resumable),thinking:thinking.snapshot()};
       try {await patchEntry(target,entry,()=>content);}
       catch(saveError) {entry.content=content;failure=reason+' 对话同步失败：'+describeError(saveError);}
       paintAgentResult(display.element,entry.content);
@@ -306,64 +331,14 @@ export async function agentHome(ctx) {
   }
 
   async function recover(entry) {
-    if(busy || !entry.content.taskId)return;
-    const target=thread,id=entry.content.taskId;
-    const current=shown.get(entry.requestId);
-    const controller=new AbortController();
-    const signal=AbortSignal.any([ctx.signal,controller.signal,AbortSignal.timeout(6*60*1000)]);
-    let text='',errorMessage='',final;
-    running={controller};busy=true;sync();refreshActions();
-    current?.thinking?.destroy();
-    current?.element.remove();shown.delete(entry.requestId);
-    const display=renderMessage(target,entry,true);
-    const thinking=display.thinking;
-    try {
-      const endpoint='/v1/tasks/'+encodeURIComponent(id);
-      const active=task=>['queued','running'].includes(task?.state);
-      let outcome=await ctx.api(endpoint,{signal});
-      if(active(outcome) && outcome.streamed) {
-        outcome=await followTask(ctx,id,{signal,onEvent:event=>{
-          if(event.type==='delta' && event.kind==='reasoning')thinking.appendReasoning(event.text);
-          else if(event.type==='delta'){text+=event.text;display.body.textContent=text;}
-          else if(event.type==='reconnect')thinking.phase('retrying');
-          else if(event.type==='state')thinking.phase(event.state==='queued'?'queued':'reasoning');
-        }});
-      } else while(active(outcome)) {
-        thinking.phase(outcome.state==='queued'?'queued':'reasoning');
-        await waitForAgent(900,signal);outcome=await ctx.api(endpoint,{signal});
-      }
-      if(!ctx.active() || !outcome)return;
-      if(outcome.state!=='succeeded')throw new Error(describeError({code:outcome.errorCode}));
-      const remain=outcome.result?.toolCalls?.length;
-      text=outcome.result?.text || text;
-      if(remain)text+=(text?'\n\n':'')+'本步仍有工具待处理。可回到原窗口，或重新生成这一轮。';
-      if(!thinking.snapshot().reasoning && outcome.result?.reasoning)thinking.appendReasoning(outcome.result.reasoning);
-      thinking.finish();
-      if(remain) {
-        display.element.dataset.agentInterrupted='true';
-        paintAgentResult(display.element,{...entry.content,text,creditPending:true});
-      }
-      else final={...entry.content,text,status:'complete',thinking:thinking.snapshot()};
-    } catch(error) {
-      if(!ctx.active())return;
-      const stopped=controller.signal.aborted;
-      const resumable=!stopped && (error.code==='AGENT_STREAM_INTERRUPTED' || !error.status && error.name==='TypeError');
-      errorMessage=stopped?'已停止接收。已提交的任务可能继续运行并产生积分费用。':describeError(error);
-      thinking.fail(errorMessage);
-      final={...entry.content,text:text || entry.content.text || errorMessage,status:stopped?'stopped':resumable?'running':'failed',
-        creditPending:stopped || resumable,credits:stopped || resumable?entry.content.credits:entry.content.settledCredits ?? 0,
-        thinking:thinking.snapshot()};
-    } finally {
-      if(ctx.active()){
-        if(final) {
-          try {await patchEntry(target,entry,()=>final);}
-          catch(error){entry.content=final;errorMessage=describeError(error);}
-          paintAgentResult(display.element,entry.content);
-          if(entry.content.status==='running')display.element.querySelector('[data-agent-resume]').hidden=false;
-        }
-        status.textContent=errorMessage;running=null;busy=false;sync();refreshActions();
-      }
-    }
+    if(busy || !(entry.content.turnId || entry.content.taskId))return;
+    const target=thread;
+    const user=target.messages.find(message=>message.requestId===entry.content.replyTo) ??
+      target.messages.findLast(message=>message.role==='user' && message.sequence<entry.sequence);
+    if(!user){status.textContent='请先加载更早的消息，再继续接收。';return;}
+    busy=true;status.textContent='';sync();
+    const refs=sources.get(user.requestId) ?? user.content.refs;
+    await execute(target,{...user,content:{...user.content,refs}},entry,true);
   }
 
   async function submit(raw) {
@@ -373,14 +348,21 @@ export async function agentHome(ctx) {
     ctx.preserveInput?.(input,input.value || value);
     busy=true;status.textContent='';sync();
     try {
+      const prior=target.messages.findLast(m=>m.role==='assistant' && m.content.shortcut?.selected);
+      if(prior && ['更换主图','选择主图','取消','使用已上传的主图','新建商品草稿','做方形主图'].includes(value) && prior.content.cards?.some(c=>c.status==='pending')){
+        await patchEntry(target,prior,content=>({...content,cards:content.cards.map(c=>c.status==='pending'?{...c,status:'cancelled'}:c)}));
+        const displayed=shown.get(prior.requestId);
+        if(displayed){displayed.cards.replaceChildren();mountCards(target,prior,displayed);}
+      }
       const refs=target.references;
       const pictures=refs.filter(ref=>ref.kind==='image').map(ref=>ref.picture);
       const user=await store.append(target,'user',{text:value,refs:refs.map(storedReference),pictures});
       if(!ctx.active())return;
       sources.set(user.requestId,refs);
-      input.value=target.input='';
+      input.value='';store.saveInput(target,'');
       renderMessage(target,user);
-      const entry=await store.append(target,'assistant',{text:'',status:'running',replyTo:user.requestId});
+      await controls.ready;
+      const entry=await store.append(target,'assistant',{text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),model:controls.selection().selectedModel});
       if(ctx.active())await execute(target,{...user,content:{...user.content,refs}},entry);
     } catch(error) {
       if(ctx.active()){status.textContent=describeError(error);busy=false;sync();}
@@ -389,7 +371,7 @@ export async function agentHome(ctx) {
 
   async function regenerate(entry) {
     if(busy)return;
-    if(shown.get(entry.requestId)?.element.dataset.agentInterrupted &&
+    if(entry.content.status==='running' &&
       !await confirmDialog('重新生成这轮对话','这会提交新的模型任务并计费。原窗口仍可能在处理此对话。','重新生成'))return;
     if(busy || !ctx.active())return;
     const target=thread;
@@ -402,7 +384,7 @@ export async function agentHome(ctx) {
         if((content.cards ?? []).some(card=>card.status!=='pending')) {
           throw new Error('这条回复有已处理的确认操作，请另发一条消息。');
         }
-        return {text:'',status:'running',replyTo:user.requestId};
+        return {text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),model:controls.selection().selectedModel};
       });
       const refs=sources.get(user.requestId) ?? user.content.refs;
       if(ctx.active())await execute(target,{...user,content:{...user.content,refs}},entry);
@@ -410,7 +392,7 @@ export async function agentHome(ctx) {
   }
 
   form.addEventListener('submit',event=>{event.preventDefault();void submit(input.value);});
-  input.addEventListener('input',()=>{thread.input=input.value;sync();});
+  input.addEventListener('input',()=>{store.saveInput(thread,input.value);sync();});
   input.addEventListener('keydown',event=>{
     if(event.key==='Enter' && !event.shiftKey && !event.isComposing && event.keyCode!==229){
       event.preventDefault();if(!send.disabled)form.requestSubmit();
@@ -419,6 +401,9 @@ export async function agentHome(ctx) {
   stop.addEventListener('click',()=>{running?.controller.abort(new DOMException('Stopped','AbortError'));sync();});
   view.addEventListener('click',event=>{
     const button=event.target.closest('[data-prompt]');
+    if(event.target.closest('[data-tool-action]'))return;
+    if(event.target.closest('[data-upload-main]')){if(!busy)view.querySelector('.composer-file').click();return;}
+    if(event.target.closest('.agent-attach')){if(!busy){const index=thread.references.findLastIndex(r=>r.kind==='image');if(index>=0)thread.references.splice(index,1);sync();}return;}
     if(button)void submit(button.dataset.prompt);
   });
   reset.addEventListener('click',()=>{

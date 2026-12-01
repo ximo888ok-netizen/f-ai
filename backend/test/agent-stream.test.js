@@ -24,7 +24,7 @@ const reasoningBlock = { type: 'thinking', thinking: report, signature: 'opaque-
 const toolBlock = { type: 'tool_use', id, name, input: JSON.parse(args) };
 const redactedBlock = { type: 'redacted_thinking', data: 'opaque-redaction' };
 const responseTool = { type: 'function_call', id: 'fc_1', call_id: id, name, arguments: args };
-const responseSummary = { type: 'reasoning', summary: [{ type: 'summary_text', text: report }] };
+const responseSummary = { type: 'reasoning', id: 'rs_fixture', encrypted_content: 'opaque-encrypted-data', summary: [{ type: 'summary_text', text: report }] };
 const completionTool = { id, type: 'function', function: { name, arguments: args } };
 const sse = event => 'data: ' + (event === '[DONE]' ? event : JSON.stringify(event)) + '\r\n\r\n';
 const choice = (delta, finish_reason = null) => ({ choices: [{ index: 0, delta, finish_reason }] });
@@ -90,6 +90,7 @@ for (const [protocol, fixture, data] of fixtures) {
     assert.deepEqual(result.toolCalls, [expectedTool]);
     assert.equal(chunks.map(([, text]) => text).join(''), report);
     assert.ok(chunks.every(([sequence, , kind], i) => sequence === i + 1 && kind === 'reasoning'));
+    if (protocol === 'responses') assert.deepEqual(result.responseItems,[responseSummary,responseTool]);
     if (protocol === 'anthropic-messages') assert.deepEqual(result.reasoningBlocks, [reasoningBlock, redactedBlock, toolBlock]);
     else assert.equal(result.reasoningBlocks, undefined);
     await assert.rejects(streamText(route, splitEvents(fixture('{"query":')), () => {}, options), { code: 'INVALID_PROVIDER_RESULT' });
@@ -132,7 +133,7 @@ test('native request bodies map images, tools, tool results and reasoning option
     { role: 'assistant', content: null, tool_calls: [completionTool] }, { role: 'tool', tool_call_id: id, content: '查询结果' },
   ] }]);
   assert.deepEqual(textRequest({ model, protocol: 'responses', reasoning: 'native' }, messages, options), ['responses', {
-    model, store: false, reasoning: { effort: 'medium', summary: 'auto' }, tools: [{ type: 'function', ...tools[0], strict: false }],
+    model, store: false, include: ['reasoning.encrypted_content'], reasoning: { effort: 'medium', summary: 'auto' }, tools: [{ type: 'function', ...tools[0], strict: false }],
     input: [{ role: 'system', content: 'Instructions' },
       { role: 'user', content: [{ type: 'input_text', text: userContent[0].text }, { type: 'input_image', image_url: data, detail: 'auto' }] },
       { type: 'function_call', call_id: id, name, arguments: args }, { type: 'function_call_output', call_id: id, output: '查询结果' }],

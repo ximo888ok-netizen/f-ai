@@ -24,6 +24,13 @@ function officeZip(files) {
   return Buffer.concat([...blocks,central,footer]);
 }
 
+test('sparse inventory cells retain SKU, price and stock columns',async()=>{
+  const source='<worksheet><sheetData><row><c r="A1" t="inlineStr"><is><t>SKU</t></is></c><c r="C1" t="inlineStr"><is><t>库存</t></is></c></row>'+
+    '<row><c r="A2" t="inlineStr"><is><t>SKU7</t></is></c><c r="C2"><v>18</v></c></row><row><c r="C3"><v>9</v></c></row></sheetData></worksheet>';
+  const result=await read('stock.xlsx',officeZip({'xl/worksheets/sheet1.xml':source}));
+  assert.deepEqual(result.text.split('\n').slice(1),['SKU\t\t库存','SKU7\t\t18','\t\t9']);
+});
+
 function textPdf() {
   const page='BT /F1 16 Tf 72 710 Td (Synthetic catalog) Tj ET';
   const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

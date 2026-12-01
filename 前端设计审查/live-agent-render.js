@@ -56,7 +56,7 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
     actions.querySelector('[data-agent-copy]').addEventListener('click',()=>callbacks.copy?.(message));
     actions.querySelector('[data-agent-regenerate]').addEventListener('click',()=>callbacks.regenerate?.(message));
     const resume=actions.querySelector('[data-agent-resume]');
-    resume.hidden=live || content.status!=='running' || !content.taskId;
+    resume.hidden=live || content.status!=='running' || !(content.taskId || content.turnId);
     resume.addEventListener('click',()=>callbacks.resume?.(message));
   }
   paintAgentResult(entry,content);

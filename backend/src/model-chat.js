@@ -97,6 +97,12 @@ export function validateChatConversation({ messages, tools = [] }) {
       try { validatedToolCalls(message.toolCalls); } catch { throw invalid('Assistant tool calls must have unique IDs and JSON object arguments'); }
       for (const call of message.toolCalls) pending.set(call.id, call.name);
     }
+    if(message.responseItems){
+      const calls=message.responseItems.filter(item=>item.type==='function_call').map(({call_id:id,name,arguments:args})=>({id,name,arguments:args}));
+      const text=message.responseItems.filter(item=>item.role==='assistant').map(item=>item.content).join('\n');
+      if(!calls.length || !isDeepStrictEqual(calls,message.toolCalls) || text.slice(0,8000)!==message.content)
+        throw invalid('Responses carryover must match assistant text and tool calls');
+    }
     const blocks = message.reasoningBlocks ?? [];
     const uses = blocks.filter(block => block.type === 'tool_use');
     if (uses.length) {

@@ -63,6 +63,28 @@ test('a tool round reads first, feeds the result back, and retries a submission 
   assert.deepEqual(next.at(-2).toolCalls,[invocation]);
 });
 
+test('resuming a read step reuses its original result and both already accepted model tasks',async()=>{
+  const {agentStepKey}=await import('../../前端设计审查/live-agent-loop.js');
+  const turnId='resumed-read';
+  const [first,second,operation]=await Promise.all([0,1,'0/'+invocation.id].map(step=>agentStepKey(turnId,step)));
+  const savedProduct={id:'original-product',ref:'商品1',sku:'ORIGINAL'};
+  const result={kind:'read',model:'{"sku":"ORIGINAL"}',products:[savedProduct]};
+  const tasks={[first]:{id:'one',state:'succeeded',cost:2,result:{toolCalls:[invocation]}},
+    [second]:{id:'two',state:'succeeded',cost:2,result:{text:'继续使用原货号'}}};
+  const defs=[{name:'search_products',description:'Search',parameters:{type:'object'}}];
+  const restored={...thread,products:[],pictures:[]};
+  const ctx={signal,workspace:{name:'测试'},api:async(url,options={})=>{
+    assert.notEqual(options.method,'POST');
+    if(url.startsWith('/v1/tasks?'))return {items:[tasks[new URLSearchParams(url.split('?')[1]).get('idempotencyKey')]]};
+    if(url.endsWith('/inputs'))return {parameters:{messages:[{role:'user',content:'查商品'}],tools:defs}};
+    assert.fail('Unexpected request '+url);
+  }};
+  const reply=await runTurn(ctx,restored,{turnId,user,model:agent,resume:true,readResults:{[operation]:result},
+    tools:{definitions:defs,perform:()=>assert.fail('The completed lookup should not repeat')}});
+  assert.equal(reply.text,'继续使用原货号');assert.equal(reply.credits,4);
+  assert.deepEqual(restored.products,[savedProduct]);
+});
+
 test('a tool awaiting confirmation does not send a write request and repeated failures stay bounded',async ()=>{
   const confirmation=loopFixture([{toolCalls:[{...invocation,name:'generate_image'}]}],
     async()=>({kind:'write',card:{id:'fixture-card'},model:'{"status":"awaiting_confirmation"}'}));

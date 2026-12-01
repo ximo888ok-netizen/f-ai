@@ -45,9 +45,10 @@ function completionMessage({ role, content, toolCallId, toolCalls }) {
 }
 
 function responsesMessages(messages) {
-  return messages.flatMap(({ role, content, toolCallId, toolCalls }) => {
+  return messages.flatMap(({ role, content, toolCallId, toolCalls, responseItems }) => {
     if (role === 'tool') return [{ type: 'function_call_output', call_id: toolCallId, output: content }];
     if (role === 'assistant' && toolCalls?.length) {
+      if(responseItems?.length)return responseItems;
       return [
         ...(content ? [{ role, content }] : []),
         ...toolCalls.map(({ id, name, arguments: args }) => ({ type: 'function_call', call_id: id, name, arguments: args })),
@@ -104,6 +105,7 @@ export function textRequest({ protocol, model, reasoning: mode, reasoningFlag, d
     }
     case 'responses':
       return ['responses', { model, input: responsesMessages(messages), store: false,
+        ...(tools || activeThinking ? { include: ['reasoning.encrypted_content'] } : {}),
         ...(tools ? { tools: tools.map(tool => ({ type: 'function', ...tool, strict: false })) } : {}),
         ...(activeThinking ? { reasoning: { effort: 'medium', summary: 'auto' } } : {}),
       }];
@@ -133,7 +135,13 @@ export function responsesText(response, displayReasoning) {
   const reasoning = displayReasoning ? response.output.filter(item => item?.type === 'reasoning')
     .flatMap(item => Array.isArray(item.summary) ? item.summary : []).filter(part => part?.type === 'summary_text')
     .map(part => part.text).join('\n') : '';
-  return { text: text.join('\n'), toolCalls, reasoning };
+  const responseItems=toolCalls.length && response.output.some(item=>item?.type==='reasoning')
+    ? response.output.flatMap(item=>{
+      if(item.type==='reasoning' || item.type==='function_call')return [item];
+      if(item.type==='message' && item.role==='assistant')return [{role:'assistant',content:item.content.filter(p=>p.type==='output_text').map(p=>p.text).join('\n')}];
+      return [];
+    }) : undefined;
+  return { text: text.join('\n'), toolCalls, reasoning, ...(responseItems?{responseItems}:{}) };
 }
 
 export function completionReasoning(message) {
@@ -154,7 +162,7 @@ export function anthropicText(blocks, displayReasoning) {
     ...(signedThinking ? { reasoningBlocks: blocks } : {}) };
 }
 
-export function textResult(modelId, { text = '', reasoning = '', toolCalls = [], reasoningBlocks }, options) {
+export function textResult(modelId, { text = '', reasoning = '', toolCalls = [], reasoningBlocks, responseItems }, options) {
   const advanced = options.reasoning !== undefined || options.tools !== undefined || options.memory !== undefined ||
     toolCalls.length || reasoning || reasoningBlocks;
   if (typeof text !== 'string' || text.includes('\u0000') || typeof reasoning !== 'string' || reasoning.includes('\u0000')) {
@@ -163,11 +171,12 @@ export function textResult(modelId, { text = '', reasoning = '', toolCalls = [],
   if ((advanced && Buffer.byteLength(text) > 64 * 1024) || Buffer.byteLength(reasoning) > 128 * 1024) {
     throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
   }
+  if(responseItems && (responseItems.length>64 || Buffer.byteLength(JSON.stringify(responseItems))>256*1024))throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
   validatedToolCalls(toolCalls);
   if (!text.trim() && !toolCalls.length) throw new ProviderError('INVALID_PROVIDER_RESULT');
   if (reasoningBlocks?.some(block => (block.type === 'thinking' && !block.signature) ||
       (block.type === 'redacted_thinking' && !block.data))) throw new ProviderError('INVALID_PROVIDER_RESULT');
-  return { type: 'text', text, modelId, ...(advanced ? { reasoning, toolCalls, ...(reasoningBlocks ? { reasoningBlocks } : {}) } : {}) };
+  return { type: 'text', text, modelId, ...(advanced ? { reasoning, toolCalls, ...(reasoningBlocks ? { reasoningBlocks } : {}),...(responseItems?{responseItems}:{}) } : {}) };
 }
 
 export async function generateText(route, payload, call) {

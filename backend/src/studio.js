@@ -56,6 +56,7 @@ export function registerStudio(app,packaged=false,desktop=false) {
   const directory = new URL(packaged?'../public/':'../../前端设计审查/',import.meta.url);
   const schema = { hide: true };
   const textResource = { schema, compress: desktop ? false : { threshold: 1024 } };
+  const staticFiles={...textResource,config:{rateLimit:{groupId:'studio-files',max:6000,timeWindow:'1 minute'}}};
   const page = (file, portableName) => async (_request, reply) => reply
     .header('content-security-policy', file === workbenchPage ? workbenchPolicy : baselinePolicy).header('referrer-policy', 'no-referrer')
     .type('text/html; charset=utf-8').send(await readFile(new URL(packaged && portableName ? portableName + '.html' : file, directory)));
@@ -63,7 +64,7 @@ export function registerStudio(app,packaged=false,desktop=false) {
   app.get('/ai.html', textResource, page(workbenchPage));
   app.get('/merchant', textResource, page(merchantPage, 'merchant'));
   app.get('/platform', textResource, page(platformPage));
-  app.get('/studio/assets/:name', { schema }, async (request, reply) => {
+  app.get('/studio/assets/:name', staticFiles, async (request, reply) => {
     const { name } = request.params;
     if (!artwork.includes(name)) throw notFound('Studio artwork');
     const bytes = await readFile(new URL('assets/' + name, directory));
@@ -76,12 +77,12 @@ export function registerStudio(app,packaged=false,desktop=false) {
     const bytes = await readFile(new URL(name, directory));
     return reply.header('cache-control', 'public, max-age=300').type(type).send(bytes);
   };
-  app.get('/native-glass-design.css', textResource, resource('', 'native-glass-design.css'));
-  if (desktop) app.get('/studio/desktop-styles.css', textResource, async (_request, reply) =>
+  app.get('/native-glass-design.css', staticFiles, resource('', 'native-glass-design.css'));
+  if (desktop) app.get('/studio/desktop-styles.css', staticFiles, async (_request, reply) =>
     reply.header('cache-control', 'public, max-age=300').type('text/css; charset=utf-8')
       .send(await readFile(new URL('desktop-styles.css', directory))));
-  app.get('/studio/:name', textResource, resource(''));
-  app.get('/studio/fonts/:name', { schema }, resource('fonts/'));
-  app.get('/studio/dot-matrix/:name', textResource, resource('dot-matrix/'));
-  app.get('/studio/image-generation/:name', textResource, resource('image-generation/'));
+  app.get('/studio/:name', staticFiles, resource(''));
+  app.get('/studio/fonts/:name', staticFiles, resource('fonts/'));
+  app.get('/studio/dot-matrix/:name', staticFiles, resource('dot-matrix/'));
+  app.get('/studio/image-generation/:name', staticFiles, resource('image-generation/'));
 }

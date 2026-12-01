@@ -53,13 +53,21 @@ for (const [model, protocol, basePath] of [
   test(model + ' produces a verified PNG and sends reference images through its official JSON endpoint', async t => {
     const api = provider(model);
     assert.equal(api.info.protocol, protocol);
-    const calls = intercept(t, () => ({ data: [{ b64_json: png }] }));
+    const native=protocol==='qwen-image';
+    const calls = intercept(t, () => native?{output:{choices:[{message:{content:[{image:dataUrl}]}}]}}:{data:[{b64_json:png}]});
     for (const assets of [[], [asset, asset]]) {
       const result = await api.run({}, { assets, parameters: { prompt, ratio: '9:16' } });
       assert.ok(result instanceof GeneratedFile);
       assert.equal(result.bytes.toString('base64'), png);
       const { url, body, headers } = calls.at(-1);
       assert.equal(headers.authorization, 'Bearer local-test');
+      if(native){
+        assert.equal(url.pathname,'/api/v1/services/aigc/multimodal-generation/generation');
+        assert.equal(body.model,model);
+        assert.deepEqual(body.input.messages[0].content,[...assets.map(()=>({image:dataUrl})),{text:prompt}]);
+        assert.deepEqual(body.parameters,{n:1,response_format:'b64_json',size:'720*1280'});
+        continue;
+      }
       const mini = protocol === 'minimax-h3-image';
       assert.equal(url.pathname, basePath + (mini && assets.length ? 'images/edits' : 'images/generations'));
       assert.equal(body.model, model);

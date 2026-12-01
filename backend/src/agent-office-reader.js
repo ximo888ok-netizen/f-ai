@@ -99,17 +99,31 @@ function workbookNames(archive) {
 
 function sheetText(source,strings) {
   const lines=[];
-  let value='',kind='',capture=false,cells=[];
+  let value='',kind='',capture=false,cells=[],size=0;
   xml(source,{
     enter(name,attrs){
       if(name==='row') cells=[];
-      if(name==='c'){kind=attrs.t ?? '';value='';}
+      if(name==='c'){
+        const column=/^([A-Z]{1,3})[1-9]\d*$/.exec(attrs.r ?? '')?.[1];
+        if(column){
+          let position=0;
+          for(const letter of column)position=position*26+letter.charCodeAt(0)-64;
+          if(position>16384 || position<=cells.length)throw new Error('invalid cell position');
+          cells.length=position-1;
+        }
+        kind=attrs.t ?? '';value='';
+      }
       if(name==='v' || (name==='t' && kind==='inlineStr'))capture=true;
     },
     leave(name){
       if(name==='v' || name==='t')capture=false;
       if(name==='c')cells.push(kind==='s'?strings[Number(value)] ?? '':value);
-      if(name==='row' && cells.some(Boolean))lines.push(cells.join('\t'));
+      if(name==='row' && size<64000 && cells.some(Boolean)){
+        const line=cells.join('\t');
+        size+=line.length+1;
+        if(size<=64000)lines.push(line);
+        else if(size-line.length-1<64000)lines.push(line.slice(0,64000-(size-line.length-1)));
+      }
     },
     text(chunk){if(capture)value+=chunk;},
   });

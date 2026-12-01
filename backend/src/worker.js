@@ -23,6 +23,11 @@ import { decodeImage } from './raster.js';
 import { resolveChatImages } from './chat-images.js';
 import { chatImages, verifyChatCapabilities } from './model-chat.js';
 
+// Both older chat schemas are subsets of the current input contract.
+const compatibleChatContracts = new Set([
+  legacyChatCapabilitySignature,
+  '586bbe662b459870cb074e7b411a90d0f2ee9cdcfeabd4a2efb4c0127a4c0ddb', // Agent handoff 87f0f24
+]);
 const maxAttempts = 3;
 
 async function claim(db, providers, shortTasksOnly) {
@@ -128,7 +133,7 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
     provider = taskProvider(available, task.provider_id);
     if (!capability || !provider?.supports(capability)) throw new ProviderError('CAPABILITY_UNAVAILABLE');
     const savedContract = task.input.capabilitySignature;
-    const legacyChat = capability.id === 'model.chat' && savedContract === legacyChatCapabilitySignature;
+    const legacyChat = capability.id === 'model.chat' && compatibleChatContracts.has(savedContract);
     if (savedContract && !legacyChat && !matchesTaskContract(capability.id, savedContract, capabilitySignature(capability))) {
       throw new ProviderError('CAPABILITY_CONFIGURATION_CHANGED');
     }

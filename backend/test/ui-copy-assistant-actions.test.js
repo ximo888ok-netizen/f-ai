@@ -55,13 +55,14 @@ test('assistant starter buttons, attachment picker, crop and explicit draft conf
   assert.equal((await read('/v1/studio/pinduoduo-drafts')).items.length,0);
   await act('助手：确认保存商品草稿',prompt('保存草稿'),{method:'PUT',path:/\/v1\/studio\/pinduoduo-drafts\/[\da-f-]+$/});
   assert.equal((await read('/v1/studio/pinduoduo-drafts')).items[0].title,'合成工作台草稿');
+  const savedThread=await page.locator('.agent-history').inputValue();
   await fresh();
   await prompt('新建商品草稿').click();
   await prompt('取消').click();
   await page.locator('.agent-log').getByText('已结束当前操作。').waitFor();
   assert.equal((await read('/v1/studio/pinduoduo-drafts')).items.length,1);
-  await page.locator('.agent-history').selectOption('0');
-  await page.locator('.agent-log').getByText(/草稿已保存到当前工作区/).waitFor();
+  await page.locator('.agent-history').selectOption(savedThread);
+  await page.locator('.agent-log').getByText('草稿已保存到当前工作区。',{exact:true}).last().waitFor();
 });
 
 test('six onboarding confirmations persist individually and reset; image and video workflow control pairs',options,async t=>{

@@ -1,9 +1,9 @@
 
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { capabilityId } from './catalog.js';
 import { registerMemoryChanges } from './memory-changes.js';
-import { array, bool, choice, integer, invalid, notFound, object, page, paginate, requireEnterprise, requireManager, route, text, uuid } from './http.js';
+import { ApiError, array, bool, choice, integer, invalid, notFound, object, page, paginate, requireEnterprise, requireManager, route, text, uuid } from './http.js';
 
 const notificationTags = ['Notifications'];
 const settingsTags = ['Settings'];
@@ -17,7 +17,7 @@ const preferenceSchema = object({
   favoriteCapabilities: { ...array(capabilityId, capabilityId.enum.length), uniqueItems: true },
   locale: choice('zh-CN', 'en-US'),
   onboardingStep: integer(0, 6),
-  doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool,
+  doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool, syncAgentConversations: bool,
 }, []);
 
 export function registerSupport(app, db, runtimeModelSettings = false) {
@@ -77,7 +77,7 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
 
   route(app, 'POST', '/v1/memory', {
     tags: memoryTags, summary: 'Store private or enterprise memory',
-    body: object({ scope: scopeSchema, content: text(10000) }),
+    body: object({ scope: scopeSchema, content: text(10000), requestId:uuid }, ['scope','content']),
   }, async (request, reply) => {
     const { workspaceId, accountId } = request.context;
     const { scope, content } = request.body;
@@ -86,9 +86,27 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
       requireManager(request);
     }
     if (!content.trim()) throw invalid('Memory cannot be blank');
-    const result = await row(db, 'INSERT INTO memory_items (id, workspace_id, account_id, scope, content) VALUES ($1, $2, $3, $4, $5) RETURNING ' + memoryFields, [randomUUID(), workspaceId, accountId, scope, content.trim()]);
-    reply.code(201);
-    return result;
+    const id=request.body.requestId ?? randomUUID();
+    return db.transaction(async tx=>{
+      if(request.body.requestId){
+        const hash=createHash('sha256').update(JSON.stringify([scope,content.trim()])).digest('hex');
+        const key=[workspaceId,accountId,id];
+        const first=await row(tx,'INSERT INTO agent_memory_requests(workspace_id,account_id,request_id,request_hash) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING request_id',[...key,hash]);
+        if(!first){
+          const replay=await row(tx,'SELECT request_hash FROM agent_memory_requests WHERE workspace_id=$1 AND account_id=$2 AND request_id=$3',key);
+          if(replay.request_hash!==hash)throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Memory operation has changed');
+          const existing=await row(tx,'SELECT '+memoryFields+' FROM memory_items WHERE workspace_id=$1 AND account_id=$2 AND id=$3',key);
+          if(!existing)throw new ApiError(410,'MEMORY_REMOVED','This memory is no longer present');
+          return existing;
+        }
+      }
+      const saved=await row(tx,'INSERT INTO memory_items (id,workspace_id,account_id,scope,content) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING RETURNING '+memoryFields,
+        [id,workspaceId,accountId,scope,content.trim()]);
+      if(saved){reply.code(201);return saved;}
+      const previous=await row(tx,'SELECT '+memoryFields+' FROM memory_items WHERE id=$1 AND workspace_id=$2 AND account_id=$3',[id,workspaceId,accountId]);
+      if(previous?.scope===scope && previous.content===content.trim())return previous;
+      throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Memory operation has changed');
+    });
   });
 
   route(app, 'DELETE', '/v1/memory/:id', {

@@ -55,115 +55,178 @@ function rebuildReferences(thread) {
   return thread;
 }
 
-export function createAgentStore(ctx,remember) {
+export function createAgentStore(ctx,remember,sync=true) {
   const key=agentSelectionKey(ctx);
   const endpoint=thread=>root+'/'+encodeURIComponent(thread.id);
-  async function postOnceMore(url,body) {
-    const options={method:'POST',body};
-    try {return await ctx.api(url,options);}
+  let session;
+  try {session=globalThis.sessionStorage;} catch {}
+  const read=(name,fallback)=>{try{return JSON.parse(session?.getItem(name)) ?? fallback;}catch{return fallback;}};
+  const tabKey=id=>key+':tab:'+id;
+  const draftKey=id=>key+':input:'+id;
+  const indexKey=key+':list';
+  let selectedId;
+  const remote=thread=>remember && sync && !thread.local;
+  async function sendWithRetry(url,method,body) {
+    try {return await ctx.api(url,{method,body});}
     catch(error) {
       if(error.status || error.name==='AbortError' || !ctx.active())throw error;
-      return ctx.api(url,options);
+      return ctx.api(url,{method,body:method==='PATCH'?{...body,allowReplay:true}:body});
     }
   }
-  const browserStorage=()=>{
-    try {return globalThis.sessionStorage;} catch {return null;}
-  };
-  const session=browserStorage();
-  let selectedId;
-  const recall=()=>{
-    try {return session?.getItem(key);} catch {return null;}
-  };
-  function select(thread) {
+  function saveTab(thread){
+    if(!remember || !session)return;
+    const entry={id:thread.id,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
+    session.setItem(tabKey(thread.id),JSON.stringify(thread));
+    const list=read(indexKey,[]).filter(item=>item.id!==thread.id);
+    if(thread.messages.length || thread.input)list.unshift(entry);
+    session.setItem(indexKey,JSON.stringify(list));
+  }
+  function saveInput(thread,value){
+    thread.input=value;
+    if(!remember || !session)return;
+    if(value)session.setItem(draftKey(thread.id),value);
+    else session.removeItem(draftKey(thread.id));
+    if(!thread.persisted && !thread.messages.length)saveTab(thread);
+  }
+  function select(thread){
     selectedId=thread.id;
-    if (remember) {
-      try {session?.setItem(key,thread.persisted?thread.id:'new');} catch {}
-    } else {
-      if (thread.messages.length) privateThreads.set(key,thread);
-      else privateThreads.delete(key);
-    }
+    if(remember){
+      if(!sync)thread.local=true;
+      session?.setItem(key,thread.id);
+    }else if(thread.messages.length)privateThreads.set(key,thread);
+    else privateThreads.delete(key);
     return thread;
   }
-  if (remember) privateThreads.delete(key);
-  else {
-    try {session?.removeItem(key);} catch {}
+  function changed(thread){
+    if(remember && !remote(thread))saveTab(thread);
+    else if(!remember && thread.id===selectedId)privateThreads.set(key,thread);
   }
-
-  async function list() {
-    return remember?(await ctx.api(root+'?limit=30')).items:[];
+  function migrateTab(){
+    const legacy='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;
+    if(!remember){
+      if(session)for(const item of Object.keys(session))if(item===key || item.startsWith(key+':') || item===legacy || item===legacy+':history')session.removeItem(item);
+      return;
+    }
+    if(!session?.getItem(legacy) && !session?.getItem(legacy+':history'))return;
+    const archive=read(legacy+':history',[]);
+    const current=read(legacy,null);
+    const records=[...(Array.isArray(archive)?archive:[])].reverse().concat([current]);
+    for(const [i,old] of records.entries()){
+      if(!Array.isArray(old?.messages) || (!old.messages.length && !old.input))continue;
+      const thread=newAgentThread(old.knowledgeBase);
+      // A stable local identifier also makes a partially completed import safe to repeat.
+      thread.id='legacy-'+i;thread.local=true;thread.input=old.input ?? '';
+      thread.messages=old.messages.map(({role,...content},j)=>({role,content,requestId:crypto.randomUUID(),sequence:j+1,revision:0}));
+      thread.references=Array.isArray(old.references)?old.references.filter(r=>r?.kind && r.id):[];
+      const pictureFor=image=>{
+        if(!image?.id)return null;
+        let picture=thread.pictures.find(p=>p.id===image.id);
+        if(!picture){picture={id:image.id,name:image.name,ref:'图'+(thread.pictures.length+1),source:'素材库'};thread.pictures.push(picture);}
+        return picture;
+      };
+      const attached=pictureFor(old.attachment);
+      if(attached && !thread.references.some(r=>r.kind==='image' && r.id===attached.id))thread.references.push({kind:'image',...attached,picture:attached});
+      for(const product of old.products ?? [])if(product?.id)thread.products.push({...product,ref:'商品'+(thread.products.length+1)});
+      const operation=old.cover ?? old.draft;
+      if(operation){
+        const picture=pictureFor(operation.image);
+        const shortcut=old.cover?{name:'resize_image',width:operation.width,height:operation.height}:{name:'create_listing_draft',title:operation.title ?? ''};
+        const ready=picture && (old.cover || shortcut.title);
+        const id=operation.id ?? crypto.randomUUID();
+        const args=old.cover?{image:picture?.ref,width:shortcut.width,height:shortcut.height}:{image:picture?.ref,title:shortcut.title};
+        const cards=ready?[{id,callId:id,name:shortcut.name,args,image:picture,product:operation.product,status:'pending'}]:[];
+        const text=ready?'请在下方卡片确认。':shortcut.name==='create_listing_draft' && !shortcut.title?'这份商品草稿叫什么名字？':'请选择一张商品主图。';
+        thread.messages.push({role:'assistant',requestId:crypto.randomUUID(),sequence:thread.messages.length+1,revision:0,
+          content:{text,cards,status:'complete',shortcut:{...shortcut,selected:Boolean(ready),choices:old.images ?? null}}});
+      }
+      saveTab(thread);
+      if(old===current && (!session.getItem(key) || (!sync && !read(tabKey(session.getItem(key)),null))))session.setItem(key,thread.id);
+    }
+    session.removeItem(legacy);session.removeItem(legacy+':history');
   }
-
-  async function load(id) {
-    const {conversation,items}=await ctx.api(root+'/'+encodeURIComponent(id));
-    const thread=rebuildReferences({...newAgentThread(),...conversation,persisted:true,messages:items});
+  migrateTab();
+  if(remember)privateThreads.delete(key);
+  async function list(){
+    if(!remember)return [];
+    const local=read(indexKey,[]);
+    if(!sync)return local;
+    const entries=[];
+    for(let offset=0;;offset+=100){
+      const page=await ctx.api(root+'?limit=100&offset='+offset);
+      entries.push(...page.items);
+      if(page.items.length<100)break;
+    }
+    return [...entries,...local.filter(item=>!entries.some(row=>row.id===item.id))];
+  }
+  async function load(id){
+    const local=read(tabKey(id),null);
+    let thread;
+    if(local && (!sync || local.local || !local.persisted)){
+      thread={...newAgentThread(),...local};
+    }else{
+      const {conversation,items}=await ctx.api(root+'/'+encodeURIComponent(id));
+      // The service bounds a conversation at 1000 messages and each page at 200.
+      let before=items[0]?.sequence;
+      while(before>1){
+        const page=await ctx.api(root+'/'+encodeURIComponent(id)+'?before='+before);
+        if(!page.items.length || page.items[0].sequence>=before)break;
+        items.unshift(...page.items);before=items[0].sequence;
+      }
+      thread=rebuildReferences({...newAgentThread(),...conversation,persisted:true,messages:items});
+    }
+    thread.input=session?.getItem(draftKey(id)) ?? thread.input;
     return select(thread);
   }
-
-  async function initial() {
-    if (!remember) return select(privateThreads.get(key) ?? newAgentThread());
-    const choice=recall();
-    if (choice==='new') return select(newAgentThread());
-    const entries=await list();
-    const stored=entries.find(entry=>entry.id===choice) ?? entries[0];
-    if (!stored) return select(newAgentThread());
-    try {return await load(stored.id);} catch (error) {
-      if (error.status!==404) throw error;
-      return select(newAgentThread());
+  async function initial(){
+    if(!remember)return select(privateThreads.get(key) ?? newAgentThread());
+    const id=session?.getItem(key);
+    if(id && id!=='new' && (sync || read(tabKey(id),null))){
+      try{return await load(id);}catch(error){if(error.status!==404)throw error;}
     }
+    return select(newAgentThread());
   }
-
-  async function ensure(thread,title) {
-    if (thread.persisted || !remember) return;
-    const created=await postOnceMore(root,{
-      id:thread.id,title:Array.from(title.trim()).slice(0,60).join('') || '未命名对话',
-      ...(thread.knowledgeBaseId?{knowledgeBaseId:thread.knowledgeBaseId}:{}),
-    });
-    Object.assign(thread,created,{persisted:true});
-    if(selectedId===thread.id)select(thread);
-  }
-
-  async function append(thread,role,content,requestId=crypto.randomUUID()) {
+  async function append(thread,role,content,requestId=crypto.randomUUID()){
     let entry;
-    if (remember) {
-      await ensure(thread,typeof content.text==='string'?content.text:'');
-      entry=await postOnceMore(endpoint(thread)+'/messages',{requestId,role,content:boundedAgentContent(content)});
-    } else {
-      entry={requestId,role,content,sequence:(thread.messages.at(-1)?.sequence ?? 0)+1,revision:0};
+    if(remote(thread)){
+      if(!thread.persisted){
+        const created=await sendWithRetry(root,'POST',{id:thread.id,title:Array.from(content.text?.trim() || '未命名对话').slice(0,60).join(''),
+          ...(thread.knowledgeBaseId?{knowledgeBaseId:thread.knowledgeBaseId}:{})});
+        Object.assign(thread,created,{persisted:true});
+        session?.removeItem(tabKey(thread.id));
+        if(session)session.setItem(indexKey,JSON.stringify(read(indexKey,[]).filter(item=>item.id!==thread.id)));
+      }
+      entry=await sendWithRetry(endpoint(thread)+'/messages','POST',{requestId,role,content:boundedAgentContent(content)});
+    }else{
+      entry={requestId,role,content:boundedAgentContent(content),sequence:(thread.messages.at(-1)?.sequence ?? 0)+1,revision:0};
     }
-    if (!thread.messages.some(message=>message.requestId===entry.requestId)) thread.messages.push(entry);
-    if(selectedId===thread.id)select(thread);
-    return thread.messages.find(message=>message.requestId===entry.requestId);
+    const exists=thread.messages.find(m=>m.requestId===requestId);
+    if(exists)return exists;
+    thread.messages.push(entry);changed(thread);return entry;
   }
-
-  async function patch(thread,entry,content) {
-    const options={method:'PATCH',body:{revision:entry.revision,content:boundedAgentContent(content)}};
-    const updated=remember?await ctx.api(endpoint(thread)+'/messages/'+encodeURIComponent(entry.requestId),options):
-      {...entry,content,revision:entry.revision+1};
-    Object.assign(entry,updated);
-    if(selectedId===thread.id)select(thread);
-    return entry;
+  async function patch(thread,entry,content){
+    const body={revision:entry.revision,content:boundedAgentContent(content)};
+    const updated=remote(thread)?await sendWithRetry(endpoint(thread)+'/messages/'+encodeURIComponent(entry.requestId),'PATCH',body):
+      {...entry,content:body.content,revision:entry.revision+1};
+    Object.assign(entry,updated);changed(thread);return entry;
   }
-
-  async function summarize(thread) {
-    if (!remember || !thread.persisted) return;
-    const latest=await ctx.api(endpoint(thread));
-    const current=latest.conversation;
-    const older=latest.items.slice(0,-20).filter(message=>message.sequence>current.summaryThrough);
-    if (older.length<11) return;
-    const summary=[
-      current.summary || '',
-      ...older.flatMap(message=>{
-        if (message.content.status==='running') return [];
-        const fragment=Array.from(message.content.text ?? '').slice(0,320).join('');
-        return fragment?[(message.role==='user'?'用户':message.role==='tool'?'工具结果':'助手')+'：'+fragment]:[];
-      }),
-    ].join('\n').slice(-3400);
-    if (!summary.trim()) return;
-    const saved=await ctx.api(endpoint(thread),{method:'PATCH',body:{
-      revision:current.revision,summary,summaryThrough:older.at(-1).sequence,
-    }});
-    Object.assign(thread,saved);
+  async function summarize(thread){
+    const current=remote(thread)?(await ctx.api(endpoint(thread))).conversation:thread;
+    const older=thread.messages.slice(0,-20).filter(m=>m.sequence>current.summaryThrough);
+    const pending=older.findIndex(m=>m.content.status==='running');
+    if(pending>=0)older.splice(pending);
+    if(!older.length)return;
+    const summary=summarizeMessages(current.summary,older);
+    if(!summary)return;
+    const data={summary,summaryThrough:older.at(-1).sequence};
+    if(remote(thread)){
+      Object.assign(thread,await ctx.api(endpoint(thread),{method:'PATCH',body:{revision:current.revision,...data}}));
+    }else {Object.assign(thread,data);changed(thread);}
   }
+  return {list,load,initial,append,patch,select,summarize,saveInput,remember};
+}
 
-  return {list,load,initial,append,patch,select,summarize,remember};
+export function summarizeMessages(previous,messages) {
+  return [previous,...messages.filter(m=>m.content.text?.trim()).map(m=>
+    (m.role==='user'?'用户':m.role==='tool'?'工具结果':'助手')+'：'+Array.from(m.content.text).slice(0,320).join(''))]
+    .filter(Boolean).join('\n').slice(-3400).toWellFormed();
 }

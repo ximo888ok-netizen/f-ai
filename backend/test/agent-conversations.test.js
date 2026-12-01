@@ -107,6 +107,8 @@ test('private Agent conversations support scoped knowledge, ordered idempotent m
   assert.equal(updated.sequence, 1);
   assert.deepEqual(await append(200), updated);
   await send('PATCH', messagePath, 409, owner, update);
+  assert.deepEqual(await send('PATCH',messagePath,200,owner,{...update,allowReplay:true}),updated);
+  await send('PATCH',messagePath,409,owner,{...update,allowReplay:true,content:{text:'其他编辑'}});
   const afterEdit = await send('GET', path, 200, owner);
   assert.equal(afterEdit.conversation.summaryThrough, 0);
   assert.equal(afterEdit.conversation.summary, '');
@@ -170,8 +172,12 @@ test('model.chat sends only opted-in, scoped and bounded long-term memories to t
   const messages = [{ role: 'system', content: '遵循本轮指令' }, { role: 'user', content: '请制作商品图' }];
 
   async function chat(overrides = {}) {
+    const key=randomUUID();
     const task = await send('POST', '/v1/tasks', 202, owner, { capabilityId: 'model.chat', mode: 'chat', modelId,
-      idempotencyKey: randomUUID(), parameters: { messages, ...overrides } });
+      idempotencyKey:key, parameters: { messages, ...overrides } });
+    const lookup='/v1/tasks?idempotencyKey='+key;
+    assert.deepEqual((await send('GET',lookup,200,owner)).items.map(t=>t.id),[task.id]);
+    for(const other of [member,personal])assert.deepEqual((await send('GET',lookup,200,other)).items,[]);
     assert.equal(await workOnce({ db, providers, shops: new Map() }), true);
     assert.equal((await send('GET', '/v1/tasks/' + task.id, 200, owner)).state, 'succeeded');
     return wire.at(-1).messages;

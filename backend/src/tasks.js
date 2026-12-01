@@ -18,6 +18,7 @@ import { guidedMessages } from './workspace-library.js';
 import { notify } from './notifications.js';
 import { imageDelivery, imagePlanRetryUrl } from './product-image-contract.js';
 import { logTask, registerTaskEvents } from './task-events.js';
+import { registerTaskImageAsset } from './task-image-asset.js';
 import { registerTaskStream } from './task-stream.js';
 
 const tags = ['Tasks'];
@@ -200,6 +201,7 @@ export async function finishTask(db, task, state, result, errorCode) {
 }
 
 export function registerTasks(app, db, providers, shops, retryProductImageTask) {
+  registerTaskImageAsset(app,db);
   registerTaskEvents(app, db, readTask);
   registerTaskStream(app,findTask);
   route(app, 'GET', '/v1/plugins', { tags: ['Plugins'], summary: 'List business plugins, capabilities and input contracts' }, async request => {
@@ -272,9 +274,9 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
 
   route(app, 'GET', '/v1/tasks', {
     tags, summary: 'List tasks for the authenticated member',
-    querystring: object({ ...page.properties, state: stateSchema }, []),
+    querystring: object({ ...page.properties, state: stateSchema, idempotencyKey:keySchema }, []),
   }, async request => ({
-    items: (await rows(db, 'SELECT ' + taskReadFields + ' FROM tasks WHERE workspace_id = $1 AND account_id = $2 AND ($3::text IS NULL OR state = $3) ORDER BY created_at DESC, id LIMIT $4 OFFSET $5', [request.context.workspaceId, request.context.accountId, request.query.state ?? null, ...paginate(request.query)])).map(presentTask),
+    items: (await rows(db, 'SELECT ' + taskReadFields + ' FROM tasks WHERE workspace_id = $1 AND account_id = $2 AND ($3::text IS NULL OR state = $3) AND ($6::text IS NULL OR idempotency_key=$6) ORDER BY created_at DESC, id LIMIT $4 OFFSET $5', [request.context.workspaceId, request.context.accountId, request.query.state ?? null, ...paginate(request.query),request.query.idempotencyKey ?? null])).map(presentTask),
   }));
 
   route(app, 'GET', '/v1/tasks/:id', { tags, summary: 'Read task status, error and output', params: idParams },

@@ -76,7 +76,7 @@ export async function lockDraft(db, key) {
 export async function applyDraftImages(db, key, revision, {main, details}) {
   await lockPlugin(db, key[0], 'operations');
   const draft = await lockDraft(db, key);
-  const images = normalizeDraftImages([main, ...draft.images.filter(image => image.role === 'sku'), ...details]);
+  const images = normalizeDraftImages([main, ...draft.images.filter(image => image.role === 'sku'), ...(details ?? draft.images.filter(image=>image.role==='detail'))]);
   if (draft.revision !== revision) {
     if (draft.revision === revision + 1 && matches(draft, {images})) return draft;
     throw new ApiError(409, 'DRAFT_CHANGED', 'The draft was edited in another session');
@@ -140,6 +140,9 @@ export function registerListingDrafts(app, db) {
   }));
   route(app, 'GET', root + '/:id', { tags, summary: 'Open a Studio draft with its ordered images', params }, request =>
     readDraft(db, [request.context.workspaceId, request.context.accountId, request.params.id]));
+  route(app,'PATCH',root+'/:id/main-image',{tags,params,summary:'Replace only the main image at the selected draft revision',
+    body:object({revision:integer(1,2147483646),assetId:uuid})},request=>db.transaction(tx=>applyDraftImages(tx,
+      [request.context.workspaceId,request.context.accountId,request.params.id],request.body.revision,{main:{role:'main',assetId:request.body.assetId}})));
   route(app, 'PUT', root + '/:id', { tags, summary: 'Save a Studio draft at its expected revision (zero for new)', params, body }, async request => {
     const values = normalized(request.body);
     const submittedVariants = request.body.variants === undefined ? undefined : normalizeVariants(request.body.variants);

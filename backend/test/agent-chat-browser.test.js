@@ -11,6 +11,14 @@ const conversation='/v1/agent/conversations';
 test('new task streams reasoning and commerce results, confirms image writes, and restores the session',opts,async t=>{
   const events=[],assistantCalls=[];
   const image=createCanvas(1024,1024).toBuffer('image/png');
+  const cdn='https://assets.example.test/tote.png?temporary=test';
+  const originalFetch=globalThis.fetch;
+  let downloads=0;
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    if(String(url)!==cdn)return originalFetch(url,options);
+    downloads++;assert.equal(options.redirect,'error');assert.deepEqual(options.headers,{});
+    return new Response(image,{headers:{'content-type':'image/png'}});
+  });
   const fixture=await createStudioFixture(t,{configureProviders(providers){
     providers.set('model:agent-fixture',{info:{id:'agent-fixture',name:'Synthetic',model:'synthetic-agent-text',
       protocol:'chat-completions',kind:'text',capabilities:['model.chat'],streamText:true,toolCalls:true,vision:true,reasoning:'native'},
@@ -63,10 +71,11 @@ test('new task streams reasoning and commerce results, confirms image writes, an
     providers.set('model:image-fixture',{info:{id:'image-fixture',name:'Fixture image',model:'synthetic-image',
       protocol:'openai-images',kind:'image',capabilities:['image.main-image'],streamText:false},
       supports:capability=>capability.id==='image.main-image',
-      async run(task,payload){events.push(payload.parameters.prompt);return new GeneratedFile(image,'image/png');},
+      async run(task,payload){events.push(payload.parameters.prompt);return events.length===2?{type:'image',url:cdn}:new GeneratedFile(image,'image/png');},
     });
   }});
   const {page,origin,api,read}=fixture;
+  await api('PATCH','/v1/settings',{rememberConversations:true,syncAgentConversations:true});
   assert.ok((await read('/v1/models?capabilityId=image.main-image')).items.some(model=>model.id==='image-fixture'));
   assert.ok((await read('/v1/plugins')).items.find(plugin=>plugin.id==='image').capabilities.some(capability=>
     capability.id==='image.main-image' && capability.available));
@@ -122,6 +131,28 @@ test('new task streams reasoning and commerce results, confirms image writes, an
   const savedDraft=await read(drafts+'/'+savedDrafts[0].id);
   assert.deepEqual(savedDraft.images,[{role:'main',assetId:firstImage.id}]);
 
+  const filled=await api('PUT',drafts+'/'+savedDraft.id,{revision:savedDraft.revision,title:savedDraft.title,sku:'KEEP-SKU',priceMinor:1699,stock:18,
+    images:[...savedDraft.images,{role:'detail',assetId:upload.id}],variants:[{specification:'蓝色',sku:'BLUE',stock:3}]});
+  assert.equal(downloads,1);
+  const archived=await api('POST','/v1/tasks/'+imageJobs[1].taskId+'/image-asset');
+  assert.ok(archived.assetId);assert.equal(downloads,1);
+  await card.getByRole('button',{name:'用作草稿主图',exact:true}).nth(1).click();
+  const replace=page.locator('.agent-tool-card').filter({hasText:'新建商品草稿'}).last();
+  await replace.getByLabel('保存到').selectOption(filled.id);
+  assert.equal((await read(drafts+'/'+filled.id)).revision,filled.revision);
+  await replace.getByRole('button',{name:'保存草稿',exact:true}).click();
+  await replace.getByText('已更新指定草稿的主图。',{exact:true}).waitFor();
+  const updated=await read(drafts+'/'+filled.id);
+  assert.deepEqual(updated.images,[{role:'main',assetId:imageJobs[1].picture.id},{role:'detail',assetId:upload.id}]);
+  const replayed=await api('PATCH',drafts+'/'+filled.id+'/main-image',{revision:filled.revision,assetId:imageJobs[1].picture.id});
+  assert.equal(replayed.revision,updated.revision);
+  const stale=await fixture.app.inject({method:'PATCH',url:drafts+'/'+filled.id+'/main-image',
+    headers:{authorization:'Bearer '+fixture.session.token,'x-workspace-id':fixture.workspace},payload:{revision:filled.revision,assetId:upload.id}});
+  assert.equal(stale.statusCode,409);assert.equal(stale.json().error.code,'DRAFT_CHANGED');
+  assert.deepEqual((await read(drafts+'/'+filled.id)).images,updated.images);
+  assert.deepEqual(updated.variants,filled.variants);
+  assert.deepEqual([updated.title,updated.sku,updated.priceMinor,updated.stock],[filled.title,'KEEP-SKU',1699,18]);
+  assert.equal((await read(drafts)).items.length,1);
   await send('裁图演示');
   const crop=page.locator('.agent-tool-card').filter({hasText:'调整图片尺寸'});
   await crop.getByRole('button',{name:'保存图片',exact:true}).waitFor();

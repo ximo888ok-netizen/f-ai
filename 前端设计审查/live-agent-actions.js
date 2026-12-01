@@ -194,8 +194,8 @@ async function readTool(ctx, thread, name, args) {
   });
 }
 
-async function writeCard(ctx, thread, call, args) {
-  const card = { id: uid(), callId: call.id, name: call.name, args, status: 'pending' };
+async function writeCard(ctx, thread, call, args, operationId) {
+  const card = { id: operationId ?? uid(), callId: call.id, name: call.name, args, status: 'pending' };
   if (call.name === 'generate_image') card.references = args.referenceImages.map(ref => pictureByRef(thread, ref));
   if (call.name === 'remember' && args.scope === 'enterprise' && (!ctx.enterprise || !ctx.manager)) {
     throw new Error('企业记忆需要企业工作区的所有者或管理员。');
@@ -215,7 +215,8 @@ export async function agentImageOptions(ctx) {
     ctx.api('/v1/plugins'), ctx.api('/v1/credits/wallet'), ctx.api('/v1/models?capabilityId=' + mainImageCapabilityId),
   ]);
   const capability = catalog.items.find(plugin => plugin.id === 'image')?.capabilities.find(value => value.id === mainImageCapabilityId);
-  return { capability, wallet, models: models.items };
+  const choices = models.items.length || !capability?.available ? models.items : [{ id: '', model: '工作区网关', name: '工作区网关' }];
+  return { capability, wallet, models: choices };
 }
 
 function prepareImageJobs(card, prompt, modelId) {
@@ -271,13 +272,14 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
         if (ctx.active?.() === false) return;
         job.state = 'succeeded';
         if (output.assetId) {
+          delete job.external;
           job.picture = registerAgentImage(thread, { id: output.assetId, name: job.recipe.label }, '生成');
           job.mediaType = output.resizeError ? task.result.mediaType : 'image/png';
           if (output.width) Object.assign(job, { width: output.width, height: output.height });
           if (output.resizeError) job.error = '原图已生成，尺寸校准未完成。' + describeError(output.resizeError);
         } else if (output.url) {
           job.external = true;
-          job.error = '已生成外链图，实际尺寸由模型决定。';
+          job.error = '图片已生成，素材入库待重试。';
         } else {
           job.error = '未返回可保存的成品图片。请查看任务。';
         }
@@ -301,7 +303,7 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
 
 async function completeWrite(ctx, thread, card) {
   if (card.name === 'create_listing_draft') {
-    const { text: summary, items } = await saveDraft(ctx, { id: card.id, title: card.args.title, image: card.image, product: card.product });
+    const { text: summary, items } = await saveDraft(ctx, { id: card.id, title: card.args.title, image: card.image, product: card.product, target:card.target });
     return readResult({ status: 'saved', title: safeText(card.args.title, 200) }, { text: summary, items });
   }
   if (card.name === 'resize_image') {
@@ -313,7 +315,7 @@ async function completeWrite(ctx, thread, card) {
     });
   }
   if (card.args.scope === 'enterprise' && (!ctx.enterprise || !ctx.manager)) throw new Error('企业记忆需要企业工作区的所有者或管理员。');
-  const memory = await ctx.api('/v1/memory', { method: 'POST', body: card.args });
+  const memory = await ctx.api('/v1/memory', { method: 'POST', body: { ...card.args, requestId:card.id } });
   return readResult({ status: 'saved', scope: card.args.scope }, {
     text: '已记住', ...(card.args.scope === 'personal' ? { undo: { id: memory.id } } : {}),
   });
@@ -324,7 +326,8 @@ async function saveWrite(ctx, thread, card, save) {
   try { outcome = await completeWrite(ctx, thread, card); }
   catch (error) {
     if (ctx.active?.() === false) return;
-    await save({ status: card.name === 'remember' ? 'failed' : 'retry', error: describeError(error) });
+    if(card.target && error.code==='DRAFT_CHANGED'){await save({status:'pending',target:null,error:'草稿已被编辑，请重新选择并确认当前版本。'});return;}
+    await save({ status: error.status && error.status<500 && error.status!==409 ? 'failed' : 'retry', error: describeError(error) });
     return;
   }
   await save({ status: 'completed', outcome });
@@ -333,13 +336,13 @@ async function saveWrite(ctx, thread, card, save) {
 export function createAgentTools(ctx, thread) {
   return {
     definitions: agentTools,
-    async perform(call) {
+    async perform(call, operationId) {
       const args = parseAgentTool(call);
       if (!writeNames.has(call.name)) return readTool(ctx, thread, call.name, args);
-      const card = await writeCard(ctx, thread, call, args);
+      const card = await writeCard(ctx, thread, call, args, operationId);
       return { kind: 'write', card, model: JSON.stringify({ status: 'awaiting_confirmation' }) };
     },
-    async confirm(card, { save, prompt, modelId, title }) {
+    async confirm(card, { save, prompt, modelId, title, target }) {
       if (!['pending', 'retry'].includes(card.status)) return;
       if (card.name === 'generate_image') {
         const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId) : {};
@@ -348,18 +351,30 @@ export function createAgentTools(ctx, thread) {
         return;
       }
       const changes = { status: 'running', error: null };
+      if(card.name==='remember')changes.memoryRequestId=card.id;
       if (card.name === 'create_listing_draft' && card.status === 'pending') {
         const schema = toolsByName.get(card.name).parameters.properties.title;
-        changes.args = { ...card.args, title: validate(title ?? card.args.title, schema, 'title') };
+        if(target)changes.target={id:target.id,revision:target.revision};
+        changes.args = { ...card.args, title: validate(target?.title ?? title ?? card.args.title, schema, 'title') };
       }
       await save(changes);
       await saveWrite(ctx, thread, card, save);
+    },
+    async archive(card,index,save) {
+      const job=card.jobs?.[index];
+      if(!job?.external || !job.taskId)return;
+      const jobs=card.jobs.map((item,i)=>i===index?{...item,state:'preparing'}:item);
+      await save({jobs,status:'running',reported:false,outcome:null});
+      await advanceImageJobs(ctx,thread,card,{save});
     },
     async advance(card, save) {
       if (card.name === 'generate_image' && card.status === 'running') await advanceImageJobs(ctx, thread, card, { save });
     },
     async resume(card, save) {
-      if (card.status === 'running' && ['create_listing_draft', 'resize_image'].includes(card.name)) await saveWrite(ctx, thread, card, save);
+      if(card.status==='running' && card.name==='remember' && !card.memoryRequestId){
+        await save({status:'failed',error:'这是升级前提交的记忆，请到记忆设置核对保存结果。'});return;
+      }
+      if (card.status === 'running' && ['create_listing_draft', 'resize_image', 'remember'].includes(card.name)) await saveWrite(ctx, thread, card, save);
     },
     async undo(card, save) {
       if (card.status !== 'completed' || !card.outcome?.undo) return;

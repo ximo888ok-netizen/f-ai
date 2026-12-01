@@ -65,7 +65,7 @@ export async function settings(ctx) {
   const showModels = ctx.manager && runtimeModelSettings;
   ctx.html(heading(workbenchLabels.settings)+'<div class="live-row">'+link(workbenchLabels.account,'account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
     grid(panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>field(name,
-      input(key,'type="checkbox" '+((preferences[key]??true)?'checked':'')))).join(''))),
+      input(key,'type="checkbox" '+((preferences[key]??(key!=='syncAgentConversations'))?'checked':'')))).join(''))),
       window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '',
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
     (showModels ? modelSettingsPanel() : '')+
@@ -87,10 +87,15 @@ export async function settings(ctx) {
   }
   ctx.submit('settings',async data=>{
     const values=Object.fromEntries(Object.keys(preferenceLabels).map(k=>[k,data.has(k)]));
+    if (!values.rememberConversations) values.syncAgentConversations=false;
     await ctx.api('/v1/settings',{method:'PATCH',body:values});
     if (!values.rememberConversations) {
       const key='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;
-      try {sessionStorage.removeItem(key);sessionStorage.removeItem(key+':history');} catch {}
+      try {
+        sessionStorage.removeItem(key);sessionStorage.removeItem(key+':history');
+        const prefix='fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id;
+        for(const entry of Object.keys(sessionStorage))if(entry===prefix || entry.startsWith(prefix+':'))sessionStorage.removeItem(entry);
+      } catch {}
     }
     ctx.reload();
   });

@@ -306,7 +306,7 @@ export async function streamText({ id: modelId, protocol }, stream, writeChunk, 
     toolCalls = final.toolCalls;
     reasoning ||= final.reasoning;
   }
-  const result = textResult(modelId, { text, reasoning, toolCalls, reasoningBlocks }, options);
+  const result = textResult(modelId, { text, reasoning, toolCalls, reasoningBlocks, responseItems:final?.responseItems }, options);
   await flush();
   return result;
 }

@@ -216,14 +216,18 @@ test('draft confirmation durably saves the edited title and keeps the ID and tit
   assert.equal(restored.outcome.items[0].title, '修改后的托特包标题');
 });
 
-test('external image results remain previewable by task ID without writing vendor URLs into chat storage', async () => {
+test('an external image can be archived on retry without a second generation or storing the signed URL in chat', async () => {
+  let generated=0, archived=0;
+  const task={id:'external-task',state:'succeeded',result:{type:'image',url:'https://images.example.test/temporary.png?token=temporary-secret'}};
   const { tools } = fixture((url, options) => {
-    assert.equal(url, '/v1/tasks');
-    assert.equal(options.method, 'POST');
-    return {
-      id: 'external-task', state: 'succeeded',
-      result: { type: 'image', url: 'https://vendor.internal/temporary.png?token=private-token' },
-    };
+    if(url==='/v1/tasks'){assert.equal(options.method,'POST');generated++;return task;}
+    if(url==='/v1/tasks/external-task')return task;
+    if(url==='/v1/tasks/external-task/image-asset'){
+      if(++archived===1)throw new Error('Image CDN temporarily unavailable');
+      return {type:'image',assetId:'archived-image',mediaType:'image/png'};
+    }
+    if(url==='/v1/media/images/batches')return {items:[{state:'succeeded',assetId:'final-image',width:900,height:1200}]};
+    assert.fail('Unexpected API '+url);
   });
   const { card } = await tools.perform(toolCall('generate_image', { ...imageArguments, count: 1 }));
   await tools.confirm(card, { save: async patch => Object.assign(card, patch) });
@@ -231,5 +235,9 @@ test('external image results remain previewable by task ID without writing vendo
   assert.equal(card.jobs[0].taskId, 'external-task');
   assert.equal(card.jobs[0].external, true);
   assert.match(card.outcome.text, /已生成 1 张。外链图 1 张/);
-  assert.doesNotMatch(JSON.stringify(card), /vendor\.internal|private-token/);
+  assert.doesNotMatch(JSON.stringify(card), /images\.example\.test|temporary-secret/);
+  await tools.archive(card,0,async patch=>Object.assign(card,patch));
+  assert.equal(archived,2);assert.equal(generated,1);
+  assert.equal(card.jobs[0].picture.id,'final-image');
+  assert.equal(card.jobs[0].external,undefined);
 });

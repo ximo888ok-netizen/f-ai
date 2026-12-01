@@ -36,7 +36,7 @@ async function enableHistoryWrite(db, scope) {
     ON CONFLICT (workspace_id, account_id) DO NOTHING`, account);
   const { preferences } = await row(db, `SELECT preferences FROM account_settings
     WHERE workspace_id = $1 AND account_id = $2 FOR SHARE`, account);
-  if (preferences.rememberConversations === false) {
+  if (preferences.rememberConversations === false || preferences.syncAgentConversations === false) {
     throw new ApiError(409, 'AGENT_HISTORY_DISABLED', 'Conversation history is disabled in settings');
   }
 }
@@ -98,12 +98,12 @@ export function registerAgentConversations(app, db) {
     return created;
   }));
 
-  route(app, 'GET', root + '/:id', { tags, params, summary: 'Read an Agent conversation and its latest 200 messages' },
+  route(app, 'GET', root + '/:id', { tags, params, summary: 'Read a page of up to 200 Agent messages', querystring:object({before:integer(1,maxMessages+1)},[]) },
   request => db.transaction(async tx => {
     const scope = [...owner(request.context), request.params.id];
     const record = await conversation(tx, scope, ' FOR SHARE');
     const messages = await rows(tx, `SELECT ${messageFields} FROM agent_messages
-      WHERE ${ownedMessages} ORDER BY sequence DESC LIMIT 200`, scope);
+      WHERE ${ownedMessages} AND sequence<$4 ORDER BY sequence DESC LIMIT 200`, [...scope,request.query.before ?? maxMessages+1]);
     return { conversation: record, items: messages.reverse() };
   }));
 
@@ -134,16 +134,21 @@ export function registerAgentConversations(app, db) {
   }));
 
   route(app, 'PATCH', root + '/:id/messages/:requestId', { tags, summary: 'Update the saved state of an Agent message',
-    params: object({ id: uuid, requestId: uuid }), body: object({ revision, content }),
+    params: object({ id: uuid, requestId: uuid }), body: object({ revision, content, allowReplay: {type:'boolean'} },['revision','content']),
   }, request => db.transaction(async tx => {
     const scope = [...owner(request.context), request.params.id];
     const record = await conversation(tx, scope, ' FOR UPDATE');
     await enableHistoryWrite(tx, scope);
     const args = [...scope, request.params.requestId];
-    const previous = await row(tx, `SELECT revision FROM agent_messages WHERE ${ownedMessages} AND request_id = $4`, args);
-    if (!previous) throw notFound('Agent message');
-    if (previous.revision !== request.body.revision) throw revisionConflict();
     const json = serializedContent(request.body.content);
+    const previous = await row(tx, `SELECT ${messageFields}, content = $5::jsonb AS "sameContent"
+      FROM agent_messages WHERE ${ownedMessages} AND request_id = $4`, [...args, json]);
+    if (!previous) throw notFound('Agent message');
+    if (previous.revision !== request.body.revision) {
+      const { sameContent, ...saved } = previous;
+      if (request.body.allowReplay && sameContent && saved.revision === request.body.revision + 1) return saved;
+      throw revisionConflict();
+    }
     const updated = await row(tx, `UPDATE agent_messages SET content = $5::jsonb, revision = revision + 1
       WHERE ${ownedMessages} AND request_id = $4 RETURNING ${messageFields}`, [...args, json]);
     const invalidateSummary = updated.sequence <= record.summaryThrough;
