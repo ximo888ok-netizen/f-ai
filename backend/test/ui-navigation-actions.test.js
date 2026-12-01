@@ -65,17 +65,15 @@ test('follow every distinct local navigation destination and switch each scene t
           }
         }
         const anchor = area.locator('a[href="'+href+'"]:visible').first();
-        const visits = [page.url()];
-        const record = frame => { if (frame === page.mainFrame()) visits.push(frame.url()); };
-        page.on('framenavigated',record);
-        try {
-          await anchor.click({ noWaitAfter: true });
-          await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
-        } finally { page.off('framenavigated',record); }
-        assert.ok(visits.includes(dest.href) || page.url()===dest.href,'Wrong link destination '+view+' → '+href+' ('+visits.join(', ')+')');
+        await Promise.all([
+          page.waitForURL(dest.href, { waitUntil: 'domcontentloaded' }),
+          anchor.click(),
+        ]);
+        await page.waitForFunction(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
         await page.waitForFunction(ready);
         assert.equal(new URL(page.url()).origin,origin);
-        assert.equal(await page.locator('.live-error:visible,[data-retry]:visible,[data-form=auth]:visible').count(),0,'Broken link '+view+' → '+key);
+        const problems = await page.locator('.live-error:visible,[data-retry]:visible,[data-form=auth]:visible').allTextContents();
+        assert.deepEqual(problems, [], 'Broken link '+view+' → '+key);
         checked.add(key);
         const url = new URL(page.url());
         views.add(url.pathname+url.hash);
