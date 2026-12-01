@@ -1,5 +1,5 @@
 import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
-import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, retryKey, select, textarea } from './live-ui.js';
+import { action, confirmDialog, date, field, form, grid, h, heading, input, item, link, list, notice, panel, retryKey, select, textarea } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
 
@@ -53,6 +53,26 @@ function bindFeedback(ctx, records) {
 }
 
 export async function settings(ctx) {
+  if (ctx.args[0] === 'agent-history') {
+    const root='/v1/agent/conversations';
+    const conversations=await ctx.all(root);
+    if(!ctx.active())return;
+    const choose=field('选择对话',select('conversation',conversations.map(c=>[c.id,(c.title || '未命名对话')+' · '+date(c.updatedAt)])));
+    ctx.html(heading('账号对话记录')+link('返回设置','settings')+panel('本工作区已同步的对话',conversations.length
+      ? form('remove-agent-history',choose,'删除所选对话') : notice('本工作区暂无已同步的对话。')));
+    ctx.submit('remove-agent-history',async data=>{
+      const current=conversations.find(c=>c.id===data.get('conversation'));
+      if(!current || !await confirmDialog('删除所选对话','将从本工作区账号历史中删除「'+(current.title || '未命名对话')+'」及其中的消息。','删除对话'))return;
+      await ctx.api(root+'/'+encodeURIComponent(current.id),{method:'DELETE'});
+      const key='fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id;
+      try{
+        sessionStorage.removeItem(key+':input:'+current.id);
+        if(sessionStorage.getItem(key)===current.id)sessionStorage.removeItem(key);
+      }catch{}
+      if(ctx.active())ctx.reload();
+    });
+    return;
+  }
   if (ctx.args[0] === 'feedback') {
     const {items} = await ctx.api('/v1/feedback?limit=10');
     if (!ctx.active()) return;
@@ -65,7 +85,7 @@ export async function settings(ctx) {
   const showModels = ctx.manager && runtimeModelSettings;
   ctx.html(heading(workbenchLabels.settings)+'<div class="live-row">'+link(workbenchLabels.account,'account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
     grid(panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>field(name,
-      input(key,'type="checkbox" '+((preferences[key]??(key!=='syncAgentConversations'))?'checked':'')))).join(''))),
+      input(key,'type="checkbox" '+((preferences[key]??(key!=='syncAgentConversations'))?'checked':'')))).join(''))+link('管理账号对话记录','settings/agent-history')),
       window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '',
       panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
     (showModels ? modelSettingsPanel() : '')+

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -104,7 +105,7 @@ test('reload recovers an accepted tool step after a lost task checkpoint and for
 });
 
 test('legacy conversations and unsent text survive refresh locally, isolated from a second tab',opts,async t=>{
-  const {page,origin,read,session,workspace}=await createStudioFixture(t);
+  const {page,origin,api,read,session,workspace}=await createStudioFixture(t);
   const key='fai.agent.home.v1:'+session.account.id+':'+workspace;
   await page.goto(origin+'/#chat');
   await page.locator('#chatInput').waitFor();
@@ -127,6 +128,21 @@ test('legacy conversations and unsent text survive refresh locally, isolated fro
   await separate.goto(origin+'/#chat');await separate.locator('#chatInput').waitFor();
   assert.equal(await separate.locator('.agent-log article').count(),0);
   assert.equal((await read(root)).items.length,0);
+  await api('PATCH','/v1/settings',{rememberConversations:true,syncAgentConversations:true});
+  await api('POST',root,{id:randomUUID(),title:'待清理的账号对话'});
+  await api('PATCH','/v1/settings',{syncAgentConversations:false});
+  await page.goto(origin+'/#settings');
+  await page.getByRole('link',{name:'管理账号对话记录'}).click();
+  const remove=page.getByRole('button',{name:'删除所选对话',exact:true});
+  await remove.click();
+  await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();
+  assert.equal((await read(root)).items.length,1);
+  await remove.click();
+  await page.getByRole('dialog').getByRole('button',{name:'删除对话',exact:true}).click();
+  await page.getByText('本工作区暂无已同步的对话。',{exact:true}).waitFor();
+  assert.equal((await read(root)).items.length,0);
+  await page.goto(origin+'/#chat');
+  await page.locator('.agent-log').getByText('上次归档',{exact:true}).waitFor();
 });
 
 test('configuring a new Claude preset through the settings form retains native reasoning and vision',opts, async t=>{

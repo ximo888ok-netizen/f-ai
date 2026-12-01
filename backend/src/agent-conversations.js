@@ -36,7 +36,7 @@ async function enableHistoryWrite(db, scope) {
     ON CONFLICT (workspace_id, account_id) DO NOTHING`, account);
   const { preferences } = await row(db, `SELECT preferences FROM account_settings
     WHERE workspace_id = $1 AND account_id = $2 FOR SHARE`, account);
-  if (preferences.rememberConversations === false || preferences.syncAgentConversations === false) {
+  if (preferences.rememberConversations === false || preferences.syncAgentConversations !== true) {
     throw new ApiError(409, 'AGENT_HISTORY_DISABLED', 'Conversation history is disabled in settings');
   }
 }

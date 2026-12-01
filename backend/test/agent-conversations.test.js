@@ -51,6 +51,9 @@ test('private Agent conversations support scoped knowledge, ordered idempotent m
   const id = randomUUID();
   const path = root + '/' + id;
   const create = { id, title: '托特包', knowledgeBaseId };
+  const defaultHistory=await send('POST',root,409,owner,create);
+  assert.equal(defaultHistory.error.code,'AGENT_HISTORY_DISABLED');
+  for(const client of [owner,member,personal])await send('PATCH','/v1/settings',200,client,{syncAgentConversations:true});
   const conversation = await send('POST', root, 201, owner, create);
   assert.equal(conversation.revision, 0);
   assert.equal(conversation.knowledgeBaseId, knowledgeBaseId);
