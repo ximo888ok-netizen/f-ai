@@ -7,6 +7,9 @@ import { modelBaseUrl, ProviderError, requestUpstream } from './model-http.js';
 import { createModelAdapter, modelIdSchema, supportedProtocols } from './models.js';
 import { qwenNativeImagePath } from './model-image.js';
 import { supportsTextStream } from './model-stream.js';
+import {
+  agentProtocols, chatContextCharsSchema, defaultChatContextChars, modelChatOptions, reasoningFlagPattern, reasoningModes,
+} from './model-chat.js';
 import { createExaSearch } from './web-search.js';
 import { cleanCatalogUrl, discoverRuntimeModels } from './runtime-model-discovery.js';
 
@@ -16,11 +19,11 @@ const searchProtocol = 'exa-search';
 const validProtocols = [...Object.keys(supportedProtocols), searchProtocol];
 
 export const modelPresets = [
-  { id: 'deepseek-chat', label: 'DeepSeek 文本对话（OpenAI 兼容）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', streamText: true },
-  { id: 'openai-chat', label: 'OpenAI / 兼容中转站 文本对话', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', streamText: true },
-  { id: 'qwen-chat', label: '通义千问 文本对话（百炼兼容模式）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', streamText: true },
-  { id: 'gemini-chat', label: 'Google Gemini 文本对话', kind: 'text', protocol: 'gemini-content', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash', streamText: true },
-  { id: 'claude-chat', label: 'Anthropic Claude 文本对话', kind: 'text', protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-20250514', streamText: true },
+  { id: 'deepseek-chat', label: 'DeepSeek 文本对话（OpenAI 兼容）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat', streamText: true, reasoning: 'native' },
+  { id: 'openai-chat', label: 'OpenAI / 兼容中转站 文本对话', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini', streamText: true, vision: true },
+  { id: 'qwen-chat', label: '通义千问 文本对话（百炼兼容模式）', kind: 'text', protocol: 'chat-completions', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus', streamText: true, reasoning: 'chat-completions-flag', reasoningFlag: 'enable_thinking' },
+  { id: 'gemini-chat', label: 'Google Gemini 文本对话', kind: 'text', protocol: 'gemini-content', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash', streamText: false },
+  { id: 'claude-chat', label: 'Anthropic Claude 文本对话', kind: 'text', protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-20250514', streamText: true, vision: true, reasoning: 'native' },
   { id: 'ollama-local', label: '本地 Ollama 对话（免密钥）', kind: 'text', protocol: 'ollama-chat', baseUrl: 'http://127.0.0.1:11434/api', model: 'qwen2.5:7b', streamText: false },
   { id: 'openai-image', label: 'OpenAI / 兼容接口 图片生成', kind: 'image', protocol: 'openai-images', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-1', streamText: false },
   { id: 'gemini-image', label: 'Google Gemini 图片生成', kind: 'image', protocol: 'gemini-image', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.5-flash-image', streamText: false },
@@ -94,6 +97,11 @@ function maskKey(value) {
   return value.slice(0, 3) + '****' + value.slice(-4);
 }
 
+function chatOptionsFromRecord(record) {
+  return { toolCalls: record.tool_calls ?? undefined, vision: record.vision ?? false, reasoning: record.reasoning ?? 'off',
+    reasoningFlag: record.reasoning_flag ?? undefined };
+}
+
 function scopeFor(workspaceId, id) {
   return workspaceId.toLowerCase() + '/' + id;
 }
@@ -123,13 +131,14 @@ function applyRuntimeRow(providers, webSearchRegistry, vault, record) {
     baseUrl: record.base_url,
     streamText: Boolean(record.stream_text),
     apiKeyHeader: record.api_key_header || undefined,
+    ...(kindFor(record.protocol) === 'text' ? { contextChars: record.context_chars } : {}),
+    ...chatOptionsFromRecord(record),
   }, { key, workspaceId, runtime: true });
   providers.set(providerKey, adapter);
 }
 
 export async function loadRuntimeModelConfigs(db, providers, vault, webSearchRegistry) {
-  const records = await rows(db, `SELECT workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint,
-    stream_text, api_key_header, enabled, updated_at FROM workspace_model_configs ORDER BY updated_at ASC, id ASC`);
+  const records = await rows(db, `SELECT ${configColumns} FROM workspace_model_configs ORDER BY updated_at ASC, id ASC`);
   let loaded = 0;
   for (const record of records) {
     try {
@@ -152,6 +161,11 @@ function formatRecord(r) {
     hasKey: Boolean(r.api_key_cipher),
     keyHint: r.key_hint || '',
     streamText: Boolean(r.stream_text),
+    ...(kindFor(r.protocol) === 'text' ? { contextChars: r.context_chars ?? defaultChatContextChars } : {}),
+    toolCalls: r.tool_calls ?? agentProtocols.has(r.protocol),
+    vision: Boolean(r.vision),
+    reasoning: r.reasoning ?? 'off',
+    reasoningFlag: r.reasoning_flag ?? null,
     apiKeyHeader: r.api_key_header ?? null,
     enabled: Boolean(r.enabled),
     updatedAt: r.updated_at,
@@ -173,7 +187,8 @@ function computeReadiness(providers, webSearchRegistry, workspaceId) {
   };
 }
 
-const configColumns = 'workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at';
+const configColumns = `workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header,
+  enabled, updated_at, tool_calls, vision, reasoning, reasoning_flag, context_chars`;
 const fingerprint = value => createHash('sha256').update(value).digest('hex');
 
 async function importModelCatalog(db, providers, vault, webSearchRegistry, workspaceId, base, key, keyHeader, definitions) {
@@ -303,8 +318,7 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
     summary: 'List workspace runtime model API configurations and closed-loop readiness',
   }, async request => {
     const { workspaceId } = request.context;
-    const records = await rows(db, `SELECT workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint,
-      stream_text, api_key_header, enabled, updated_at FROM workspace_model_configs
+    const records = await rows(db, `SELECT ${configColumns} FROM workspace_model_configs
       WHERE workspace_id = $1 ORDER BY updated_at DESC, id ASC`, [workspaceId]);
     const builtin = [];
     for (const provider of providers.values()) {
@@ -378,13 +392,19 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
       baseUrl: text(500),
       apiKey: text(512, 0),
       streamText: bool,
+      toolCalls: bool,
+      vision: bool,
+      contextChars: { ...chatContextCharsSchema,
+        description: 'Character budget for agent attachment excerpts on text models. Omit to retain the saved limit.' },
+      reasoning: choice(...reasoningModes),
+      reasoningFlag: { ...text(48), pattern: reasoningFlagPattern },
       apiKeyHeader: choice('', 'api-key'),
       enabled: bool,
     }, ['protocol', 'model', 'baseUrl']),
   }, async request => {
     const { workspaceId } = request.context;
     const { id } = request.params;
-    const { protocol, model, baseUrl, apiKey, streamText = false, apiKeyHeader = '', enabled = true } = request.body;
+    const { protocol, model, baseUrl, apiKey, streamText = false, enabled = true } = request.body;
     const cleanModel = model.trim();
     const cleanUrl = baseUrl.trim();
     if (!cleanModel) throw invalid('模型名称不能为空');
@@ -393,9 +413,6 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
     try { parsed = modelBaseUrl(cleanUrl); }
     catch { throw invalid('API 地址必须为合法的 HTTPS 地址（或本机 localhost / 127.0.0.1 HTTP 地址），不能包含查询参数或内嵌账号密码'); }
 
-    if (apiKeyHeader && (protocol !== 'chat-completions' || apiKeyHeader !== 'api-key')) {
-      throw invalid('仅 OpenAI 兼容对话协议支持 api-key 请求头');
-    }
     const effectiveStream = protocol !== searchProtocol && supportsTextStream(protocol) ? Boolean(streamText) : false;
 
     if (protocol !== searchProtocol) {
@@ -405,8 +422,26 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
       }
     }
 
-    const prior = await row(db, `SELECT api_key_cipher, key_hint FROM workspace_model_configs
+    const prior = await row(db, `SELECT ${configColumns} FROM workspace_model_configs
       WHERE workspace_id = $1 AND id = $2`, [workspaceId, id]);
+    const sameProtocol = prior?.protocol === protocol;
+    const isText = kindFor(protocol) === 'text';
+    if (!isText && request.body.contextChars !== undefined) throw invalid('仅文本模型支持引用资料预算');
+    const contextChars = request.body.contextChars ?? prior?.context_chars ?? defaultChatContextChars;
+    const apiKeyHeader = request.body.apiKeyHeader ?? (sameProtocol ? prior.api_key_header : null) ?? '';
+    if (apiKeyHeader && (protocol !== 'chat-completions' || apiKeyHeader !== 'api-key')) {
+      throw invalid('仅 OpenAI 兼容对话协议支持 api-key 请求头');
+    }
+    const previousOptions = sameProtocol ? chatOptionsFromRecord(prior) : {};
+    const reasoning = request.body.reasoning ?? previousOptions.reasoning;
+    const chatOptions = {
+      toolCalls: request.body.toolCalls ?? previousOptions.toolCalls,
+      vision: request.body.vision ?? previousOptions.vision,
+      reasoning,
+      reasoningFlag: request.body.reasoningFlag ?? (reasoning === 'chat-completions-flag' ? previousOptions.reasoningFlag : undefined),
+    };
+    try { modelChatOptions(protocol, chatOptions); }
+    catch (error) { throw invalid(error.message); }
     const trimmedKey = typeof apiKey === 'string' ? apiKey.trim() : '';
     let keyPlain = trimmedKey;
     let keyCipher = prior?.api_key_cipher ?? null;
@@ -429,6 +464,8 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
         createModelAdapter({
           id, protocol, model: cleanModel, baseUrl: cleanUrl,
           streamText: effectiveStream, apiKeyHeader: apiKeyHeader || undefined,
+          ...(isText ? { contextChars } : {}),
+          ...chatOptions,
         }, { key: keyPlain, workspaceId, runtime: true });
       } catch (error) {
         throw invalid(error.message || '模型参数校验未通过');
@@ -436,15 +473,20 @@ export function registerRuntimeModels(app, db, providers, vault, webSearchRegist
     }
 
     const saved = await row(db, `INSERT INTO workspace_model_configs
-      (workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+      (workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at,
+        tool_calls, vision, reasoning, reasoning_flag, context_chars)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(), $11, $12, $13, $14, coalesce($15, ${defaultChatContextChars}))
       ON CONFLICT (workspace_id, id) DO UPDATE SET
         protocol = EXCLUDED.protocol, model = EXCLUDED.model, base_url = EXCLUDED.base_url,
         api_key_cipher = EXCLUDED.api_key_cipher, key_hint = EXCLUDED.key_hint,
         stream_text = EXCLUDED.stream_text, api_key_header = EXCLUDED.api_key_header,
+        tool_calls = EXCLUDED.tool_calls, vision = EXCLUDED.vision, reasoning = EXCLUDED.reasoning, reasoning_flag = EXCLUDED.reasoning_flag,
+        context_chars = coalesce($15, workspace_model_configs.context_chars),
         enabled = EXCLUDED.enabled, updated_at = now()
-      RETURNING workspace_id, id, protocol, model, base_url, api_key_cipher, key_hint, stream_text, api_key_header, enabled, updated_at`,
-    [workspaceId, id, protocol, cleanModel, cleanUrl, keyCipher, keyHint, effectiveStream, apiKeyHeader || null, enabled]);
+      RETURNING ${configColumns}`,
+    [workspaceId, id, protocol, cleanModel, cleanUrl, keyCipher, keyHint, effectiveStream, apiKeyHeader || null, enabled,
+      chatOptions.toolCalls ?? null, chatOptions.vision ?? false, chatOptions.reasoning ?? 'off', chatOptions.reasoningFlag ?? null,
+      request.body.contextChars ?? null]);
 
     applyRuntimeRow(providers, webSearchRegistry, vault, saved);
     return {

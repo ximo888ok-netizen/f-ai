@@ -9,7 +9,7 @@ import { row, rows } from './db.js';
 import { ApiError } from './http.js';
 import { ProviderError, taskProvider } from './providers.js';
 import { dispatchSchedule } from './schedules.js';
-import { capabilitySignature, finishTask, shopFingerprint } from './tasks.js';
+import { capabilitySignature, finishTask, legacyChatCapabilitySignature, shopFingerprint } from './tasks.js';
 import { matchesTaskContract } from './video-options.js';
 import { modelProviders, requireConnection, shopGrantExpired } from './merchant-connections.js';
 import { requireFeature } from './merchant-features.js';
@@ -20,6 +20,8 @@ import { dispatchSms } from './sms-channel.js';
 import { maintainRealtimeVoice } from './realtime-voice.js';
 import { appendTaskText } from './task-stream.js';
 import { decodeImage } from './raster.js';
+import { resolveChatImages } from './chat-images.js';
+import { chatImages, verifyChatCapabilities } from './model-chat.js';
 
 const maxAttempts = 3;
 
@@ -75,6 +77,10 @@ async function providerPayload(db, identityDb, task, capability, shops) {
   const { mode, parameters } = task.input;
   const { assetIds, shopId, listing, guidanceIds, ...providerParameters } = parameters;
   if (task.input.guidedMessages) providerParameters.messages = task.input.guidedMessages;
+  if (capability.id === 'model.chat' && chatImages(providerParameters.messages).length) {
+    if (scope.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
+    providerParameters.messages = await resolveChatImages(db, context, providerParameters.messages, capability);
+  }
 
   let shopReference;
   if (shopId) {
@@ -121,10 +127,13 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
     const available = await modelProviders(db, task.workspace_id, providers, {includeDisabled:Boolean(task.provider_job_id)});
     provider = taskProvider(available, task.provider_id);
     if (!capability || !provider?.supports(capability)) throw new ProviderError('CAPABILITY_UNAVAILABLE');
-    if (task.input.capabilitySignature && !matchesTaskContract(capability.id, task.input.capabilitySignature, capabilitySignature(capability))) {
+    const savedContract = task.input.capabilitySignature;
+    const legacyChat = capability.id === 'model.chat' && savedContract === legacyChatCapabilitySignature;
+    if (savedContract && !legacyChat && !matchesTaskContract(capability.id, savedContract, capabilitySignature(capability))) {
       throw new ProviderError('CAPABILITY_CONFIGURATION_CHANGED');
     }
     if (provider.signature && task.input.modelSignature !== provider.signature) throw new ProviderError('MODEL_CONFIGURATION_CHANGED');
+    if (capability.id === 'model.chat') verifyChatCapabilities(provider.info, task.input.parameters);
     if (task.provider_job_id) {
       result = await provider.poll(task.provider_job_id);
     } else {
@@ -135,7 +144,7 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
       }
       if (task.capability_id==='model.chat' && task.input.parameters.stream===true) {
         if (!provider.streamText) throw new ProviderError('MODEL_STREAM_UNAVAILABLE');
-        result=await provider.streamText(payload,(sequence,text)=>appendTaskText(db,task,sequence,text));
+        result=await provider.streamText(payload,(sequence,text,kind)=>appendTaskText(db,task,sequence,text,kind));
       } else result=await provider.run(task,payload);
     }
     if (task.provider_id === 'gateway' && result?.assetId && ['image.main-image','video.compose','video.from-image'].includes(task.capability_id)) {

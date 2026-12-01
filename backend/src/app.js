@@ -18,6 +18,8 @@ import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
 import swagger from '@fastify/swagger';
+import { registerAgentConversations } from './agent-conversations.js';
+import { registerAgentFileExtract } from './agent-file-extract.js';
 import { registerAssets } from './assets.js';
 import { desktopTrialAccountId, registerAuth } from './auth.js';
 import { createAuthDelivery } from './auth-delivery.js';
@@ -244,6 +246,8 @@ export async function buildApp({
   registerWechatChannels(app,workspaceDb,wechat);
   registerSmsChannel(app,workspaceDb,sms);
   registerSupport(app, workspaceDb, Boolean(modelVault));
+  registerAgentConversations(app, workspaceDb);
+  registerAgentFileExtract(app);
   registerCustomerService(app, workspaceDb, customerAnswer, integrations);
   registerDeskShops(app, workspaceDb, integrations, shopAuth);
   registerShopAuth(app, workspaceDb, shopAuth, shopTokenExchange);

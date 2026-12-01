@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { ApiError, array, bool, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { builtinEntries } from './library-defaults.js';
+import { maxChatMessages } from './catalog.js';
+import { chatText } from './model-chat.js';
 
 const root = '/v1/library';
 const tags = ['Expert and skill library'];
@@ -82,8 +84,8 @@ export async function guidedMessages(db, workspace, ids, messages) {
   const instructions = [...guidance.values()].map(entry => entry.name + ':\n' + entry.instructions).join('\n\n');
   const [first, ...rest] = messages;
   const hasSystem = first.role === 'system';
-  const content = instructions + (hasSystem ? '\n\n' + first.content : '');
-  if (Array.from(content).length > 8000 || (!hasSystem && messages.length === 32)) {
+  const content = instructions + (hasSystem ? '\n\n' + chatText(first.content) : '');
+  if (Array.from(content).length > 8000 || (!hasSystem && messages.length === maxChatMessages)) {
     throw invalid('Combined guidance and chat messages exceed the conversation limit');
   }
   return [{ role: 'system', content }, ...(hasSystem ? rest : messages)];

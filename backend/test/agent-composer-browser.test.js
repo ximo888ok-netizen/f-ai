@@ -92,10 +92,11 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
 
 test('a gateway-only workspace can enhance a draft with the server-selected chat provider',
   {skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout:120000}, async t => {
-    const {page,open} = await createStudioFixture(t, {configureProviders(providers) {
+    const {page,origin} = await createStudioFixture(t, {configureProviders(providers) {
       providers.set('gateway',{supports: c => c.id === 'model.chat', run:async () => ({type:'text',text:'网关返回的强化稿'})});
     }});
-    await open('chat/new','.composer-add');
+    await page.goto(origin + '/#chat/new', {waitUntil:'domcontentloaded',timeout:60000});
+    await page.locator('.composer-add').waitFor({timeout:30000});
     await page.getByRole('button',{name:'工作区网关',exact:true}).waitFor();
     await page.locator('.agent-home textarea').fill('草稿');
     const [request] = await Promise.all([page.waitForRequest(r => r.method()==='POST' && r.url().endsWith('/v1/tasks')),

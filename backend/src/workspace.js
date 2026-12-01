@@ -28,7 +28,7 @@ function requiredText(value) {
   return trimmed;
 }
 
-async function accessibleBase(db, context, baseId) {
+export async function accessibleBase(db, context, baseId) {
   const result = await row(db, [
     'SELECT ' + baseFields + ' FROM knowledge_bases b WHERE workspace_id = $1 AND id = $2',
     'AND ($3::boolean OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.base_id = b.id AND g.account_id = $4))',

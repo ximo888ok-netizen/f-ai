@@ -4,11 +4,13 @@ import { featureAllowed, memberFeatureSettings, requireFeature, updateFeature } 
 import { randomUUID } from 'node:crypto';
 import { digest } from './auth.js';
 import { taskAssets } from './assets.js';
+import { withAgentMemory } from './agent-conversations.js';
 import { needsImageReview } from './image-preflight.js';
 import { capabilityId, capabilityRules, catalog, plugins } from './catalog.js';
 import { row, rows } from './db.js';
-import { ApiError, bool, choice, freeObject, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { ApiError, array, bool, choice, freeObject, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { accountModelDefaults, defaultKindForTask, modelIdSchema } from './models.js';
+import { chatImages, validateChatConversation, verifyChatCapabilities } from './model-chat.js';
 import { matchingProviders, providerFor, taskProvider } from './providers.js';
 import { finishCredits, reserveCredits } from './wallet.js';
 import { accessibleProject } from './merchant-projects.js';
@@ -64,6 +66,12 @@ export function capabilitySignature(capability) {
   const { execution, parameters, cost, minAssets, requiresConsent, requiresConfirmation, modes } = capability;
   return digest(stableJson({ execution, parameters, cost, minAssets, requiresConsent, requiresConfirmation, modes }));
 }
+
+const chatCapability = catalog.get('model.chat');
+export const legacyChatCapabilitySignature = capabilitySignature({ ...chatCapability, parameters: object({
+  messages: array(object({ role: choice('system', 'user', 'assistant'), content: text(8000) }), 32, 1),
+  guidanceIds: { ...array(uuid, 4, 1), uniqueItems: true },
+}, ['messages']) });
 
 export function shopFingerprint(shop) {
   return digest(stableJson([shop.id, shop.platform, shop.gatewayReference]));
@@ -126,6 +134,11 @@ export async function submitInTransaction(connection, providers, shops, context,
   }
   const providerId = providerFor(availableProviders, capability, input.modelId ?? defaultModel ?? undefined, stream);
   const provider = taskProvider(availableProviders, providerId);
+  if (id === 'model.chat') {
+    validateChatConversation(parameters);
+    verifyChatCapabilities(provider.info, parameters);
+    await taskAssets(connection, context, chatImages(parameters.messages), capability);
+  }
   if (imageQuality !== undefined && (id !== 'image.main-image' || !provider.info?.imageQuality)) {
     throw invalid('The selected model does not support independent main image quality');
   }
@@ -136,6 +149,9 @@ export async function submitInTransaction(connection, providers, shops, context,
   if (provider.taskConfiguration) storedInput.providerConfiguration=provider.taskConfiguration(parameters);
   if (id === 'model.chat' && parameters.guidanceIds?.length) {
     storedInput.guidedMessages = await guidedMessages(connection, workspaceId, parameters.guidanceIds, parameters.messages);
+  }
+  if (id === 'model.chat' && parameters.memory === true) {
+    storedInput.guidedMessages = await withAgentMemory(connection, context, storedInput.guidedMessages ?? parameters.messages);
   }
   if (provider.signature) {
     storedInput.modelSignature = provider.signature;

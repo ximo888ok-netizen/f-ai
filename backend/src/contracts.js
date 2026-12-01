@@ -1,6 +1,7 @@
 
 import { imagePlanTask } from './product-image-contract.js';
 import { eventCursor } from './task-events.js';
+import { chatContextCharsSchema, defaultChatContextChars } from './model-chat.js';
 
 const string = { type: 'string' };
 const date = { type: 'string', format: 'date-time' };
@@ -16,6 +17,11 @@ const collection = schema => shape({ items: items(schema) });
 const none = { type: 'null', description: 'No content' };
 const modelInfo = shape({ id: string, model: string, protocol: string, kind: string,
   capabilities: items(string), streamText: bool, imageQuality: bool });
+modelInfo.properties.toolCalls = bool;
+modelInfo.properties.vision = bool;
+modelInfo.properties.reasoning = enumOf('off', 'native', 'chat-completions-flag');
+modelInfo.properties.contextChars = { ...chatContextCharsSchema,
+  description: 'Character budget for agent attachment excerpts. Defaults to ' + defaultChatContextChars + ' for text models.' };
 modelInfo.properties.videoLimits = shape({ minSeconds: count, frameRatioFromImage: bool });
 modelInfo.properties.preferred = bool;
 modelInfo.properties.name = string;
@@ -97,6 +103,10 @@ const studioPortableProduct = shape({ sku: string, name: string, description: st
 const studioRoi = shape({ revenueMinor: count, productCostMinor: count, contributionMinor: count, roas: { type: 'number' } });
 const notification = shape({ id: string, type: string, data: anyObject, readAt: nullable(date), createdAt: date });
 const memory = shape({ id: uuid, scope: enumOf('personal', 'enterprise'), content: string, revision: count, createdAt: date });
+const agentConversation = shape({ id: uuid, title: string, knowledgeBaseId: nullable(uuid), summary: string,
+  summaryThrough: count, revision: count, createdAt: date, updatedAt: date });
+const agentMessage = shape({ sequence: count, requestId: uuid, role: enumOf('user', 'assistant', 'tool'),
+  content: anyObject, revision: count, createdAt: date });
 const preferences = shape({ preferences: anyObject });
 const conversationState = enumOf('assistant', 'human');
 const conversation = shape({
@@ -192,6 +202,11 @@ export const contracts = new Map([
   ['/v1/settings', { GET: { 200: shape({ preferences: anyObject, runtimeModelSettings: bool }) }, PATCH: { 200: preferences } }],
   ['/v1/memory', { GET: { 200: collection(memory) }, POST: { 201: memory } }],
   ['/v1/memory/:id', { DELETE: { 204: none } }],
+  ['/v1/agent/conversations', { GET: { 200: collection(agentConversation) }, POST: { 200: agentConversation, 201: agentConversation } }],
+  ['/v1/agent/conversations/:id', { GET: { 200: shape({ conversation: agentConversation, items: items(agentMessage) }) },
+    PATCH: { 200: agentConversation }, DELETE: { 204: none } }],
+  ['/v1/agent/conversations/:id/messages', { POST: { 200: agentMessage, 201: agentMessage } }],
+  ['/v1/agent/conversations/:id/messages/:requestId', { PATCH: { 200: agentMessage } }],
   ['/health', { GET: { 200: shape({ status: string }) } }],
   ['/ready', { GET: { 200: shape({ status: string }) } }],
 ]);

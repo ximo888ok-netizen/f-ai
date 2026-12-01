@@ -1,19 +1,21 @@
-import { date } from './live-ui.js';
+import { date, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 
 const drafts = '/v1/studio/pinduoduo-drafts';
-const taskStates = { queued: '排队中', running: '执行中', succeeded: '已完成', failed: '失败', cancelled: '已取消' };
+export const taskStates = { queued: '排队中', running: '执行中', succeeded: '已完成', failed: '失败', cancelled: '已取消' };
 const contains = (value, search) => String(value ?? '').toLowerCase().includes(search.toLowerCase());
+export const productMatches = (products, query) => products.filter(p => [p.name, p.sku, p.description].some(field => contains(field, query)));
 
 export async function findProducts(ctx, query) {
   const products = await ctx.all('/v1/studio/products');
-  const matches = products.filter(p => [p.name, p.sku, p.description].some(field => contains(field, query)));
+  const matches = productMatches(products, query);
   const items = matches.slice(0, 5).map(p => ({
     title: p.name, detail: p.sku, route: 'products/edit/' + encodeURIComponent(p.id),
     product: { name: p.name, sku: p.sku, description: p.description ?? '' },
   }));
   const text = query ? '找到 ' + matches.length + ' 个与「' + query + '」相关的商品。' : '当前工作区有 ' + matches.length + ' 个商品。';
-  return { text: text + (matches.length > 5 ? '先列出前 5 个。' : ''), items };
+  return { text: text + (matches.length > 5 ? '先列出前 5 个。' : ''), items,
+    footer: { title: '在商品列表中查看全部', route: 'products' } };
 }
 
 export async function recentDrafts(ctx) {
@@ -33,8 +35,8 @@ export async function recentTasks(ctx, state) {
 }
 
 export async function findImages(ctx, query = '') {
-  const assets = await ctx.all('/v1/assets');
-  return assets.filter(a => ['image/jpeg', 'image/png'].includes(a.mediaType) && contains(a.name, query))
+  const assets = await ctx.all('/v1/assets' + (query ? '?query=' + path(query) : ''));
+  return assets.filter(a => !a.rightsRestricted && ['image/jpeg', 'image/png'].includes(a.mediaType) && contains(a.name, query))
     .slice(0, 6).map(a => ({ id: a.id, name: a.name }));
 }
 

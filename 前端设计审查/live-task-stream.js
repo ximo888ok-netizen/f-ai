@@ -78,7 +78,7 @@ export function watchReplyStream(ctx, endpoint, onState) {
             const next = Number(id);
             if (next <= cursor) continue;
             if (next !== cursor + 1 || typeof data.text !== 'string') throw new Error('回复序号中断。');
-            output.append(data.text);
+            if ((data.kind ?? 'text') === 'text') output.append(data.text);
             cursor = next;
             failures = 0;
           } else if (name === 'done') {

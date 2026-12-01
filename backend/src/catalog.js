@@ -116,11 +116,37 @@ for (const [pluginId, execution, parameters, entries] of definitions) {
   }
 }
 
+export const maxChatMessages = 64;
+const toolName = { type: 'string', pattern: '^[a-z_]{1,48}$' };
+const toolArguments = text(64000);
+const signature = text(128000);
+const assistantBlocks = array({ oneOf: [
+  object({ type: choice('thinking'), thinking: text(128 * 1024, 0), signature }),
+  object({ type: choice('redacted_thinking'), data: signature }),
+  object({ type: choice('text'), text: text(64 * 1024, 0) }),
+  object({ type: choice('tool_use'), id: text(200), name: toolName, input: { type: 'object' } }),
+] }, 64, 1);
+const textPart = object({ type: choice('text'), text: text(8000) });
+const imagePart = object({ type: choice('image'), assetId: uuid });
+const chatMessage = { oneOf: [
+  object({ role: choice('system'), content: { anyOf: [text(8000), array(textPart, 16, 1)] } }),
+  object({ role: choice('user'), content: { anyOf: [text(8000), array({ oneOf: [textPart, imagePart] }, 16, 1)] } }),
+  object({
+    role: choice('assistant'), content: text(8000, 0),
+    toolCalls: array(object({ id: text(200), name: toolName, arguments: toolArguments }), 16, 1),
+    reasoningBlocks: assistantBlocks,
+  }, ['role', 'content']),
+  object({ role: choice('tool'), toolCallId: text(200), name: toolName, content: text(6000, 0) }),
+] };
+
 // Platform model utilities share task ownership, quotas, and billing with plugin tasks.
 const utilitySchemas = {
   chat: object({
-    messages: array(object({ role: choice('system', 'user', 'assistant'), content: text(8000) }), 32, 1),
+    messages: array(chatMessage, maxChatMessages, 1),
     guidanceIds: { ...array(uuid, 4, 1), uniqueItems: true },
+    tools: array(object({ name: toolName, description: text(500, 0), parameters: { type: 'object' } }), 16),
+    reasoning: choice('off', 'auto'),
+    memory: { type: 'boolean' },
   }, ['messages']),
   embed: object({ input: array(text(8000), 16, 1) }),
   rerank: object({ query: text(2000), documents: array(text(4000), 50, 1), topN: integer(1, 50) }, ['query', 'documents']),
