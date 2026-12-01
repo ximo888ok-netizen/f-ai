@@ -26,7 +26,7 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   const entry=document.createElement('article');
   entry.className='agent-message '+(user?'from-user':'from-agent');
   entry.dataset.requestId=message.requestId;
-  entry.innerHTML='<strong class="agent-author">'+(user?'你':message.role==='tool'?'操作结果':'工作台助手')+'</strong>'+
+  entry.innerHTML='<strong class="agent-author">'+(user?'你':message.role==='tool'?'操作结果':'<svg class="agent-author-orb" aria-hidden="true"></svg>工作台助手')+'</strong>'+
     '<div class="agent-thinking-slot"></div><div class="agent-message-body"></div><div class="agent-message-results"></div>'+
     '<div class="agent-message-cards"></div>';
   const pictures=user?content.pictures ?? []:[];
@@ -67,5 +67,5 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
       relatedLink({title:'打开上次提交的模型任务',detail:'会话页面已断开',route})+'</div>');
   }
   return {element:entry,thinking,body:entry.querySelector('.agent-message-body'),
-    cards:entry.querySelector('.agent-message-cards')};
+    cards:entry.querySelector('.agent-message-cards'),orb:entry.querySelector('.agent-author-orb')};
 }

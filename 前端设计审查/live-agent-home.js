@@ -11,10 +11,14 @@ import { createAgentTools, registerAgentImage } from './live-agent-actions.js';
 import { mountAgentToolCard } from './live-agent-tool-ui.js';
 import { agentStepKey, runTurn } from './live-agent-loop.js';
 import { agentMessage, paintAgentResult } from './live-agent-render.js';
+import { standby } from './live-agent-thinking.js';
+import { mediaImageArgs, mediaRequestKind, openMediaVideo } from './live-agent-media.js';
+import { mountMediaPicker } from './live-agent-media-picker.js';
 import { readAgentFile } from './live-agent-file.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
 
 const starters=[
+  ['生成图片', '我想生成图片', 'image'], ['生成视频', '我想生成视频', 'video'],
   ['查商品', '查看我的商品', 'products'], ['建拼多多草稿', '新建商品草稿', 'copywriting'],
   ['做方形主图', '做方形主图', 'image'], ['看最近任务', '查看最近任务', 'tasks'],
 ];
@@ -61,6 +65,8 @@ export async function agentHome(ctx) {
   const reset=view.querySelector('.agent-new'), historyPanel=view.querySelector('.agent-history');
   const defaultPlaceholder=input.placeholder;
   const shown=new Map(), sources=new Map(), pendingPatches=new Map();
+  standby(ctx.signal).moveTo(view.querySelector('.agent-title-orb'),24);
+  const idleOrb=standby(ctx.signal);
   const controls=bindAgentControls(view,ctx,{
     onUpload:upload,onText:attachFile,onImage:image=>addImage(image,'素材库'),onAdd:addReferenceEntry,onEnhance:enhance,
     onRemove(index){thread.references.splice(index,1);sync();input.focus();},
@@ -69,7 +75,7 @@ export async function agentHome(ctx) {
   function sync() {
     const active=thread.messages.length>0 || running!==null;
     view.classList.toggle('in-chat',active);
-    view.querySelector('h1').textContent=active?'工作台助手':'寰球 AI，我帮你';
+    view.querySelector('[data-agent-heading-label]').textContent=active?'工作台助手':'寰球 AI，我帮你';
     view.querySelector('[data-chat-scope]').textContent=ctx.workspace.name+' · '+(thread.knowledgeBase?.name ?? '电商 AI 助手');
     view.querySelector('.agent-starters').hidden=active;
     reset.hidden=!active;
@@ -128,8 +134,43 @@ export async function agentHome(ctx) {
     return display;
   }
 
-  function mountCards(target,message,display) {
+  function mountCards(target,message,display,autoOpen=false) {
     const tools=createAgentTools(ctx,target);
+    const guide=message.content.mediaGuide;
+    if(guide) {
+      const user=target.messages.find(entry=>entry.requestId===message.content.replyTo);
+      const brief=user?.content.text ?? '';
+      const pictures=new Map((user?.content.pictures ?? []).map(pic=>[pic.id,pic]));
+      for(const match of brief.matchAll(/图[1-9]\d*/gu)) {
+        const pic=target.pictures.find(item=>item.ref===match[0]);
+        if(pic)pictures.set(pic.id,pic);
+      }
+      if(!pictures.size && /这张|上张|上一张|刚才的图/u.test(brief) && target.pictures.length) {
+        const pic=target.pictures.at(-1);pictures.set(pic.id,pic);
+      }
+      const refs=[...pictures.values()];
+      const video=()=>openMediaVideo(ctx,message.requestId,message.content.mediaGuide.selected.prompt,refs.at(-1));
+      mountMediaPicker(display.cards,{ctx,guide,brief,autoOpen,onVideo:video,async onSelect(selected){
+        if(!ctx.active() || target!==thread)throw new Error('请回到原来的对话选择。');
+        let card;
+        if(guide.kind==='image'){
+          const key=await agentStepKey(message.requestId,'chosen-image');
+          const args={...mediaImageArgs(brief,selected.prompt,refs),...guide.imageSettings,prompt:selected.prompt};
+          card=(await tools.perform({id:key,name:'generate_image',arguments:JSON.stringify(args)},key)).card;
+        }
+        await patchEntry(target,message,current=>{
+          if(current.mediaGuide?.selected || current.mediaGuide?.kind!==guide.kind)throw new Error('这组创作方向已变更，请重新打开对话。');
+          return {...current,mediaGuide:{...current.mediaGuide,selected},text:'已选择'+selected.label+'。'+
+            (guide.kind==='image'?'确认下方方案后生成图片。':'可在视频生成页调整参数并确认生成。'),
+            cards:card?[...(current.cards ?? []),card]:current.cards};
+        });
+        if(!ctx.active() || thread!==target)return;
+        paintAgentResult(display.element,message.content);
+        display.cards.replaceChildren();
+        mountCards(target,message,display);
+        if(guide.kind==='video')video();
+      }});
+    }
     for(const card of message.content.cards ?? []) {
       const slot=display.cards.appendChild(document.createElement('div'));
       mountAgentToolCard(slot,{
@@ -164,6 +205,7 @@ export async function agentHome(ctx) {
 
   function refreshActions() {
     const assistant=thread.messages.findLast(message=>message.role==='assistant');
+    idleOrb.moveTo(running?null:shown.get(assistant?.requestId)?.orb);
     for(const [id,display] of shown) {
       const button=display.element.querySelector('[data-agent-regenerate]');
       if(button)button.hidden=busy || id!==assistant?.requestId ||
@@ -255,6 +297,7 @@ export async function agentHome(ctx) {
       signal.throwIfAborted();
       const result=await runTurn(ctx,target,{
         turnId:entry.content.turnId ?? entry.requestId,user,model:entry.content.model ?? controls.selection().selectedModel,
+        mediaKind:entry.content.mediaKind,
         resume,legacyTaskId:entry.content.turnId?undefined:entry.content.taskId,tools:createAgentTools(ctx,target),signal,
         readResults:entry.content.readResults,
         async onRead(id,outcome){
@@ -298,7 +341,7 @@ export async function agentHome(ctx) {
       };
       await patchEntry(target,entry,()=>finalized);
       paintAgentResult(display.element,entry.content);
-      mountCards(target,entry,display);
+      mountCards(target,entry,display,true);
       if(excerpted && user.content.refs?.length) {
         const rendered=shown.get(user.requestId)?.element.querySelector('.agent-reference-list');
         if(rendered && !rendered.querySelector('[data-agent-excerpted]')) {
@@ -362,7 +405,8 @@ export async function agentHome(ctx) {
       input.value='';store.saveInput(target,'');
       renderMessage(target,user);
       await controls.ready;
-      const entry=await store.append(target,'assistant',{text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),model:controls.selection().selectedModel});
+      const entry=await store.append(target,'assistant',{text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),
+        mediaKind:mediaRequestKind(value),model:controls.selection().selectedModel});
       if(ctx.active())await execute(target,{...user,content:{...user.content,refs}},entry);
     } catch(error) {
       if(ctx.active()){status.textContent=describeError(error);busy=false;sync();}
@@ -384,7 +428,8 @@ export async function agentHome(ctx) {
         if((content.cards ?? []).some(card=>card.status!=='pending')) {
           throw new Error('这条回复有已处理的确认操作，请另发一条消息。');
         }
-        return {text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),model:controls.selection().selectedModel};
+        return {text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),
+          mediaKind:mediaRequestKind(user.content.text),model:controls.selection().selectedModel};
       });
       const refs=sources.get(user.requestId) ?? user.content.refs;
       if(ctx.active())await execute(target,{...user,content:{...user.content,refs}},entry);

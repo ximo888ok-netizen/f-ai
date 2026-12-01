@@ -1,14 +1,34 @@
+import { mountOrb } from './vendor-thinking-orbs.js';
+
+const looks={
+  standby:{state:'idle',variant:'blink'},queued:{state:'waiting'},reasoning:{state:'reasoning'},
+  searching:{state:'searching'},working:{state:'working'},retrying:{state:'retrying'},still:{state:'idle'},
+};
 const titles={queued:'等待模型开始',reasoning:'思考中',searching:'正在检索',working:'正在执行',retrying:'连接中断，正在续接'};
 const search=new Set(['search_products','search_knowledge','search_assets']);
+
+function orb(svg,look,size) {
+  let current, handle;
+  function set(next) {
+    if (next===current) return;
+    handle?.destroy();
+    current=next;
+    handle=mountOrb(svg,{...looks[next],size});
+    if (next==='still' || next==='standby') handle.pause();
+  }
+  set(look);
+  return {set,destroy(){handle?.destroy();handle=current=null;}};
+}
 
 export function createThinking(container,{saved,signal}={}) {
   const root=container.appendChild(document.createElement('section'));
   root.className='agent-thinking';
   root.innerHTML='<button type="button" class="agent-thinking-head" aria-expanded="false">'+
-    '<span></span><i aria-hidden="true"></i></button>'+
+    '<svg class="agent-thinking-orb" aria-hidden="true"></svg><span></span><i aria-hidden="true"></i></button>'+
     '<div class="agent-thinking-body" hidden><ol></ol><p></p></div>';
   const head=root.firstElementChild,title=head.querySelector('span'),body=root.lastElementChild;
   const list=body.querySelector('ol'),summary=body.querySelector('p');
+  const icon=orb(head.querySelector('svg'),'still',18);
   const steps=new Map();
   let reasoning=saved?.reasoning ?? '', elapsed=saved?.durationMs ?? 0, failed=saved?.failed ?? '';
   let since=null, timer, phase='queued';
@@ -24,11 +44,11 @@ export function createThinking(container,{saved,signal}={}) {
       since=Date.now();failed='';
       clearInterval(timer);timer=setInterval(render,1000);
     }
-    phase=next;render();
+    phase=next;icon.set(next);render();
   }
   function settle() {
     if (since!==null) {elapsed+=Date.now()-since;since=null;}
-    clearInterval(timer);render();
+    clearInterval(timer);icon.set('still');render();
   }
   function step(value) {
     const current={...(steps.get(value.id) ?? {element:list.appendChild(document.createElement('li'))}),...value};
@@ -58,7 +78,7 @@ export function createThinking(container,{saved,signal}={}) {
     snapshot:()=>({reasoning,durationMs:duration(),...(failed?{failed}:{}),
       steps:[...steps.values()].map(({id,label,state,detail})=>({id,label,state,detail})),
     }),
-    destroy(){clearInterval(timer);signal?.removeEventListener('abort',api.destroy);},
+    destroy(){clearInterval(timer);icon.destroy();signal?.removeEventListener('abort',api.destroy);},
   };
   if (saved) {
     summary.textContent=reasoning;
@@ -67,4 +87,11 @@ export function createThinking(container,{saved,signal}={}) {
   } else activate('queued');
   signal?.addEventListener('abort',api.destroy,{once:true});
   return api;
+}
+
+export function standby(signal) {
+  let active, target;
+  const hide=()=>{active?.destroy();active=null;target=null;};
+  signal?.addEventListener('abort',hide,{once:true});
+  return {hide,moveTo(svg,size=16){if(svg===target)return;hide();if(svg){target=svg;active=orb(svg,'standby',size);}}};
 }

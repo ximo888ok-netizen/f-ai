@@ -3,6 +3,7 @@ import { describeError } from './studio-errors.js';
 import { imageTypes, mainImageCapabilityId, platforms, quickRecipes, sizePresets } from './image-generation/options.js';
 import { deliverImageJob, imageTaskPending, newImageJob, readImageJob, submitImageJob } from './image-generation/jobs.js';
 import { findImages, productMatches, recentDrafts, recentTasks, renderCover, saveDraft, taskStates } from './live-agent-tools.js';
+import { mediaChoiceTool } from './live-agent-media.js';
 
 const text = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const integer = (minimum, maximum, defaultValue) => ({
@@ -19,6 +20,7 @@ const definition = (name, description, properties = {}, required = []) => ({
 });
 
 export const agentTools = [
+  mediaChoiceTool,
   definition('search_products', '按商品名称、SKU 或描述检索。返回可以继续引用的商品编号。', { query: text(160, 0), limit: integer(1, 20, 5) }, ['query']),
   definition('list_tasks', '列出最近的制作任务，可筛选状态。', { state: choice(Object.keys(taskStates)) }),
   definition('list_drafts', '列出最近编辑的拼多多商品草稿。'),
@@ -47,7 +49,7 @@ const writeNames = new Set(['generate_image', 'create_listing_draft', 'resize_im
 function validate(value, schema, key) {
   const fail = () => { throw new Error('工具参数无效：' + key + '。'); };
   if (schema.type === 'array') {
-    if (!Array.isArray(value) || value.length > schema.maxItems || (schema.uniqueItems && new Set(value).size !== value.length)) return fail();
+    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0) || value.length > schema.maxItems || (schema.uniqueItems && new Set(value).size !== value.length)) return fail();
     return value.map(item => validate(item, schema.items, key));
   }
   if (schema.type === 'integer') {
@@ -338,6 +340,7 @@ export function createAgentTools(ctx, thread) {
     definitions: agentTools,
     async perform(call, operationId) {
       const args = parseAgentTool(call);
+      if (call.name === mediaChoiceTool.name) return { kind: 'choice', directions: args, model: '{"status":"awaiting_selection"}' };
       if (!writeNames.has(call.name)) return readTool(ctx, thread, call.name, args);
       const card = await writeCard(ctx, thread, call, args, operationId);
       return { kind: 'write', card, model: JSON.stringify({ status: 'awaiting_confirmation' }) };

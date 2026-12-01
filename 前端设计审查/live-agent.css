@@ -73,6 +73,24 @@
 .agent-message-actions button[hidden] { display: none; }
 .agent-message-results .agent-results:empty { display: none; }
 .agent-thinking { margin: 4px 0 8px; }
+.agent-heading h1 { display: inline-flex; align-items: center; gap: .35em; }
+.agent-title-orb, .agent-author-orb, .agent-thinking-orb { flex: none; color: var(--ink); }
+.agent-author-orb { width: 16px; height: 16px; margin-inline-end: 6px; vertical-align: -3px; }
+.agent-author-orb:empty { display: none; }
+.agent-media-trigger { margin-block: 6px; }
+.agent-media-selected { margin: 4px 0 8px; color: var(--sub); }
+.ui-dialog.agent-media-picker { width: min(32rem, calc(100vw - 2rem)); max-height: min(86vh, 45rem); overflow: auto; }
+.agent-media-picker .media-availability, .agent-media-picker .media-guide-note { margin: 0 0 .7rem; color: var(--sub); font-size: .86rem; }
+.media-directions { display: grid; gap: .5rem; }
+.media-directions button { display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem .85rem; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: var(--control-radius); text-align: start; cursor: pointer; }
+.media-directions button:is(:hover,:focus-visible), .media-directions button[aria-expanded="true"] { border-color: var(--sub); background: var(--tab); }
+.media-directions b { min-width: 1.45rem; font-variant-numeric: tabular-nums; color: var(--sub); }
+.media-directions strong, .media-directions small { display: block; overflow-wrap: anywhere; }
+.media-directions small { margin-block-start: .2rem; color: var(--sub); line-height: 1.45; }
+.media-custom:not([hidden]) { display: grid; gap: .65rem; margin-block-start: .75rem; }
+.media-custom textarea { display: block; width: 100%; margin-top: .35rem; }
+.media-custom button { justify-self: end; }
+.agent-media-picker [data-media-error]:empty { display: none; }
 .agent-thinking[hidden], .agent-thinking-body[hidden] { display: none; }
 .agent-thinking-head { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px; border: 0;
   border-radius: var(--control-radius); background: transparent; color: var(--sub); font: inherit; font-size: var(--caption-size); cursor: pointer; }

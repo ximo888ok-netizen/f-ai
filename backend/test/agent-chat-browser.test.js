@@ -37,8 +37,9 @@ test('new task streams reasoning and commerce results, confirms image writes, an
           return {type:'text',text:'',toolCalls:[{id:'lookup-tote',name:'search_products',arguments:'{"query":"托特包","limit":5}'}]};
         }
         if(question.includes('两张白底')){
-          return {type:'text',text:'待确认生图。',toolCalls:[{id:'make-image',name:'generate_image',arguments:JSON.stringify({
-            prompt:'给测试托特包拍白底商品正视图',imageType:'白底图',platform:'淘宝/天猫',size:'1024x1024',count:2,referenceImages:[],
+          return {type:'text',text:'',toolCalls:[{id:'image-directions',name:'suggest_media_directions',arguments:JSON.stringify({
+            kind:'image',labels:['托特包正面','提手细节','侧面轮廓'],
+            directions:['给测试托特包拍白底商品正视图','白底展示托特包的提手细节','白底展示托特包的侧面轮廓'],
           })}]};
         }
         if(question.includes('最近失败任务')){
@@ -102,6 +103,10 @@ test('new task streams reasoning and commerce results, confirms image writes, an
   assert.equal(await answer().locator('[data-agent-cost]').innerText(),'本轮消耗 4 积分');
 
   await send('给第一款做两张白底主图');
+  const choices=page.getByRole('dialog',{name:'选择图片创作方向'});
+  await choices.getByRole('button',{name:/托特包正面/}).waitFor();
+  assert.equal(events.length,0);
+  await choices.getByRole('button',{name:/托特包正面/}).click();
   const card=page.locator('.agent-tool-card').filter({hasText:'生成商品图'});
   try {await card.getByRole('button',{name:'生成',exact:true}).waitFor();}
   catch(error){t.diagnostic(await log.innerText());t.diagnostic(await page.locator('.agent-status').innerText());throw error;}

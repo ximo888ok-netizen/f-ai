@@ -42,14 +42,14 @@ function references(tasks, states) {
       notice('暂无视频任务。')) + link('查看任务记录', 'tasks') + '</section></aside>';
 }
 
-export function videoPromptView(tasks, states) {
+export function videoPromptView(tasks, states, initialPrompt = '') {
   return '<div class="video-prompt" data-video-prompt><div class="video-prompt-heading"><h3>描述你想拍的视频</h3>' +
     '<div class="video-mode" role="group" aria-label="成片方式">' +
     '<button type="button" class="smallbtn" data-video-mode="direct" aria-pressed="true">直接生成</button>' +
     '<button type="button" class="smallbtn" data-video-mode="plan" aria-pressed="false">智能编导</button></div></div>' +
     '<div class="video-prompt-grid"><form class="video-composer" data-form="video-prompt">' +
     '<label class="video-prompt-input">创作提示词<textarea name="prompt" rows="5" maxlength="4000" required ' +
-    'placeholder="写下场景、主体和镜头动作。例如：从窗边的晨光移向桌上的杯子，慢慢推近杯口。"></textarea></label>' +
+    'placeholder="写下场景、主体和镜头动作。例如：从窗边的晨光移向桌上的杯子，慢慢推近杯口。">' + h(initialPrompt) + '</textarea></label>' +
     '<div class="video-prompt-meta"><div data-video-asset></div><span class="live-muted" data-video-count></span></div>' +
     '<input type="file" data-video-file accept=".png,.jpg,.jpeg" hidden>' + toolbar() +
     '<section class="video-plan" data-video-plan hidden><label>成片方案<textarea rows="5" data-video-plan-text></textarea></label>' +

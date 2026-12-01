@@ -31,7 +31,7 @@ function fixture(api) {
 }
 
 test('tool declarations reject unknown keys, invalid values, and fabricated asset IDs', async () => {
-  assert.equal(agentTools.length, 11);
+  assert.equal(agentTools.length, 12);
   for (const tool of agentTools) assert.equal(tool.parameters.additionalProperties, false);
   for (const call of [
     toolCall('search_products', { query: '', limit: '2' }),

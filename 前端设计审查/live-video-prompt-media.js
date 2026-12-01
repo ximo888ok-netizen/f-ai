@@ -5,13 +5,14 @@ import { describeError } from './studio-errors.js';
 const isImage = asset => ['image/png', 'image/jpeg'].includes(asset.mediaType);
 const hasConsent = asset => asset.consentReference && Date.parse(asset.consentExpiresAt) > Date.now();
 
-export function bindVideoMedia(ctx, root, assets, { inputType, setInputType, change, report, locked }) {
+export function bindVideoMedia(ctx, root, assets, { inputType, setInputType, change, report, locked, initialImageId }) {
   const library = root.querySelector('[data-video-library]');
   const card = root.querySelector('[data-video-asset]');
   const picker = root.querySelector('[data-video-file]');
   const upload = root.querySelector('[data-video-upload]');
   const panel = root.querySelector('#video-media');
-  let asset, uploading = false;
+  let asset = initialImageId ? assets.find(entry => entry.id === initialImageId && isImage(entry)) : undefined;
+  let uploading = false;
 
   function render() {
     const type = inputType();

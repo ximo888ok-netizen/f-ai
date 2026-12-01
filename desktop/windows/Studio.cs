@@ -148,11 +148,15 @@ internal sealed class StudioWindow : Form
         var environment = await CoreWebView2Environment.CreateAsync(null, profile, null);
         if (IsDisposed) return;
         await web.EnsureCoreWebView2Async(environment);
-        var refresh = Path.Combine(Program.State, "desktop-ui-0.3.5");
-        if (!IsDisposed && !File.Exists(refresh))
+        var manifest = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "build-info.json");
+        var revision = File.Exists(manifest) ? System.Text.RegularExpressions.Regex.Match(
+            File.ReadAllText(manifest), @"""sourceCommit""\s*:\s*""([a-f0-9]{40})""").Groups[1].Value : "";
+        if (revision.Length == 0) revision = Application.ProductVersion;
+        var refresh = Path.Combine(Program.State, "desktop-ui-revision");
+        if (!IsDisposed && (!File.Exists(refresh) || File.ReadAllText(refresh) != revision))
         {
             await web.CoreWebView2.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
-            File.WriteAllText(refresh, "0.3.5");
+            File.WriteAllText(refresh, revision);
         }
         RecordTiming("webview-ready");
     }

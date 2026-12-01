@@ -7,11 +7,13 @@ import { bindVideoMedia } from './live-video-prompt-media.js';
 import { videoInputs, videoLimits, videoPlanInput, videoSkills, videoTaskInput, videoTemplates } from './live-video-prompt-options.js';
 import { videoModelOptions, videoPromptView } from './live-video-prompt-view.js';
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
+import { takeMediaVideo } from './live-agent-media.js';
 
 export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, states) {
   const [directory, assets] = await Promise.all([ctx.api('/v1/models'), ctx.all('/v1/assets')]);
   if (!ctx.active()) return;
-  ctx.html(videoPromptView(tasks, states));
+  const incoming = takeMediaVideo(ctx);
+  ctx.html(videoPromptView(tasks, states, incoming?.prompt));
   const root = document.querySelector('[data-video-prompt]');
   const form = root.querySelector('form');
   const find = selector => root.querySelector(selector);
@@ -26,7 +28,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
   const activeModel = () => directory.items.find(model => model.id === modelId);
   const activeCapability = () => plugin?.capabilities.find(capability => capability.id === videoInputs[type].capabilityId);
   const isAvailable = (key = type) => plugin?.enabled && plugin.capabilities.some(cap => cap.id === videoInputs[key].capabilityId && cap.available);
-  let mode = 'direct', type = 'text', modelId, planned, busy = false;
+  let mode = 'direct', type = incoming?.imageId ? 'frame' : 'text', modelId, planned, busy = false;
   let planKey = retryKey();
   const submitKey = retryKey();
 
@@ -92,6 +94,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
   }
 
   const media = bindVideoMedia(ctx, root, assets, {
+    initialImageId: incoming?.imageId,
     inputType: () => type, setInputType, change: preserveStatus => {
       const previous = find('[data-video-status]').textContent;
       media.render();
@@ -199,6 +202,10 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
     setInputType(isAvailable(type) ? type : Object.keys(videoInputs).find(isAvailable) ?? 'text');
   }
   updateInputModes();
+  if (incoming?.imageId && !media.selected()) {
+    const status = find('[data-video-status]').textContent;
+    report([status, '参考图未带入。可在支持首帧图的视频服务中重新选择素材。'].filter(Boolean).join(' '));
+  }
   onModelAdded(ctx, (items, catalog) => {
     directory.items = items;
     plugin = catalog.items.find(p => p.id === 'video');
