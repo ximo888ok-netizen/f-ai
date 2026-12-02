@@ -1,0 +1,21 @@
+{
+  "version": "0.3.5",
+  "snapshot": "694207f55f96125b0296630d88bec70330de2939",
+  "publicFiles": 228,
+  "imageSkillCount": 30,
+  "chatSkillCall": "passed",
+  "assets": "asset navigation and filters passed",
+  "videoSkillCount": 12,
+  "knowledge": "sidebar opens knowledge center directly",
+  "workspaceMaterials": "AI assets, upload form, return navigation and old bookmarks passed",
+  "materials": "three materials × two styles, native switch geometry, original six actions and circular send passed",
+  "service": "healthy and ready",
+  "desktopLogin": "passed",
+  "imageModes": [
+    "quick",
+    "advanced",
+    "agent"
+  ],
+  "unifiedAdmin": "overview and customers passed (test-scoped operator)",
+  "pageErrors": []
+}

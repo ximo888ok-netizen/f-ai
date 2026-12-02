@@ -1,0 +1,1550 @@
+[
+  {
+    "key": "1366-glass-white",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(24, 32, 43)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(70, 81, 95)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(24, 32, 43)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(24, 32, 43)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(94, 104, 117)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 13.4,
+      "scope": 6.71,
+      "nav": 7.27,
+      "starter": 7.72,
+      "suggestion": 15.59,
+      "account": 16.4,
+      "role": 5.66
+    }
+  },
+  {
+    "key": "1366-glass-gray",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(243, 246, 250)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 210, 221)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 246, 250)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 246, 250)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 177, 191)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 11.04,
+      "scope": 8.32,
+      "nav": 8.23,
+      "starter": 7.75,
+      "suggestion": 11.06,
+      "account": 10.44,
+      "role": 5.21
+    }
+  },
+  {
+    "key": "1366-glass-dark",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(242, 245, 249)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(195, 203, 214)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(242, 245, 249)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(242, 245, 249)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(152, 163, 178)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 15.91,
+      "scope": 11.06,
+      "nav": 10.86,
+      "starter": 10.54,
+      "suggestion": 15.79,
+      "account": 15.13,
+      "role": 6.47
+    }
+  },
+  {
+    "key": "1366-pro-white",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(23, 25, 29)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(82, 90, 101)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(23, 25, 29)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(23, 25, 29)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(98, 106, 118)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 15.11,
+      "scope": 6.19,
+      "nav": 6.74,
+      "starter": 6.8,
+      "suggestion": 17.02,
+      "account": 17.6,
+      "role": 5.47
+    }
+  },
+  {
+    "key": "1366-pro-gray",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(243, 243, 243)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 201, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 243, 243)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 243, 243)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 166, 171)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 12.63,
+      "scope": 8.79,
+      "nav": 8.33,
+      "starter": 8.09,
+      "suggestion": 12.09,
+      "account": 11.54,
+      "role": 5.28
+    }
+  },
+  {
+    "key": "1366-pro-dark",
+    "text": {
+      "heading": {
+        "x": 401,
+        "y": 231.796875,
+        "width": 223.390625,
+        "height": 40,
+        "color": "rgb(245, 245, 245)",
+        "font": "32.101px"
+      },
+      "scope": {
+        "x": 401,
+        "y": 278.9375,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(204, 204, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 436,
+        "y": 332.9375,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 428,
+        "y": 558.9375,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(245, 245, 245)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 699.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(245, 245, 245)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 717.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(163, 163, 163)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 907.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1146,
+      "y": 474.9375,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1366,
+    "windowWidth": 1366,
+    "windowHeight": 768,
+    "contrast": {
+      "heading": 16.36,
+      "scope": 11.45,
+      "nav": 11.06,
+      "starter": 10.95,
+      "suggestion": 16.13,
+      "account": 15.63,
+      "role": 6.76
+    }
+  },
+  {
+    "key": "1536-glass-white",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(24, 32, 43)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(70, 81, 95)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(24, 32, 43)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(24, 32, 43)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(94, 104, 117)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 13.42,
+      "scope": 6.75,
+      "nav": 7.32,
+      "starter": 7.72,
+      "suggestion": 15.59,
+      "account": 16.4,
+      "role": 5.66
+    }
+  },
+  {
+    "key": "1536-glass-gray",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(243, 246, 250)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 210, 221)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 246, 250)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 246, 250)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 177, 191)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 11.15,
+      "scope": 8.22,
+      "nav": 8.23,
+      "starter": 7.75,
+      "suggestion": 11.06,
+      "account": 10.44,
+      "role": 5.21
+    }
+  },
+  {
+    "key": "1536-glass-dark",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(242, 245, 249)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(195, 203, 214)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(242, 245, 249)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(242, 245, 249)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(152, 163, 178)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 16.08,
+      "scope": 11.06,
+      "nav": 10.86,
+      "starter": 10.54,
+      "suggestion": 15.79,
+      "account": 15.13,
+      "role": 6.47
+    }
+  },
+  {
+    "key": "1536-pro-white",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(23, 25, 29)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(82, 90, 101)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(23, 25, 29)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(23, 25, 29)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(98, 106, 118)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 15.14,
+      "scope": 6.19,
+      "nav": 6.74,
+      "starter": 6.8,
+      "suggestion": 17.02,
+      "account": 17.6,
+      "role": 5.47
+    }
+  },
+  {
+    "key": "1536-pro-gray",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(243, 243, 243)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 201, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 243, 243)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 243, 243)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 166, 171)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 12.67,
+      "scope": 8.81,
+      "nav": 8.33,
+      "starter": 8.09,
+      "suggestion": 12.09,
+      "account": 11.54,
+      "role": 5.28
+    }
+  },
+  {
+    "key": "1536-pro-dark",
+    "text": {
+      "heading": {
+        "x": 486,
+        "y": 241.390625,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(245, 245, 245)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 486,
+        "y": 293.296875,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(204, 204, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 521,
+        "y": 347.296875,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 513,
+        "y": 573.296875,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(245, 245, 245)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 795.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(245, 245, 245)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 813.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(163, 163, 163)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1077.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1231,
+      "y": 489.296875,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1536,
+    "windowWidth": 1536,
+    "windowHeight": 864,
+    "contrast": {
+      "heading": 16.51,
+      "scope": 11.46,
+      "nav": 11.06,
+      "starter": 10.95,
+      "suggestion": 16.13,
+      "account": 15.63,
+      "role": 6.76
+    }
+  },
+  {
+    "key": "1920-glass-white",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(24, 32, 43)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(70, 81, 95)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(70, 81, 95)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(24, 32, 43)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(24, 32, 43)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(94, 104, 117)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 13.4,
+      "scope": 6.75,
+      "nav": 7.27,
+      "starter": 7.72,
+      "suggestion": 15.59,
+      "account": 16.4,
+      "role": 5.66
+    }
+  },
+  {
+    "key": "1920-glass-gray",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(243, 246, 250)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 210, 221)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 210, 221)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 246, 250)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 246, 250)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 177, 191)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 11.33,
+      "scope": 8.21,
+      "nav": 8.23,
+      "starter": 7.73,
+      "suggestion": 10.93,
+      "account": 10.44,
+      "role": 5.21
+    }
+  },
+  {
+    "key": "1920-glass-dark",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(242, 245, 249)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(195, 203, 214)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(195, 203, 214)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(242, 245, 249)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(242, 245, 249)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(152, 163, 178)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 16.08,
+      "scope": 11.05,
+      "nav": 10.86,
+      "starter": 10.44,
+      "suggestion": 15.65,
+      "account": 15.13,
+      "role": 6.47
+    }
+  },
+  {
+    "key": "1920-pro-white",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(23, 25, 29)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(82, 90, 101)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(82, 90, 101)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(23, 25, 29)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(23, 25, 29)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(98, 106, 118)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 15.14,
+      "scope": 6.19,
+      "nav": 6.74,
+      "starter": 6.8,
+      "suggestion": 17.02,
+      "account": 17.6,
+      "role": 5.47
+    }
+  },
+  {
+    "key": "1920-pro-gray",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(243, 243, 243)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(201, 201, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(201, 201, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(243, 243, 243)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(243, 243, 243)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(166, 166, 171)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 12.67,
+      "scope": 8.79,
+      "nav": 8.33,
+      "starter": 8.09,
+      "suggestion": 12.09,
+      "account": 11.54,
+      "role": 5.28
+    }
+  },
+  {
+    "key": "1920-pro-dark",
+    "text": {
+      "heading": {
+        "x": 678,
+        "y": 263,
+        "width": 250.53125,
+        "height": 45,
+        "color": "rgb(245, 245, 245)",
+        "font": "36px"
+      },
+      "scope": {
+        "x": 678,
+        "y": 314.90625,
+        "width": 175.109375,
+        "height": 17,
+        "color": "rgb(204, 204, 204)",
+        "font": "14px"
+      },
+      "nav": {
+        "x": 66,
+        "y": 197,
+        "width": 39.21875,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "starter": {
+        "x": 713,
+        "y": 368.90625,
+        "width": 52,
+        "height": 16,
+        "color": "rgb(204, 204, 204)",
+        "font": "13px"
+      },
+      "suggestion": {
+        "x": 705,
+        "y": 594.90625,
+        "width": 127.015625,
+        "height": 17,
+        "color": "rgb(245, 245, 245)",
+        "font": "14px"
+      },
+      "account": {
+        "x": 78,
+        "y": 1011.515625,
+        "width": 77.390625,
+        "height": 16,
+        "color": "rgb(245, 245, 245)",
+        "font": "13px"
+      },
+      "role": {
+        "x": 78,
+        "y": 1029.40625,
+        "width": 116.96875,
+        "height": 15,
+        "color": "rgb(163, 163, 163)",
+        "font": "12px"
+      }
+    },
+    "track": {
+      "x": 1461.671875,
+      "y": 24,
+      "width": 122,
+      "height": 36
+    },
+    "slotFont": "13px",
+    "send": {
+      "x": 1423,
+      "y": 510.90625,
+      "width": 36,
+      "height": 36
+    },
+    "pageWidth": 1920,
+    "windowWidth": 1920,
+    "windowHeight": 1080,
+    "contrast": {
+      "heading": 16.51,
+      "scope": 11.46,
+      "nav": 11.06,
+      "starter": 10.95,
+      "suggestion": 16.13,
+      "account": 15.63,
+      "role": 6.76
+    }
+  }
+]

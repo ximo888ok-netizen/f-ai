@@ -1,5 +1,7 @@
 # 影棚双色温视觉系统实施计划
 
+实施记录已归档。任务 1–12 在已交付测试版的代码上完成，兼容入口和材质开关沿用实装版本。应用版本为 `694207f`，测试结果、前后截图和实际取色见[视觉验收记录](../../studio-ui-review/2026-12-03-studio-light/README.md)。下文保留审定时的步骤与示例。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 在不改信息架构、不新增第三套风格、不动顶栏黑/灰/白材质切换的前提下，把工作台与商家后台从单一冷灰蓝升级为「冷中性底 + 日光蓝行动 + 钨丝橙品牌 + 功能色图标」的耐看视觉系统。
