@@ -34,10 +34,8 @@
   color: var(--ink);
 }
 .platform-menu > button { justify-self: start; }
-.platform-operator { display: grid; gap: 2px; padding: 0 4px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.platform-operator small { color: var(--sub); }
-#platformNav { display: grid; gap: 3px; }
-#studio #platformNav a {
+#platformPrimary { display: grid; gap: 3px; }
+#studio #platformPrimary a {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -50,12 +48,12 @@
   font-weight: 550;
   text-decoration: none;
 }
-#platformNav .studio-icon { flex: 0 0 16px; width: 16px; height: 16px; }
-#studio #platformNav a:is([aria-current],:hover), #studio .platform-tabs a[aria-current] {
-  color: var(--accent);
+#platformPrimary .studio-icon { flex: 0 0 16px; width: 16px; height: 16px; }
+#studio #platformPrimary a:is([aria-current],:hover), #studio .platform-tabs a[aria-current] {
+  color: var(--text-primary, var(--ink));
   background: var(--studio-inset);
   border-color: var(--line-strong);
-  font-weight: 650;
+  font-weight: 600;
 }
 .platform-tools, .platform-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-start; align-items: center; }
 .platform-breadcrumb, .platform-tabs { margin-bottom: 16px; }
@@ -122,10 +120,9 @@
 @media (max-width: 820px) {
   .platform-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 12px; }
   .platform-menu { position: static; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px; }
-  .platform-operator { border: 0; padding: 0; }
-  #platformNav { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(3,minmax(0,1fr)); }
-  #studio #platformNav a { justify-content: center; padding: 6px 4px; }
-  #platformContent :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),
+  #platformPrimary { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #studio #platformPrimary a { justify-content: center; padding: 6px 4px; }
+  .platform-app :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),
   .platform-menu > button, .platform-policy-dialog .ui-dialog-footer button { min-height: 42px; }
   .platform-tabs a { flex: 0 1 auto; }
 }

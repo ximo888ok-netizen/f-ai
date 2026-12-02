@@ -1,67 +1,61 @@
-import { merchantLabels, workbenchLabels } from './studio-nav-labels.js';
-import { h } from './live-ui.js';
+import { h, link } from './live-ui.js';
+import { studioFeatureDirectory } from './studio-feature-directory.js';
 import { formShortcut, sectionTitle } from './merchant-ui.js';
 import { bindShopPane, shopPane } from './desk-shops.js';
 
-// Each destination opens with the signed-in operator’s workspace and permissions.
-export const workbenchAreas = [
-  ['工作台与工具', 'features', '企业开关和试用范围', [
-    ['home',workbenchLabels.home], ['desk','生产工作台'], ['library',workbenchLabels.aiAssets], ['assets','工作区素材'], ['manager',workbenchLabels.manager], ['create','创作台']]],
-  ['任务与模型', 'activity', '成员用量与执行状态', [
-    ['chat/new',workbenchLabels.chat], ['models','模型对话'], ['models/voice','语音模型'], ['tasks',workbenchLabels.tasks]]],
-  ['计划执行', 'schedules', '查企业定时任务和派发结果', [['schedules','我的定时任务']]],
-  ['图片与视频', 'models', '模型接入与可用参数', [
-    ['desk/image','快速生图'], ['desk/image/advanced','高级生图'], ['desk/image/agent','Agent 生图'],
-    ['desk/video','提示词成片'], ['desk/video/quick','智能快创'], ['desk/video/director','智能导演'],
-    ['media','图片处理'], ['media/storyboards','视频分镜'], ['media/video','视频导出'], ['psd','分层设计']]],
-  ['内容与技能', 'library', '企业专家、专家团和技能', [
-    ['capabilities',workbenchLabels.capabilities], ['capabilities/skills','技能库'], ['capabilities/skills/image','商品图片技能'], ['capabilities/skills/video','商品视频技能'], ['skills','技能运行'], ['desk/copywriting','电商文案'], ['copy-drafts','我的文案草稿']]],
-  ['平台文案规范', 'copy-review', '设置规范并校验', [['copy-review','文案校验']]],
-  ['知识库', 'knowledge', '企业知识及成员授权', [
-    ['resources',workbenchLabels.resources], ['resources/manage','知识库管理'], ['resources/memory/personal','个人记忆']]],
-  ['素材权利', 'rights', '处理企业素材通知', [['rights','素材权利通知']]],
-  ['店铺与台账', 'commerce', '经营数据与台账', [
-    ['shops','店铺运营'], ['commerce',workbenchLabels.commerce]]],
-  ['经营测算', 'roi', '计算投放收益', [['roi','收益测算']]],
-  ['商品资料', 'products', '管理商品与分类', [['products','商品档案'], ['products/categories','商品分类'],
-    ['products/transfers','导入与导出']]],
-  ['商品草稿交审', 'draft-reviews', '审核已提交的商品资料', [['drafts',workbenchLabels.drafts], ['drafts/quality','草稿检查']]],
-  ['客服接待', 'customer', '接待与快捷话术', [['customer',workbenchLabels.customer], ['customer/replies','快捷话术']]],
-  ['消息与连接', 'connections', '企业连接与服务状态', [
-    ['capabilities/connections','工作台连接器'], ['cloud-assets','网盘备份'], ['inbox','我的消息']]],
-  ['飞书接待', 'feishu', '查看消息与回复结果', [['feishu','飞书消息']]],
-  ['成员与项目', 'projects', '项目授权与成员协作', [
-    ['team',workbenchLabels.team], ['projects','我的项目']]],
-  ['账号与积分', 'credits', '成员额度与积分流水', [
-    ['account',workbenchLabels.account], ['settings',workbenchLabels.settings]]],
-  ['成员反馈', 'feedback', '处理成员反馈', [['settings/feedback','意见反馈']]],
-];
+const ownershipNames={'workspace-config':'企业配置','shared-business':'企业共享业务',personal:'成员私有',submitted:'主动交审或共享'};
+const legacy=new Set(['data','data/files','image-plans']);
+const frequent=['desk/image','desk/video','models','team','resources','projects','settings/feedback','library','assets','inbox','drafts'];
+const visibleEntries=studioFeatureDirectory.filter(e=>!legacy.has(e.route)).sort((a,b)=>{
+  const rank=e=>frequent.includes(e.route)?frequent.indexOf(e.route):frequent.length;return rank(a)-rank(b);
+});
+const unavailable=(result)=>result.status==='rejected' ?
+  (result.reason?.status===403?'无权限读取': '读取失败，可重新读取') : '未返回此功能组';
+
+function featureState(entry, policies, catalog) {
+  if(!entry.pluginId)return '';
+  const policy=policies.status==='fulfilled' && policies.value.items.find(p=>p.id===entry.pluginId);
+  const plugins=catalog.status==='fulfilled' ? [...catalog.value.items,catalog.value.models] : [];
+  const group=plugins.find(p=>p?.id===entry.pluginId);
+  const capabilities=group?.capabilities.filter(c=>!entry.capabilityId || c.id===entry.capabilityId);
+  const usable=capabilities?.filter(c=>c.available).length;
+  const gate=policy?(policy.platformDisabled?'平台已暂停':policy.enabled?(policy.mode==='trial'?'企业试用':'企业开启'):'企业停用'):unavailable(policies);
+  const setup=policy?(policy.provisioned?'组内有已配置服务':'组内服务未配置'):unavailable(policies);
+  const member=!group?unavailable(catalog):(!group.enabled?'当前账号未开放':!capabilities.length?'未登记能力':
+    entry.capabilityId?(usable?'该能力可用':'该能力不可用'):'组内 '+usable+'/'+capabilities.length+' 项可用');
+  return '<dl class="governance-state">'+[['企业策略',gate],['服务配置',setup],['当前账号',member]].map(([k,v])=>
+    '<div><dt>'+k+'</dt><dd>'+h(v)+'</dd></div>').join('')+'</dl>';
+}
 
 export async function workbenchPage(ctx) {
-  ctx.html(sectionTitle(merchantLabels.workbench, ctx.workspace.name) +
-    '<div class="merchant-directory-search"><label class="merchant-surface-search">查找工具<input type="search" placeholder="例如：视频、客服、积分" data-surface-search></label>' +
-    '<button type="button" class="smallbtn" data-clear-search hidden>清除搜索</button></div>' +
-    '<div class="merchant-surfaces">' + workbenchAreas.map(([name, route, action, pages]) =>
-      '<section class="card live-panel" data-surface-group><div class="merchant-surface-title"><h2>' + h(name) + '</h2><a class="smallbtn" href="#' + route + '">' +
-      h(action) + '</a></div><nav class="live-row" aria-label="' + h(name) + '">' +
-      pages.map(([id,label]) => '<a href="/#' + h(id) + '" class="plain smallbtn">' + h(label) + '</a>').join('') +
-      '</nav></section>').join('') + '</div><p data-empty-search role="status" hidden>未找到匹配的工具。</p>');
-  const root = document.querySelector('#merchantContent');
-  const search = root.querySelector('[data-surface-search]');
-  const reset = root.querySelector('[data-clear-search]');
-  search.addEventListener('input', () => {
-    const term = search.value.trim().toLocaleLowerCase();
-    reset.hidden = !search.value;
-    const groups = [...root.querySelectorAll('[data-surface-group]')];
-    for (const group of groups) {
-      const wholeGroup = group.querySelector('.merchant-surface-title').textContent.toLocaleLowerCase().includes(term);
-      const links = [...group.querySelectorAll('nav a')];
-      for (const link of links) link.hidden = !wholeGroup && !link.textContent.toLocaleLowerCase().includes(term);
-      group.hidden = links.every(link => link.hidden);
-    }
-    root.querySelector('[data-empty-search]').hidden = groups.some(group => !group.hidden);
-  });
-  reset.onclick = () => { search.value = ''; search.dispatchEvent(new Event('input')); search.focus(); };
+  const [policies,catalog]=await Promise.allSettled([ctx.api('/v1/merchant/features'),ctx.api('/v1/plugins')]);
+  if(!ctx.active())return;
+  ctx.html(sectionTitle('前台功能查找','核对数据归属和管理范围，或以当前账号打开前台。')+
+    '<div class="merchant-directory-search"><label>查找功能<input type="search" data-surface-search placeholder="例如：生图、反馈、个人记忆"></label>'+
+    '<label>数据归属<select data-ownership><option value="">全部</option>'+
+    Object.entries(ownershipNames).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+
+    '</select></label><button type="button" class="smallbtn" data-dir-retry>重新读取</button></div>'+
+    '<p data-dir-status role="status"></p><div data-feature-results></div><div class="live-row" data-dir-paging></div>');
+  const root=document.querySelector('#merchantContent'), search=root.querySelector('[data-surface-search]'),owner=root.querySelector('[data-ownership]');
+  let offset=0;
+  function draw(){
+    if(!ctx.active())return;
+    const q=search.value.trim().toLowerCase(),size=12;
+    const matches=visibleEntries.filter(e=>(!owner.value||e.ownership===owner.value)&&
+      (!q||[e.label,e.route,e.managementDescription,ownershipNames[e.ownership]].join(' ').toLowerCase().includes(q)));
+    root.querySelector('[data-dir-status]').textContent=matches.length?'共 '+matches.length+' 项 · 第 '+(offset/size+1)+' 页':'没有匹配的功能。';
+    root.querySelector('[data-feature-results]').innerHTML=matches.slice(offset,offset+size).map(e=>
+      '<article class="card governance-feature"><div><h2>'+h(e.label)+'</h2><small>'+ownershipNames[e.ownership]+'</small></div><p>'+h(e.managementDescription)+'</p>'+
+      featureState(e,policies,catalog)+'<div class="live-row">'+(e.managementRoute?link('前往管理',
+        e.managementRoute==='features' && e.pluginId?'features/'+e.pluginId:e.managementRoute):'')+
+      '<a class="smallbtn" href="/#'+h(e.route)+'" aria-label="'+h(e.label)+'">在我的工作台打开</a></div></article>').join('');
+    root.querySelector('[data-dir-paging]').innerHTML=(offset?'<button class="smallbtn" type="button" data-shift="-12">上一页</button>':'')+
+      (offset+size<matches.length?'<button class="smallbtn" type="button" data-shift="12">下一页</button>':'');
+  }
+  const reset=()=>{offset=0;draw();};
+  search.addEventListener('input',reset);owner.addEventListener('change',reset);
+  root.querySelector('[data-dir-paging]').onclick=e=>{const button=e.target.closest('[data-shift]');if(button){offset+=Number(button.dataset.shift);draw();}};
+  ctx.click('dir-retry',ctx.reload);draw();
 }
 
 export async function shopsPage(ctx) {

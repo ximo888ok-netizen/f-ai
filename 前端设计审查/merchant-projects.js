@@ -1,6 +1,7 @@
 import { confirmDialog } from './live-ui.js';
 import { action, date, field, form, grid, h, input, item, link, list, panel, path, select } from './live-ui.js';
 import { badge, filterActions, formShortcut, listPage, paging, rowActions, sectionTitle, table } from './merchant-ui.js';
+import { mountMerchantMemberPicker } from './merchant-member-picker.js';
 
 const projectName = value => field('项目名称', input('name', 'required maxlength="120" value="' + h(value ?? '') + '"'));
 
@@ -29,22 +30,40 @@ export async function projectsPage(ctx) {
 
 async function projectPage(ctx, id) {
   const endpoint = '/v1/projects/' + path(id);
-  const [project, members, roster] = await Promise.all([
-    ctx.api(endpoint), ctx.all(endpoint + '/members'), ctx.all('/v1/members?state=active&role=member'),
-  ]);
-  const granted = new Set(members.map(member => member.id));
-  const eligible = roster.filter(member => !granted.has(member.id));
+  const grantsUrl = endpoint + '/members';
+  const [project, grants] = await Promise.all([ctx.api(endpoint), listPage(ctx, grantsUrl, 0)]);
+  if (!ctx.active()) return;
   const archived = Boolean(project.archivedAt);
-  const access = !archived && eligible.length
-    ? form('grant', field('授予访问', select('memberId', eligible.map(member => [member.id, member.displayName + ' · ' + member.email]))), '授权')
-    : '';
+  const access = archived ? '' : form('grant', '<fieldset><legend>授予访问</legend><div data-member-picker></div></fieldset>', '授权');
   ctx.html(sectionTitle(project.name, archived ? '已归档 · ' + date(project.archivedAt) : '创建于 ' + date(project.createdAt),
     link('返回项目清单', 'projects')) + grid(
     panel('项目设置', form('rename', projectName(project.name), '保存名称') +
       rowActions(action(archived ? '恢复项目' : '归档项目', 'archive'))),
-    panel('已授权成员', list(members, member => item(member.displayName, '', badge(member.state) +
-      rowActions(action('撤销访问', 'revoke-access', member.id))), '暂无单独授权的成员。') + access),
+    panel('已授权成员', '<div data-project-grants></div>' + access),
   ));
+  showProjectGrants(ctx, grantsUrl, grants);
+  if (!archived) {
+    const root = document.querySelector('#merchantContent [data-form=grant] [data-member-picker]');
+    const picker = mountMerchantMemberPicker({ root, ctx, role: 'member', maxSelected: 1,
+      async findGranted(members, signal) {
+        const query = new URLSearchParams({ limit: members.length });
+        for (const member of members) query.append('ids', member.id);
+        const { items } = await ctx.api(grantsUrl + '?' + query, { signal });
+        return new Set(items.map(member => member.id));
+      },
+    });
+    ctx.form('grant', async () => {
+      const [id] = picker.getSelectedIds();
+      if (!id) throw new Error('请选择一位项目成员。');
+      try {
+        await ctx.api(grantsUrl + '/' + path(id), { method: 'PUT' });
+      } catch (error) {
+        if (error.status === 404) throw new Error('项目或成员已不可授权，请重新读取并核对名单。');
+        throw error;
+      }
+      ctx.complete('项目访问已授予');
+    });
+  }
   ctx.form('rename', async data => {
     await ctx.api(endpoint, { method: 'PATCH', body: { name: data.get('name') } });
     ctx.complete('项目名称已更新');
@@ -54,13 +73,24 @@ async function projectPage(ctx, id) {
     await ctx.api(endpoint, { method: 'PATCH', body: { state: archived ? 'active' : 'archived' } });
     ctx.complete('项目状态已更新');
   });
-  ctx.form('grant', async data => {
-    await ctx.api(endpoint + '/members/' + path(data.get('memberId')), { method: 'PUT' });
-    ctx.complete('项目访问已授予');
-  });
-  ctx.click('revoke-access', async member => {
-    if (!await confirmDialog('确认操作', '撤销该成员对此项目的访问权限？')) return;
-    await ctx.api(endpoint + '/members/' + path(member), { method: 'DELETE' });
-    ctx.complete('项目访问已撤销');
-  });
+}
+
+function showProjectGrants(ctx, endpoint, initialPage) {
+  const root = document.querySelector('#merchantContent [data-project-grants]');
+  let sequence = 0;
+  function render(page) {
+    root.innerHTML = list(page.items, member => item(member.displayName, '', badge(member.state) +
+      rowActions(action('撤销访问', 'revoke-access', member.id))), '暂无单独授权的成员。') + paging(page, 'grant-page');
+    ctx.click('grant-page', async offset => {
+      const request = ++sequence;
+      const next = await listPage(ctx, endpoint, Number(offset));
+      if (ctx.active() && request === sequence) render(next);
+    });
+    ctx.click('revoke-access', async member => {
+      if (!await confirmDialog('确认操作', '撤销该成员对此项目的访问权限？')) return;
+      await ctx.api(endpoint + '/' + path(member), { method: 'DELETE' });
+      ctx.complete('项目访问已撤销');
+    });
+  }
+  render(initialPage);
 }

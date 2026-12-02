@@ -189,7 +189,8 @@ function modelDetails(model) {
       durations && durations + ' 秒', spec.audio && '可配置声音'].filter(Boolean).join(' · ')) + '</li>';
   });
   return '<details><summary>模型能力与参数</summary><p>来源 ' + (model.source === 'merchant' ? '商户添加' : '服务部署') +
-    '</p><p>协议 ' + h(model.protocol ?? '未声明') +
+    '</p>' + (model.credentialRevision ? '<p>凭据版本 ' + h(model.credentialRevision) +
+      (model.credentialsUpdatedAt ? ' · 更新时间 ' + h(date(model.credentialsUpdatedAt)) : '') + '</p>' : '') + '<p>协议 ' + h(model.protocol ?? '未声明') +
     '</p><p>支持的能力 ' + h(model.capabilities?.join('、') || '未声明') +
     '</p><p>当前账号可用能力 ' + h(model.visibleCapabilities.join('、') || '无') + '</p>' +
     (specs.length ? '<ul>' + specs.join('') + '</ul>' : '') + '</details>';
@@ -206,9 +207,11 @@ export function modelRows(data, filters) {
           badge(m.enabled ? '已启用' : '已断开') + (m.configurationError ? empty(configurationErrors[m.configurationError] || '模型配置不可用。')
             : data.owner && !m.enabled && !m.canEnable ? empty('启用前请测试连通性。') : ''),
         badge(m.visibleCapabilities.length ? '工作台可选' : '工作台不可选'),
-        badge(m.canCheck ? { reachable: '连通', failed: '失败', unverified: '未验证' }[m.checkState] : '未配置探测') +
+        badge(m.canCheck ? { reachable: '连通', failed: '失败', unverified: '未验证' }[m.checkState] : '未验证（无探测接口）') +
           (m.checkedAt ? '<div class="adm-muted">' + h(date(m.checkedAt)) + '</div>' : ''),
-        data.owner && m.canCheck ? control('model-test', '测试连通性', m.id) : '—'
+        actions(data.owner && m.canCheck ? control('model-test', '测试连通性', m.id) : '',
+          data.owner && filters.credentials && m.source === 'merchant' && !m.configurationError
+            ? control('model-rotate','轮换凭据',m.id) : '')
       ]), data.models.length ? '没有匹配的已配置模型通道。' : '当前工作区尚未配置模型。');
   }
   const models = data.models.filter((m) => !filters.kind || m.kind === filters.kind);

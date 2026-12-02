@@ -1,3 +1,4 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
@@ -130,7 +131,7 @@ test('sidebar opens capabilities and knowledge through the API and both skip lin
     ['capabilities', '/v1/library', '能力中心'],
     ['resources', '/v1/knowledge/bases', '知识库中心'],
   ]) {
-    await act('侧栏打开' + title, page.locator('#nav a[href="#' + route + '"]'), {method: 'GET', path});
+    await act('侧栏打开' + title, page.locator('#sidebarMainMode > nav a[href="#' + route + '"]'), {method: 'GET', path});
     await page.locator('#main').getByRole('heading', {name: title, exact: true, level: 1}).waitFor();
   }
   for (const [id, heading] of [['main', '知识库中心'], ['merchantContent', '管理操作记录']]) {
@@ -169,7 +170,7 @@ test('directory feature switches, cancellation, shell search, theme, motion, abo
   await page.locator('#workbenchSearch:visible').fill('zz-fixture-no-plugin');
   await page.getByText('没有匹配的插件或能力。').waitFor();
   await page.locator('#workbenchSearch:visible').fill('');
-  await page.locator('[data-about]:visible').click();
+  await (await openSettings(page)).locator('[data-about]').click();
   await page.locator('#studio-about[open] button').click();
   assert.equal(await page.locator('#studio-about').isVisible(),false);
   await page.locator('[data-find-navigation]:visible').first().click();

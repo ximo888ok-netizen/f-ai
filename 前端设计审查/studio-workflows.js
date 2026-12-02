@@ -164,7 +164,14 @@ export async function commerceHome(ctx) {
     status.textContent = matches ? '' : '没有匹配的插件或能力。';
   });
   const business = document.querySelector('.business-root');
+  const tabs = document.querySelector('#workbenchTabs');
+  const tabParent = tabs.parentElement;
+  layout.prepend(tabs);
   business.before(layout);
   business.hidden = true;
-  ctx.signal.addEventListener('abort', () => { layout.remove(); business.hidden = false; }, { once: true });
+  ctx.signal.addEventListener('abort', () => {
+    tabParent.prepend(tabs);
+    layout.remove();
+    business.hidden = false;
+  }, { once: true });
 }

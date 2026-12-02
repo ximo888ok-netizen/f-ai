@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
-import { ApiError, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { ApiError, array, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { audit } from './merchant-audit.js';
 
 const tags = ['Projects'];
@@ -25,7 +25,7 @@ export async function accessibleProject(db, context, projectId, active = false, 
   return result;
 }
 
-export function registerProjects(app, db) {
+export function registerProjects(app, db, withMemberEligibility) {
   route(app, 'GET', '/v1/projects', {
     tags, summary: 'List visible projects', querystring: object({ ...page.properties, state: choice('active', 'archived', 'all') }, []),
   }, async request => ({
@@ -71,26 +71,30 @@ export function registerProjects(app, db) {
   }));
 
   route(app, 'GET', '/v1/projects/:id/members', {
-    manager: true, enterprise: true, tags, params: idParams, querystring: page, summary: 'List project access grants',
+    manager: true, enterprise: true, tags, params: idParams,
+    querystring: object({ ...page.properties, ids: array(uuid, 100, 1) }, []), summary: 'List project access grants',
   }, async request => {
     await accessibleProject(db, request.context, request.params.id);
     return { items: await rows(db, `SELECT a.id,a.display_name AS "displayName",m.role,m.state
       FROM project_members p JOIN memberships m ON (m.workspace_id,m.account_id)=(p.workspace_id,p.account_id)
       JOIN accounts a ON a.id=p.account_id WHERE p.workspace_id=$1 AND p.project_id=$2
-      ORDER BY a.display_name,a.id LIMIT $3 OFFSET $4`, [request.context.workspaceId, request.params.id, ...paginate(request.query)]) };
+      AND ($5::uuid[] IS NULL OR p.account_id=ANY($5))
+      ORDER BY a.display_name,a.id LIMIT $3 OFFSET $4`, [request.context.workspaceId, request.params.id, ...paginate(request.query),
+      request.query.ids ?? null]) };
   });
 
   route(app, ['PUT', 'DELETE'], '/v1/projects/:id/members/:memberId', {
     manager: true, enterprise: true, tags, params: object({ id: uuid, memberId: uuid }), summary: 'Grant or remove project access',
   }, async (request, reply) => {
-    await db.transaction(async tx => {
+    const grant = request.method === 'PUT';
+    const transaction = grant ? withMemberEligibility : run => db.transaction(run);
+    await transaction(async (tx, eligible) => {
       const { workspaceId } = request.context;
       const { id, memberId } = request.params;
       const project = await row(tx, 'SELECT archived_at FROM projects WHERE workspace_id=$1 AND id=$2 FOR UPDATE', [workspaceId, id]);
       if (!project) throw notFound('Project');
-      const grant = request.method === 'PUT';
       if (grant && project.archived_at) throw new ApiError(409, 'PROJECT_ARCHIVED', 'Project has been archived');
-      if (grant && !await row(tx, "SELECT 1 FROM memberships WHERE workspace_id=$1 AND account_id=$2 AND state='active'", [workspaceId, memberId])) {
+      if (grant && !await eligible(workspaceId, [memberId], 'member')) {
         throw notFound('Active workspace member');
       }
       const sql = grant

@@ -20,7 +20,10 @@ export async function requestStudio(url, { accountId, workspaceId, method = 'GET
     const retryAfter = Number(response.headers.get('Retry-After'));
     throw Object.assign(new Error(data.message ?? 'HTTP ' + response.status), data, { status: response.status, retryAfter });
   }
-  if (url !== '/v1/feedback' || body?.sharedWithMerchant === true) publishWorkspaceUpdate(workspaceId, url, method);
-  if (raw) return response;
-  return response.status === 204 ? null : response.json();
+  const result = raw ? response : response.status === 204 ? null : await response.json();
+  // Accepting an invitation changes the joined workspace, even from a personal session.
+  const accepted = method === 'POST' && url === '/v1/invitations/accept';
+  const targetWorkspace = accepted ? (raw ? await response.clone().json() : result).workspaceId : workspaceId;
+  publishWorkspaceUpdate(targetWorkspace, url, method, body?.sharedWithMerchant === true);
+  return result;
 }

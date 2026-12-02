@@ -1,3 +1,4 @@
+import { closeSettings, openSettings } from '../test-support/studio-menu.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -63,6 +64,7 @@ test('knowledge navigation switches authorized spaces, presents documents and at
     assert.ok(actions.y + actions.height <= collection.y + 1, 'Library controls overlap the document toolbar at ' + width);
     if(width===390) await snap('enterprise-mobile');
   }
+  await openSettings(page);
   const theme = page.locator('.head-themes .dm-track');
   const bounds = await theme.boundingBox();
   for (const [fraction,material] of [[0.17,'dark'],[0.5,'gray'],[0.83,'white']]) {
@@ -72,6 +74,7 @@ test('knowledge navigation switches authorized spaces, presents documents and at
     assert.equal(await center.locator('.kb-summary').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
     if (material === 'dark') await snap('enterprise-dark');
   }
+  await closeSettings(page);
   await center.getByRole('link',{name:'添加到任务'}).click();
   const composer=page.locator('.agent-home form textarea').first();
   await composer.waitFor();

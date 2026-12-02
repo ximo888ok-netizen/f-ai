@@ -68,10 +68,11 @@ function comparePolicy(current, next, members) {
     members.join(',') === next.memberIds.join(',');
 }
 
-export async function updateFeature(db, request, directory, legacy = false) {
+export async function updateFeature(db, request, directory, legacy = false, withMemberEligibility) {
   const { workspaceId } = request.context;
   const plugin = request.params.id;
-  return db.transaction(async tx => {
+  const transaction = !legacy && request.body.memberIds.length ? withMemberEligibility : run => db.transaction(run);
+  return transaction(async (tx, eligible) => {
     await tx.query('INSERT INTO plugin_settings(workspace_id,plugin_id,enabled) VALUES($1,$2,true) ON CONFLICT DO NOTHING', [workspaceId, plugin]);
     const current = await readSettings(tx, request.context, plugin, true);
     if (legacy && current.platformDisabled) {
@@ -91,9 +92,9 @@ export async function updateFeature(db, request, directory, legacy = false) {
       chosen.capabilities = release.capabilities;
       if ((chosen.mode === 'trial') !== Boolean(chosen.memberIds.length)) throw invalid('Trial mode requires at least one trial member');
       if (new Set(chosen.memberIds).size !== chosen.memberIds.length) throw invalid('Trial member IDs must be unique');
-      const active = await row(tx, `SELECT count(*)::int AS total FROM memberships
-        WHERE workspace_id=$1 AND state='active' AND account_id=ANY($2::uuid[])`, [workspaceId, chosen.memberIds]);
-      if (active.total !== chosen.memberIds.length) throw invalid('A trial member is unavailable in this workspace');
+      if (chosen.memberIds.length && !await eligible(workspaceId, chosen.memberIds)) {
+        throw invalid('A trial member is unavailable in this workspace');
+      }
     }
     const next = { ...chosen, enabled };
     if (comparePolicy(current, next, members)) return { id: plugin, enabled, revision: current.revision };
@@ -113,7 +114,7 @@ export async function updateFeature(db, request, directory, legacy = false) {
   });
 }
 
-export function registerMerchantFeatures(app, db, providers, directory) {
+export function registerMerchantFeatures(app, db, providers, directory, withMemberEligibility) {
   route(app, 'GET', '/v1/merchant/features', { ...options, summary: 'List workspace feature policies and published releases' }, async request => {
     const { workspaceId } = request.context;
     const [settings, available] = await Promise.all([
@@ -138,5 +139,5 @@ export function registerMerchantFeatures(app, db, providers, directory) {
     body: object({ enabled: bool, mode: stages, version, revision: integer(0, 2147483646),
       memberIds: { ...array(uuid, 100), uniqueItems: true } }),
     response: { 200: object({ id: pluginId, enabled: bool, revision: integer(0, 2147483647) }) },
-  }, request => updateFeature(db, request, directory));
+  }, request => updateFeature(db, request, directory, false, withMemberEligibility));
 }

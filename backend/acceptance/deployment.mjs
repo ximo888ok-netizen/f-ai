@@ -150,7 +150,9 @@ try {
   for (const db of ['tenant', 'restore_tenant']) sql('postgres', 'CREATE DATABASE ' + db + ' OWNER fai_tenant_qa');
   const { Client } = createRequire(join(application, 'package.json'))('pg');
   const rotation = await rotationFixture({ work, application, node, env: osEnv, port, Client, controlUrl: url('control'), sql, cliLogs });
-  const connect = (control, version) => ({ ...osEnv, ...packagedMedia, DATABASE_URL: url(control), FAI_RELEASE_REVISION:revision, FAI_PG_BIN: pgClient, ...rotation.connection(version) });
+  const modelVaultKey = randomBytes(32).toString('base64');
+  const connect = (control, version) => ({ ...osEnv, ...packagedMedia, DATABASE_URL: url(control), FAI_RELEASE_REVISION:revision,
+    FAI_MERCHANT_MODEL_KEY:modelVaultKey, FAI_PG_BIN: pgClient, ...rotation.connection(version) });
   databaseEnv = connect('control', 1);
   admin('migrate');
   admin('migrate');
@@ -177,6 +179,17 @@ try {
   const workspace = registered.workspaces[0].id;
   const initial=client(origin,registered);
   await publishFixtureTemplates(initial);
+  const modelId='restore-fixture', modelKeys=[randomBytes(24).toString('hex'),randomBytes(24).toString('hex')];
+  await initial('POST','/v1/merchant/models',201,{id:modelId,name:'Restore fixture',protocol:'openai-embeddings',model:'fixture',
+    baseUrl:'https://example.test/v1',apiKey:modelKeys[0]});
+  await initial('PUT','/v1/merchant/connections/model/'+modelId,200,{enabled:false,revision:0});
+  const modelChange=await initial('PATCH','/v1/merchant/models/'+modelId+'/credentials',200,{revision:1,apiKey:modelKeys[1]});
+  const readRotated=async api=>(await api('GET','/v1/merchant/connections',200)).items.find(item=>item.id===modelId);
+  const rotatedModel=await readRotated(initial);
+  assert.equal(rotatedModel.credentialRevision,2);
+  assert.equal(rotatedModel.credentialsUpdatedAt,modelChange.updatedAt);
+  assert.equal(rotatedModel.enabled,false);
+  assert.equal(rotatedModel.checkState,'unverified');
   const reference=await initial('POST','/v1/assets',201,{name:'QA series reference',source:'synthetic',purpose:'release acceptance',
     mediaType:'image/png',dataBase64:reviewPicture(1024,0).toString('base64')});
   const seriesUrl='/v1/media/images/series-presets/'+workspace;
@@ -276,6 +289,7 @@ try {
   const restored = await startService();
   const restoredSession = await client(restored)('POST', '/v1/auth/login', 200, proofs('login', login));
   const restoredApi = client(restored, restoredSession);
+  assert.deepEqual(await readRotated(restoredApi),rotatedModel);
   assert.equal(restoredSession.workspaces[0].id, workspace);
   assert.deepEqual(await restoredApi('GET',seriesUrl+'?revision=1',200),savedSeries);
   assert.deepEqual(await restoredApi('GET','/v1/media/images/batches/'+workspace,200),seriesBatch);
@@ -288,6 +302,8 @@ try {
   assert.equal(sql('restore_tenant', marker), '1');
   await stopService();
   await rotation.checkLogs({ appLog, pgLog, controlPassword: password });
+  const logs=(await readFile(appLog,'utf8'))+(await readFile(pgLog,'utf8'))+cliLogs.join('');
+  assert.ok([...modelKeys,modelVaultKey].every(key=>!logs.includes(key)),'Model credential leaked in acceptance logs');
   console.log(JSON.stringify({ restored: manifest.archives.map(({ name, sha256 }) => ({ name, sha256 })), result: 'passed' }));
 } finally {
   try { await stopService(); } finally {

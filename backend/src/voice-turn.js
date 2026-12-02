@@ -8,6 +8,7 @@ const stages=[
   ['chatModelId','model.chat'],
   ['speechModelId','model.speech'],
 ];
+export const voiceModelFields = Object.freeze(stages.map(([field]) => field));
 const unavailable=()=>new ApiError(422,'VOICE_MODEL_UNAVAILABLE','Select a configured model for each voice stage');
 const changed=()=>new ProviderError('MODEL_CONFIGURATION_CHANGED');
 

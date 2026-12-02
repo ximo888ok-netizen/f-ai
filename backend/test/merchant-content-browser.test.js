@@ -10,6 +10,32 @@ import { seedStudioSession } from '../test-support/studio-browser-session.js';
 
 const options = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 240000 };
 
+async function editingTab(page, route, formName, fieldName) {
+  const tab = await page.context().newPage();
+  await tab.goto(new URL('/merchant#'+route,page.url()).href,{waitUntil:'domcontentloaded'});
+  const field = tab.locator('[data-form="'+formName+'"] [name="'+fieldName+'"]');
+  await field.fill('正在编辑，保留这段输入');
+  await tab.evaluate(() => {
+    window.workspaceMessages = [];
+    const channel = new BroadcastChannel('fai.workspace.updates');
+    channel.onmessage = ({data}) => window.workspaceMessages.push(data);
+  });
+  return {tab,field};
+}
+
+async function checkUpdate({tab,field}, workspaceId, kind, requestPath) {
+  const notice = tab.locator('.workspace-refresh-notice');
+  await notice.waitFor();
+  assert.equal(await field.inputValue(),'正在编辑，保留这段输入');
+  await tab.waitForFunction(() => window.workspaceMessages.length > 0);
+  assert.deepEqual(await tab.evaluate(() => window.workspaceMessages),[{workspaceId,kind}]);
+  const [request] = await Promise.all([
+    tab.waitForRequest(request => request.method()==='GET' && new URL(request.url()).pathname===requestPath),
+    notice.click(),
+  ]);
+  assert.equal(request.headers()['x-workspace-id'],workspaceId);
+}
+
 async function createMember(t, { app, api, browser, origin, workspace }) {
   const email = randomUUID() + '@example.test';
   const signup = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: await registrationPayload(app, {
@@ -96,10 +122,14 @@ test('merchant forwards a rights notice to the affected member’s workbench inb
   await act('后台查看权利通知', caseLink, { method: 'GET', path: target });
   await page.waitForURL('**/merchant#rights/' + entry.id);
   const action = page.locator('[data-form=rights-action]');
+  const editing = await editingTab(page,'rights/'+entry.id,'rights-action','explanation');
   await action.locator('[name=action]').selectOption('forward');
   await action.locator('[name=explanation]').fill('请在工作台核对授权材料。');
   await act('后台转送权利通知', action.getByRole('button', { name: '提交处理' }), { method: 'POST', path: target + '/actions' });
   await page.getByText('已转送', { exact: true }).waitFor();
+  await checkUpdate(editing,fixture.workspace,'rights',target);
+  await editing.tab.getByText('已转送', { exact: true }).waitFor();
+  await editing.tab.close();
 
   await page.close();
   const workbench = await member.open('inbox');
@@ -136,11 +166,15 @@ test('merchant Feishu replies expose pending, sent, failed and uncertain deliver
   await act('后台查看飞书消息', link, { method: 'GET', path: thread });
   await page.waitForURL('**/merchant#feishu/fixture/stock-question');
   const reply = page.locator('[data-form=feishu-send]');
+  const editing = await editingTab(page,'feishu/fixture/stock-question','feishu-send','content');
   await reply.locator('textarea').fill('库存已核对');
   await act('后台提交飞书回复', reply.getByRole('button', { name: '确认发送回复' }), { method: 'PUT', path: /\/replies\/[\da-f-]+$/ });
   const refresh = page.getByRole('button', { name: '刷新投递状态' });
   const status = (content, label) => page.locator('.live-item').filter({ hasText: content }).getByText(label);
   await status('库存已核对', /^待发送 ·/).waitFor();
+  await checkUpdate(editing,workspace,'feishu',thread);
+  await editing.tab.locator('.live-item').filter({hasText:'库存已核对'}).getByText(/^待发送 ·/).waitFor();
+  await editing.tab.close();
   assert.equal(await dispatchFeishuReply({ db, feishu }), true);
 
   for (const [content, attempts] of [['失败记录', 1], ['待核实记录', 3]]) {

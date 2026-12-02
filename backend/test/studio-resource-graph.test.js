@@ -38,18 +38,18 @@ test('workbench, merchant and platform entry points serve their complete static 
   }
   t.diagnostic('Validated ' + queue.size + ' page and asset URLs');
 });
-test('only the workbench account menu can provide a merchant dashboard destination', async t => {
+test('customer workbench keeps management entry points out of its account menu and navigation', async t => {
   const app = Fastify();
   t.after(() => app.close());
   registerStudio(app);
-  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !/^(merchant|platform|live-account-menu\.js$)/.test(f)))) {
+  for (const file of studioPublicFiles.filter(f => f === 'ai.html' || (f.endsWith('.js') && !/^(merchant|platform)/.test(f)))) {
     const response = await app.inject({ method:'GET', url:file === 'ai.html' ? '/' : '/studio/' + file });
     assert.equal(response.statusCode,200,file);
     assert.ok(!/["'`]\/(?:merchant|platform(?:-admin)?)(?:[#/?"'`]|$)|id="merchantLink"/.test(response.body), file + ' exposes an admin destination');
   }
   assert.equal((await app.inject({url:'/merchant'})).statusCode,200);
   const accountMenu = await app.inject({ url: '/studio/live-account-menu.js' });
-  assert.match(accountMenu.body, /if \(ctx\.enterprise && ctx\.manager\) \{[\s\S]*?merchant\.href = '\/merchant'/);
+  assert.doesNotMatch(accountMenu.body,/\/(?:merchant|platform)(?:[#/'"]|$)/);
   for (const url of ['/', '/studio/live-account-menu.js', '/studio/live-settings.js']) {
     const response = await app.inject({url});
     assert.doesNotMatch(response.body, /data-account-admin|adminEntry\(|href=["']#admin/);
@@ -57,21 +57,28 @@ test('only the workbench account menu can provide a merchant dashboard destinati
   assert.equal((await app.inject({url:'/studio/admin-demo.js'})).statusCode,404);
 });
 
-test('workbench and merchant navigation use the shared labels', async t => {
-  const app = Fastify();
-  t.after(() => app.close());
-  registerStudio(app);
-  const markup = (await app.inject({url:'/'})).body;
-  const merchant = (await app.inject({url:'/studio/merchant.js'})).body;
-  const {workbenchLabels, merchantLabels} = await import('../../前端设计审查/studio-nav-labels.js');
-  for (const route of ['home', 'chat', 'aiAssets', 'data', 'capabilities', 'tasks', 'team', 'account', 'settings']) {
-    assert.match(markup, new RegExp('data-studio-label="' + route + '"[^>]*>' + workbenchLabels[route] + '<'));
+test('menus cover every business route with bounded categories, labels and link groups', async () => {
+  const { workbenchMenu, platformMenu, workbenchTab } =
+    await import('../../前端设计审查/studio-menus.js');
+  const { workbenchRoute } = await import('../../前端设计审查/studio-sections.js');
+  const { studioRoutes, merchantRoutes } = await import('../test-support/studio-routes.js');
+  const routes = menu => Object.values(menu).flat(2).map(([route]) => route);
+  for (const menu of [workbenchMenu, platformMenu]) {
+    assert.ok(Object.keys(menu).length <= 3);
+    assert.ok(menu.work.flat().length <= 2);
+    assert.equal(new Set(routes(menu)).size, routes(menu).length);
+    for (const group of Object.values(menu).flat()) {
+      assert.ok(group.length <= 6);
+      for (const [, label] of group) assert.match(label, /^.{2,6}$/u);
+    }
   }
-  for (const route of Object.keys(merchantLabels)) {
-    assert.match(merchant, new RegExp('\\[merchantLabels\\.' + route + ', '));
+  const member = routes(workbenchMenu);
+  for (const name of studioRoutes) {
+    const [page, ...args] = workbenchRoute(name).split('/');
+    assert.ok(member.includes(workbenchTab(page, args)) || ['account', 'team', 'manager', 'settings', 'admin'].includes(page), name);
   }
-  for (const label of ['插件市场', '资料库', '最近任务', 'AI 加油站', '设置与诊断', '去邀约']) {
-    assert.ok(!markup.includes('>' + label + '<'), label);
-  }
-  assert.doesNotMatch(merchant, /['"](?:前台功能|任务与模型用量|企业知识库|专家与技能|功能管理)['"]/);
+  const {merchantGroups}=await import('../../前端设计审查/merchant-navigation.js');
+  assert.deepEqual([...merchantGroups.flatMap(([,ids])=>ids),'workbench'].sort(),[...merchantRoutes].sort());
+  assert.deepEqual(routes(platformMenu), ['overview', 'customers', 'accounts']);
+  assert.equal(merchantGroups.length,7);
 });

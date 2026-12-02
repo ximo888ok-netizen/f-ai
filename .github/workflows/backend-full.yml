@@ -104,14 +104,10 @@ jobs:
           echo "::add-mask::$password"
           printf '%s\n' "$password" | "$pg_bin/initdb" -D "$data" -U regression --auth=scram-sha-256 --pwfile=/dev/stdin --encoding=UTF8 --locale=C --no-sync
           "$pg_bin/pg_ctl" -D "$data" -o "-h 127.0.0.1 -p 55432 -k $RUNNER_TEMP" -l "$RUNNER_TEMP/regression-pg.log" -w start
-          for database in cutover_control cutover_tenant; do
-            PGPASSWORD="$password" "$pg_bin/createdb" -h 127.0.0.1 -p 55432 -U regression "$database"
-          done
           base="postgresql://regression:$password@127.0.0.1:55432"
           {
-            echo "FAI_TEST_DATABASE_URL=$base/postgres"
-            echo "FAI_TEST_CUTOVER_CONTROL_URL=$base/cutover_control"
-            echo "FAI_TEST_DEDICATED_DATABASE_URL=$base/cutover_tenant"
+            echo "FAI_QA_PG_ADMIN_URL=$base/postgres"
+            echo "FAI_QA_PG_DATA=$data"
             echo "FAI_QA_PG_BIN=$pg_bin"
             echo 'FAI_TEST_SMS_REAL_BACKOFF=1'
           } >> "$GITHUB_ENV"
@@ -132,13 +128,10 @@ jobs:
           done
           (( ${#selected[@]} > 0 ))
           report="$RUNNER_TEMP/backend.tap"
-          if [[ -n "$FAI_TEST_DATABASE_URL" ]]; then
+          if [[ -n "${FAI_QA_PG_ADMIN_URL:-}" ]]; then
             : > "$report"
             for suite in "${selected[@]}"; do
-              database="regression_$(basename "$suite" .test.js | tr '-' '_')"
-              "$FAI_QA_PG_BIN/createdb" --maintenance-db="$FAI_TEST_DATABASE_URL" "$database"
-              FAI_TEST_DATABASE_URL="${FAI_TEST_DATABASE_URL%/*}/$database" \
-                node --test --test-reporter=tap "$suite" | tee -a "$report"
+              node test-support/run-postgres-suite.mjs "$suite" | tee -a "$report"
             done
           else
             node --test --test-concurrency=1 --test-reporter=tap "${selected[@]}" | tee "$report"

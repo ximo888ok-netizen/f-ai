@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { ApiError, array, bool, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { builtinEntries } from './library-defaults.js';
+import { auditWorkspaceResource } from './merchant-audit.js';
 import { maxChatMessages } from './catalog.js';
 import { chatText } from './model-chat.js';
 
@@ -114,8 +115,10 @@ export function registerWorkspaceLibrary(app, db) {
     const entry = await updateLibrary(db, workspace, async (tx, entries) => {
       if (entries.length >= limit + builtinEntries.length) throw conflict('Workspace library is full');
       const values = validateDefinition(kind, request.body, entries);
-      return row(tx, `INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action)
+      const created = await row(tx, `INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${columns}`, [workspace,randomUUID(),kind,...values]);
+      await auditWorkspaceResource(tx, request, 'library-entry.created', created.id, {kind,revision:created.revision});
+      return created;
     });
     reply.code(201);
     return entry;
@@ -130,8 +133,10 @@ export function registerWorkspaceLibrary(app, db) {
       if (entry.builtin) throw conflict('Built-in entries can be enabled or disabled');
       if (entry.revision !== request.body.revision) throw conflict('The library entry changed; reload before editing');
       const values = validateDefinition(entry.kind, request.body, entries, entry);
-      return row(tx, `UPDATE workspace_library_entries SET name=$3,description=$4,instructions=$5,related_ids=$6,skill_action=$7,
+      const updated = await row(tx, `UPDATE workspace_library_entries SET name=$3,description=$4,instructions=$5,related_ids=$6,skill_action=$7,
         revision=revision+1,updated_at=now() WHERE workspace_id=$1 AND id=$2 RETURNING ${columns}`, [workspace,entry.id,...values]);
+      await auditWorkspaceResource(tx, request, 'library-entry.updated', updated.id, {kind:entry.kind,revision:updated.revision});
+      return updated;
     });
   });
 
@@ -142,13 +147,17 @@ export function registerWorkspaceLibrary(app, db) {
       const entry = findEntry(entries, request.params.id);
       const { enabled } = request.body;
       if (entry.enabled === enabled) return entry;
+      let updated;
       if (entry.builtin) {
         await tx.query(`INSERT INTO workspace_library_builtin_state(workspace_id,entry_id,enabled) VALUES($1,$2,$3)
           ON CONFLICT(workspace_id,entry_id) DO UPDATE SET enabled=excluded.enabled`, [workspace,entry.id,enabled]);
-        return { ...entry, enabled };
+        updated = { ...entry, enabled };
+      } else {
+        updated = await row(tx, `UPDATE workspace_library_entries SET enabled=$3,revision=revision+1,updated_at=now()
+          WHERE workspace_id=$1 AND id=$2 RETURNING ${columns}`, [workspace,entry.id,enabled]);
       }
-      return row(tx, `UPDATE workspace_library_entries SET enabled=$3,revision=revision+1,updated_at=now()
-        WHERE workspace_id=$1 AND id=$2 RETURNING ${columns}`, [workspace,entry.id,enabled]);
+      await auditWorkspaceResource(tx, request, 'library-entry.state-changed', entry.id, {kind:entry.kind,enabled,revision:updated.revision});
+      return updated;
     });
   });
 
@@ -161,6 +170,7 @@ export function registerWorkspaceLibrary(app, db) {
         throw conflict('The entry is built in or still referenced by another entry');
       }
       await tx.query('DELETE FROM workspace_library_entries WHERE workspace_id=$1 AND id=$2', [workspace,entry.id]);
+      await auditWorkspaceResource(tx, request, 'library-entry.deleted', entry.id, {kind:entry.kind,revision:entry.revision});
     });
     reply.code(204).send();
   });

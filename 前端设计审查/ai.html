@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/studio/studio-pro-content.css">
 <link rel="stylesheet" href="/studio/studio-shell-feedback.css">
 <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+<link rel="stylesheet" href="/studio/studio-menus.css">
 <link rel="stylesheet" href="/studio/studio-light-home.css">
 </head><body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
     <defs>
@@ -85,6 +86,7 @@
           </div>
           <span>寰球 AI</span>
         </a>
+        <button id="guestSettings" class="menu-settings smallbtn" type="button" popovertarget="account-menu" hidden>系统偏好</button>
         <nav class="menubar" aria-label="快捷菜单">
           <button class="menu-item" data-about="">关于(A)</button>
         </nav>
@@ -119,7 +121,6 @@
         </div>
 
         <span id="connection" class="studio-connection" role="status">重连中</span>
-        <div id="crumb" hidden></div>
         <a class="credit-pill tabular" title="积分与额度" href="#account" data-shell-credit="" hidden="">
           <span class="credit-dot"></span>
           <span id="topCreditText">…</span>
@@ -178,6 +179,10 @@
               </a>
             </nav>
 
+            <details class="workbench-more">
+              <summary>更多页面</summary>
+              <nav id="workbenchNav" class="section-menu" aria-label="按领域浏览"></nav>
+            </details>
             <div class="nav-section-label">
               <a href="#tasks" data-studio-label="tasks">任务记录</a>
               <span class="tabular" data-recent-count=""></span>
@@ -197,7 +202,7 @@
 
         <div class="sidebar-footer">
           <a class="nav-item" href="#home">本机实操工作台 ↗</a>
-          <button class="account-trigger" data-overlay-trigger="account-overlay" id="profile" popovertarget="account-menu">
+          <button class="account-trigger menu-settings" data-overlay-trigger="account-overlay" id="profile" popovertarget="account-menu">
             <div class="account-avatar"></div>
             <div class="account-meta">
               <div class="account-name"></div>
@@ -205,25 +210,13 @@
             </div>
             <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0"><path d="M6 15l6-6 6 6"></path></svg>
           </button>
-        <section class="studio-popover account-menu" id="account-menu" popover aria-label="账户快捷操作">
-          <div class="popover-heading"><strong data-account-name></strong><span data-account-scope></span></div>
-          <a href="#tasks" id="queueLink" data-studio-label="tasks" hidden>任务记录</a>
-          <a href="#account" data-studio-label="account">积分与额度</a>
-          <a href="#team" data-studio-label="team">成员与邀请</a>
-          <a href="#account" class="account-balance" data-account-balance></a>
-          <a href="#settings" data-studio-label="settings">设置</a>
-          <a href="#resources/memory/personal">个人记忆</a>
-          <a href="#settings/feedback">意见反馈</a>
-          <a href="#inbox">消息中心</a>
-          <button type="button" data-account-logout>退出登录</button>
-        </section>
-      </div>
+        </div>
       </aside>
 
 
       <main class="main-stage">
 
-        <section class="view-panel active" id="view-workbench"><div id="studio" class="business-root"><div class="work"><div id="main" tabindex="-1"><p>正在读取工作台…</p></div></div></div></section>
+        <section class="view-panel active" id="view-workbench"><div id="studio" class="business-root"><div class="work"><nav id="workbenchTabs" class="section-tabs" aria-label="工作区页面" hidden></nav><div id="main" tabindex="-1"><p>正在读取工作台…</p></div></div></div></section>
 
 
         <section class="view-panel" id="view-image-studio"></section>
@@ -427,4 +420,22 @@
 <div id="live" class="studio-notification-stack"></div>
 <noscript>请启用 JavaScript 后打开工作台。</noscript>
 <script type="module" src="/studio/liquid-glass.js?v=composer-glow-2"></script><script type="module" src="/studio/studio-wallpaper.js"></script>
+<aside id="account-menu" class="settings-drawer" popover aria-label="账号与系统偏好">
+  <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="account-menu" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+  <section data-account-only hidden><h3 data-account-name></h3><p data-account-scope></p>
+    <div id="crumb" hidden></div>
+    <a href="#account">积分与额度 <span data-account-balance></span></a>
+    <a href="#team">成员邀请</a>
+  </section>
+  <section data-account-only hidden><h3>记录与偏好</h3>
+    <a href="#tasks" id="queueLink">任务记录</a><a href="#inbox">消息中心</a>
+    <a href="#settings">工作区偏好</a><a href="#resources/memory/personal">个人记忆</a><a href="#settings/feedback">意见反馈</a>
+    <a href="#manager" data-manager-tools hidden>工具管理</a>
+  </section>
+  <section><h3>外观与帮助</h3>
+    <a href="#settings/appearance" data-account-only hidden>界面风格</a>
+    <button type="button" class="plain" data-about>关于平台</button>
+  </section>
+  <section data-account-only hidden><h3>账号操作</h3><button type="button" class="plain" data-account-logout>退出登录</button></section>
+</aside>
 </body></html>

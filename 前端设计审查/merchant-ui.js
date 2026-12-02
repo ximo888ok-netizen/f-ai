@@ -2,18 +2,6 @@ import { action, date, h, heading, item, list, panel } from './live-ui.js';
 import { auditActions } from './admin-workspace.js';
 
 export const roleNames = { owner: '企业所有者', admin: '企业管理员', member: '普通成员' };
-export const merchantGroups = [
-  ['工作台', ['overview', 'workbench', 'activity', 'schedules']],
-  ['生产与资源', ['models', 'features', 'knowledge', 'library', 'copy-review', 'rights']],
-  ['店铺经营', ['shops', 'products', 'draft-reviews', 'commerce', 'roi', 'customer', 'feishu']],
-  ['企业管理', ['members', 'projects', 'credits', 'connections', 'feedback', 'audit']],
-];
-export const merchantIcons = {
-  overview:'operations', workbench:'desk', activity:'tasks', schedules:'tasks', models:'connections', credits:'lines',
-  knowledge:'book', library:'capabilities', 'copy-review':'document', rights:'document', shops:'products',
-  'draft-reviews':'document', commerce:'operations', roi:'operations', customer:'service', feishu:'service',
-  projects:'data', feedback:'service', audit:'tasks',
-};
 const statusTone = { active: 'success', suspended: 'warning', pending: 'progress', reachable: 'success', failed: 'error' };
 const statusText = {
   active: '启用', suspended: '已停用', pending: '待接受', accepted: '已接受', revoked: '已撤回', expired: '已过期',

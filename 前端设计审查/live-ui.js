@@ -12,6 +12,8 @@ export function generationModeTabs(label, modes, current) {
     '<a class="smallbtn" href="#' + h(route) + '"' + (id === current ? ' aria-current="page"' : '') + '>' +
     h(title) + '</a>').join('') + '</nav>';
 }
+export const dividedMenu = items => items.map((item, i) =>
+  (i && i % 6 === 0 ? '<hr class="menu-rule" aria-hidden="true">' : '') + item).join('');
 export const notice = text => '<p class="live-muted">' + h(text) + '</p>';
 export const heading = (title, description = '') => '<div class="live-title"><h1>' + h(title) + '</h1>' + (description ? notice(description) : '') + '</div>';
 export const panel = (title, body) => '<section class="card live-panel"><h2>' + h(title) + '</h2>' + body + '</section>';

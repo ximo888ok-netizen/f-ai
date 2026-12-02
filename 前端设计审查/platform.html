@@ -35,6 +35,7 @@
   <link rel="stylesheet" href="/studio/studio-pro-shell.css">
   <link rel="stylesheet" href="/studio/studio-pro-content.css">
   <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+  <link rel="stylesheet" href="/studio/studio-menus.css">
 </head>
 <body class="platform-app">
   <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
@@ -47,21 +48,27 @@
     </div>
     <div class="topActions">
       <div class="glass-presets" role="group" aria-label="玻璃主题"></div>
-      <button class="appearanceButton" data-theme-open aria-haspopup="dialog"><i aria-hidden="true"></i><span>材质</span></button>
+      <button type="button" class="smallbtn menu-settings" popovertarget="platformPrefs" aria-label="系统偏好">系统偏好</button>
+      <aside id="platformPrefs" class="settings-drawer" popover aria-label="系统偏好">
+        <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="platformPrefs" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+        <section data-authorized hidden><h3>平台操作者</h3><strong id="platformOperator"></strong></section>
+        <section><h3>外观主题</h3>
+          <button class="appearanceButton" data-theme-open aria-haspopup="dialog"><i aria-hidden="true"></i><span>材质</span></button>
+        </section>
+        <section data-authorized hidden><button type="button" class="plain" data-sign-out>退出登录</button></section>
+      </aside>
     </div>
   </header>
   <div class="platform-layout">
-    <aside class="card platform-menu" aria-label="平台运营" hidden>
-      <div class="platform-operator">
-        <strong id="platformOperator"></strong>
-        <small>平台操作者</small>
-      </div>
-      <nav id="platformNav" aria-label="平台导航"></nav>
-      <button class="smallbtn" type="button" data-sign-out>退出登录</button>
+    <aside class="card platform-menu" hidden>
+      <nav id="platformPrimary" class="section-menu" aria-label="主导航"></nav>
     </aside>
-    <main id="platformContent" tabindex="-1" aria-busy="true">
-      <p role="status">正在验证平台权限…</p>
-    </main>
+    <div class="section-content">
+      <nav id="platformNav" class="section-tabs" aria-label="工作区页面" hidden></nav>
+      <main id="platformContent" tabindex="-1" aria-busy="true">
+        <p role="status">正在验证平台权限…</p>
+      </main>
+    </div>
   </div>
   <div id="platformNotice" class="toast" role="status"></div>
   <noscript>请启用 JavaScript 后打开平台服务商后台。</noscript>

@@ -1,22 +1,20 @@
+import { menuLink } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { workbenchAreas } from '../../前端设计审查/merchant-workbench.js';
-import { merchantGroups } from '../../前端设计审查/merchant-ui.js';
+import { studioFeatureDirectory } from '../../前端设计审查/studio-feature-directory.js';
+import { merchantGroups } from '../../前端设计审查/merchant-navigation.js';
 import { studioRoutes, merchantRoutes } from '../test-support/studio-routes.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 import { seedStudioSession } from '../test-support/studio-browser-session.js';
 import { registrationPayload } from '../test-support/identity-fixture.js';
 
-test('the merchant directory covers every customer route with an existing management destination', () => {
-  const customer = new Set(studioRoutes.filter(route => route !== 'admin'));
-  const mapped = new Set();
-  for (const [,destination,, entries] of workbenchAreas) {
-    assert.ok(merchantRoutes.includes(destination),destination);
-    for (const [path] of entries) mapped.add(path.split('/')[0]);
-  }
-  assert.deepEqual([...mapped].sort(),[...customer].sort());
-  assert.deepEqual(merchantGroups.flatMap(([,routes])=>routes).sort(),[...merchantRoutes].sort());
+test('the merchant directory classifies public and compatibility destinations and names only real management actions',()=>{
+  const roots=new Set(studioFeatureDirectory.map(entry=>entry.route.split('/')[0]));
+  for(const id of studioRoutes.filter(route=>route!=='admin'))assert.ok(roots.has(id),id);
+  assert.equal(roots.has('admin'),false);
+  for(const entry of studioFeatureDirectory)if(entry.managementRoute)assert.ok(merchantRoutes.includes(entry.managementRoute));
+  assert.deepEqual([...merchantGroups.flatMap(([,ids])=>ids),'workbench'].sort(),[...merchantRoutes].sort());
 });
 
 test('separate workbench and merchant tabs share shops and explicitly delivered feedback', {

@@ -1,3 +1,4 @@
+import { menuLink } from '../test-support/studio-menu.js';
 import { buildAuthTestApp as buildApp, deliveredCode, fixtureIdentity } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -18,6 +19,7 @@ import { watchControls } from '../test-support/ui-control-report.js';
 const playwrightPath = process.env.FAI_TEST_PLAYWRIGHT_PATH;
 const ffmpeg = process.env.FAI_TEST_FFMPEG_PATH;
 const ffprobe = process.env.FAI_TEST_FFPROBE_PATH;
+const encoder = process.env.FAI_TEST_VIDEO_ENCODER ?? 'libx264';
 const imagePlanPath = '/v1/media/images/product-plans';
 
 function image(color) {
@@ -71,7 +73,7 @@ const responseFor = (page, method, pathname) => page.waitForResponse(response =>
   response.request().method() === method && new URL(response.url()).pathname === pathname && response.ok());
 
 test('the served workbench completes tasks, merchant settings, drafts, ledger, service and media workflows in a browser',
-  { skip: !playwrightPath, timeout: 240000 }, async t => {
+  { skip: !playwrightPath, timeout: process.platform === 'win32' ? 480000 : 240000 }, async t => {
     const covered = description => t.diagnostic('Browser check passed: ' + description);
     const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
     const providers = createProviders();
@@ -101,7 +103,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
         return { type: 'text', text: answer };
       },
     });
-    const videoDelivery = ffmpeg && ffprobe ? createVideoDelivery({ ffmpeg, ffprobe, encoder: 'libx264' }) : null;
+    const videoDelivery = ffmpeg && ffprobe ? createVideoDelivery({ ffmpeg, ffprobe, encoder }) : null;
     let app, browser, stopWorker;
     t.after(async () => {
       try { await browser?.close(); }
@@ -147,14 +149,14 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.waitForURL(url => url.hash === '#chat/new');
     await page.locator('#chatStage .agent-composer').waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '积分与额度', exact: true }).click();
+    await page.locator('#account-menu a[href="#account"]').click();
     await page.locator('[data-fuel-balance]').getByText('100', { exact: true }).waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '成员与邀请', exact: true }).click();
+    await page.getByRole('link', { name: '成员邀请', exact: true }).click();
     await page.getByRole('heading', { name: '接受企业邀请' }).waitFor();
 
     const inviteEmail = randomUUID() + '@example.test';
-    assert.equal(await page.locator('a[href="/merchant"]').count(), 1);
+    assert.equal(await page.locator('a[href^="/merchant"], a[href^="/platform"], a[href^="#admin"]').count(), 0);
     await page.goto(origin + '/merchant#members');
     const invitationCreated = responseFor(page, 'POST', '/v1/invitations');
     await save(page, 'invite', { email: inviteEmail });
@@ -173,7 +175,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await invitee.close();
 
     const auditRead = responseFor(page, 'GET', '/v1/merchant/audit-events');
-    await page.getByRole('link', { name: '操作记录', exact: true }).click();
+    await (await menuLink(page, 'merchant', 'records', 'audit')).click();
     await auditRead;
     await form(page, 'audit-filter').waitFor();
     covered('商家后台创建与接受邀请，读取操作记录');
@@ -220,14 +222,13 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     const draft = await (await draftCreated).json();
     covered('素材上传与源图检查，创建商品草稿');
 
-    const stages = page.getByRole('navigation', { name: '核心工作区切换' });
     const homeRead = responseFor(page, 'GET', '/v1/plugins');
-    await stages.getByRole('link', { name: '工作台', exact: true }).click();
+    await page.locator('#stageSwitcher a[href="#home"]').click();
     await homeRead;
     await page.getByRole('heading', { name: '工作台', exact: true }).waitFor();
     covered('从顶部导航进入电商工作台并读取插件目录');
     const workbenchRead = responseFor(page, 'GET', '/v1/models');
-    await stages.getByRole('link', { name: '图片生成', exact: true }).click();
+    await page.locator('#commerce-directory a[href="#desk/image"]').click();
     await workbenchRead;
     await page.getByRole('button', { name:'调用图片技能' }).waitFor();
     await open(page,origin,'image-plans',form(page,'image-plan-create'));
@@ -288,7 +289,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.getByText('CUP-350', { exact: false }).first().waitFor();
     covered('创建运营台账、预览并确认库存写入');
 
-    await stages.getByRole('link', { name: '新建任务', exact: true }).click();
+    await page.locator('#stageSwitcher a[href="#chat/new"]').click();
     await page.locator('.composer-model').click();
     await page.locator('[data-model-id="browser-text"]').click();
     await page.locator('.agent-home textarea').fill('为陶瓷杯建议布光方式。');
@@ -300,7 +301,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     covered('新建任务提交、后台执行、浏览器显示结果（本地模型替身）');
 
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '设置', exact: true }).click();
+    await page.getByRole('link', { name: '工作区偏好', exact: true }).click();
     const preferences = form(page, 'settings').locator('[name=taskNotifications]');
     await preferences.uncheck();
     const preferencesSaved = responseFor(page, 'PATCH', '/v1/settings');
@@ -308,6 +309,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await save(page, 'settings', {});
     assert.equal((await (await preferencesSaved).json()).preferences.taskNotifications, false);
     await preferencesReloaded;
+    await page.locator('[data-advanced-settings] > summary').click();
     const health = responseFor(page, 'GET', '/health');
     const ready = responseFor(page, 'GET', '/ready');
     await page.getByRole('button', { name: '检查服务和数据库', exact: true }).click();
@@ -337,8 +339,16 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
       await open(page, origin, 'media/storyboards/new', form(page, 'storyboard-save'));
       await form(page, 'storyboard-save').locator('[name=assetId]').selectOption(asset.id);
       await save(page, 'storyboard-save', { title: '商品展示分镜' });
-      const [video] = await Promise.all([page.waitForEvent('download'),
-        page.getByRole('button', { name: '合成并下载 MP4' }).click()]);
+      const exportButton = page.getByRole('button', { name: '合成并下载 MP4' });
+      await exportButton.waitFor();
+      const renderTimeout = 120000;
+      const [video] = await Promise.all([
+        page.waitForEvent('download', { timeout: renderTimeout }),
+        page.waitForResponse(response => response.request().method() === 'POST'
+          && /^\/v1\/media\/storyboards\/[^/]+\/export$/.test(new URL(response.url()).pathname),
+          { timeout: renderTimeout }).then(response => assert.equal(response.status(), 200)),
+        exportButton.click(),
+      ]);
       assert.equal((await readFile(await video.path())).subarray(4, 8).toString(), 'ftyp');
       covered('通过真实 ffmpeg 合成与下载 MP4');
     }

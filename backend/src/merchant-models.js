@@ -3,6 +3,7 @@ import { modelAlias } from './catalog.js';
 import { row, rows } from './db.js';
 import { ApiError, array, bool, choice, invalid, object, route, text } from './http.js';
 import { audit } from './merchant-audit.js';
+import { lockModelAliases } from './merchant-model-locks.js';
 import { supportsTextStream } from './model-stream.js';
 import { createMerchantModelAdapter, protocols, supportsModelCheck } from './models.js';
 
@@ -42,6 +43,14 @@ function seal(key, context, value) {
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(context);
   return Buffer.concat([iv, cipher.update(value, 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64');
+}
+
+export function replaceSealedCredential(workspace, model, apiKey) {
+  const key = masterKey();
+  const context = scope(workspace,model);
+  // Verify the existing envelope and bound endpoint before trusting the active master key.
+  unseal(key,context,model.sealedKey);
+  return seal(key,context,apiKey);
 }
 
 function unseal(key, context, value) {
@@ -117,6 +126,7 @@ export function registerMerchantModels(app, db, providers) {
     try { createMerchantModelAdapter(definition, apiKey); }
     catch { throw invalid('请检查模型服务地址及协议设置。公网模型服务需要 HTTPS 地址。'); }
     const created = await db.transaction(async tx => {
+      await lockModelAliases(tx,workspaceId,[id]);
       if (providers.has('model:' + id)) throw conflict();
       const sealed = seal(key, scope(workspaceId, definition), apiKey);
       const added = await row(tx, `INSERT INTO merchant_models(workspace_id,id,name,protocol,model,base_url,stream_text,check_models,sealed_key)

@@ -1,5 +1,5 @@
 import { studioIcon } from './studio-icons.js';
-import { h } from './live-ui.js';
+import { dividedMenu, h } from './live-ui.js';
 
 export const findNavigation = '<button type="button" class="smallbtn" data-find-navigation aria-haspopup="dialog">' + studioIcon('search') + '<span>查找功能</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
 
@@ -10,7 +10,7 @@ function resultGroups(entries) {
     groups.get(item.group).push(item);
   }
   return [...groups].map(([group, items]) => '<section><h3>' + h(group) + '</h3><div class="live-row">' +
-    items.map(({ href, label }) => '<a class="smallbtn" href="' + h(href) + '">' + h(label) + '</a>').join('') + '</div></section>').join('');
+    dividedMenu(items.map(({ href, label }) => '<a class="smallbtn" href="' + h(href) + '">' + h(label) + '</a>')) + '</div></section>').join('');
 }
 
 export function bindNavigationSearch(nav, { current = () => null, pages = () => [] } = {}) {
@@ -80,8 +80,13 @@ export function bindNavigationSearch(nav, { current = () => null, pages = () => 
       if (!active()) return;
       const registered = pages(ctx);
       const visible = [...nav.querySelectorAll('a[data-nav][href^="#"]')].filter(a => a.getClientRects().length);
-      const links = new Map([...visible.map(a => [a.getAttribute('href'), a.textContent.trim()]), ...registered]);
-      entries = [...links].map(([href, label]) => index.pageEntry(href, label));
+      const links = new Map();
+      for (const [href, label] of [...registered, ...visible.map(a => [a.getAttribute('href'), a.textContent.trim()])]) {
+        const entry = links.get(href);
+        if (entry && entry.label !== label) entry.keywords.push(label);
+        else if (!entry) links.set(href, index.pageEntry(href, label));
+      }
+      entries = [...links.values()];
       filter();
       if (ctx) {
         const workspace = await index.loadWorkspaceSearch(ctx);

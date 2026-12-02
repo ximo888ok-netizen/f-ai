@@ -1,3 +1,4 @@
+import { closeSettings, menuLink, openSettings } from '../test-support/studio-menu.js';
 import { fixtureCaptchaAnswer, fixtureIdentity, registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -70,7 +71,9 @@ test('platform owner manages members, access, credits, features, connections and
   await memberPage.goto(origin + '/#team');
   const acceptance = form(memberPage, 'accept');
   await acceptance.waitFor();
-  await memberPage.locator('#profile .account-sub').filter({ hasText: '平台验收成员' }).waitFor();
+  await openSettings(memberPage);
+  await memberPage.locator('[data-account-name]').filter({ hasText: '平台验收成员' }).waitFor();
+  await closeSettings(memberPage);
   await type(acceptance, { token: replacementToken });
   await memberAction('接受企业邀请', submit(acceptance), 'POST', '/v1/invitations/accept', 200);
   const company = session.workspaces[0].id;
@@ -102,7 +105,7 @@ test('platform owner manages members, access, credits, features, connections and
     await page.getByText(limit ? '当前上限为 12 积分。' : '当前没有累计额度限制。', { exact: true }).waitFor();
   }
 
-  await page.locator('#nav a[href="#projects"]').click();
+  await (await menuLink(page, 'merchant', 'records', 'projects')).click();
   const projectForm = form(page, 'project');
   await type(projectForm, { name: '平台验收项目' });
   const added = await act('创建商家项目', submit(projectForm), route('POST', '/v1/projects'));
@@ -113,7 +116,7 @@ test('platform owner manages members, access, credits, features, connections and
   await act('重命名商家项目', submit(rename), route('PATCH', projectPath));
   await page.getByRole('heading', { name: '平台验收项目已更新' }).waitFor();
   const grant = form(page, 'grant');
-  await named(grant, 'memberId').selectOption(memberId);
+  await grant.locator(`[name=memberId][value="${memberId}"]`).check();
   await act('授予项目访问', submit(grant), route('PUT', projectPath + '/members/' + memberId));
   assert.ok((await read(projectPath + '/members')).items.some(entry => entry.id === memberId));
   await act('撤销项目访问', await confirm(page.locator(`[data-revoke-access="${memberId}"]`)),
@@ -129,7 +132,7 @@ test('platform owner manages members, access, credits, features, connections and
   const filtered = await act('筛选进行中项目', submit(projectFilter), route('GET', '/v1/projects'));
   assert.equal(new URL(filtered.url()).searchParams.get('state'), 'active');
 
-  await page.locator('#nav a[href="#features"]').click();
+  await (await menuLink(page, 'merchant', 'settings', 'features')).click();
   const feature = form(page, 'feature-copywriting');
   const featureSection = page.locator('details.merchant-feature-row').filter({ has: feature });
   for (const mode of ['trial', 'all']) {
@@ -171,7 +174,7 @@ test('platform owner manages members, access, credits, features, connections and
     await editor.waitFor({ state: 'hidden' });
   }
 
-  await page.locator('#nav a[href="#connections"]').click();
+  await (await menuLink(page, 'merchant', 'settings', 'connections')).click();
   await act('读取企业接入概况', page.locator('[data-readiness]'), route('GET', '/v1/models'));
   await page.locator('[data-readiness-result]').getByText('模型登记', { exact: true }).waitFor();
   const webdav = page.locator('#merchantContent article').filter({ hasText: '工作区 WebDAV' });
@@ -192,7 +195,7 @@ test('platform owner manages members, access, credits, features, connections and
     assert.equal((await read('/v1/models')).items.some(item => item.id === 'platform-connection'), enabled);
   }
 
-  await page.locator('#nav a[href="#audit"]').click();
+  await (await menuLink(page, 'merchant', 'records', 'audit')).click();
   const audit = form(page, 'audit-filter');
   await type(audit, { targetId: project.id });
   const auditResponse = await act('按对象筛选审计', submit(audit), route('GET', '/v1/merchant/audit-events'));

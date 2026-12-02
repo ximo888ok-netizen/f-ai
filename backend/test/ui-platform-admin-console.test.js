@@ -1,3 +1,4 @@
+import { openSettings, closeSettings } from '../test-support/studio-menu.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -27,7 +28,7 @@ test('workspace administration updates the actual wallet, permissions, models an
   const memberEmail = 'admin-fixture@example.test';
   await page.goto(origin + '/#settings', {waitUntil:'domcontentloaded'});
   await page.locator('[data-form=settings]').waitFor({timeout:30000});
-  assert.equal(await page.locator('a[href^="#admin"], #main a[href^="/merchant"]').count(), 0);
+  assert.equal(await page.locator('a[href^="#admin"], a[href^="/merchant"], a[href^="/platform"]').count(), 0);
   await page.locator('#profile').click();
   assert.equal(await page.locator('#account-menu a[href^="#admin"]').count(), 0);
   await page.keyboard.press('Escape');
@@ -160,24 +161,15 @@ test('workbench glass follows all three materials and the sidebar fits narrow sc
   );
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
-    if (width === 390) await page.locator('#studioMenu').click();
-    const bounds = await page.locator('.sidebar-footer').evaluate((footer) => {
-      const [link, profile] = [footer.querySelector(':scope > a'), footer.querySelector('#profile')].map((el) =>
-        el.getBoundingClientRect()
-      );
-      const box = footer.getBoundingClientRect();
-      return {
-        row: getComputedStyle(footer).flexDirection,
-        inBounds: link.left >= box.left - 1 && profile.right <= box.right + 1 && link.right <= box.right + 1,
-        stacked: link.bottom <= profile.top + 1,
-        documentFits: document.documentElement.scrollWidth <= innerWidth
-      };
+    await openSettings(page);
+    const fits = await page.locator('#account-menu').evaluate(panel => {
+      panel.querySelector('[data-account-scope]').textContent = '跨境电商工作区'.repeat(14);
+      const box = panel.getBoundingClientRect();
+      return box.x >= 0 && box.right <= innerWidth + 1 && panel.scrollWidth <= panel.clientWidth + 1 &&
+        document.documentElement.scrollWidth <= innerWidth + 1;
     });
-    assert.deepEqual(
-      bounds,
-      { row: 'column', inBounds: true, stacked: true, documentFits: true },
-      'viewport ' + width
-    );
+    assert.equal(fits, true, '系统抽屉及长账号名称适配 ' + width);
+    await closeSettings(page);
   }
 });
 

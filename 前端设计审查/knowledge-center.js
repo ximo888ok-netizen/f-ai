@@ -1,4 +1,4 @@
-import { date, h, path } from './live-ui.js';
+import { date, dividedMenu, h, path } from './live-ui.js';
 import { studioIcon as icon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
 import { createBaseForm, uploadDocumentForm, saveKnowledgeDocument } from './knowledge-forms.js';
@@ -14,20 +14,17 @@ function menu(id, label, items) {
     '<div class="kb-menu" id="' + id + '" popover="auto">' + items.join('') + '</div>';
 }
 
-function spaceGroup(ctx, spaces, kind, bases, selected) {
+function spaceGroup(ctx, spaces, kind) {
   const personal = kind === 'personal';
   const links = spaces.map(space => {
     const active = space.id === ctx.workspace.id;
     const name = personal ? '我的个人知识库' : space.name;
     const row = icon(personal ? 'book' : 'members') + '<span>' + h(name) + '</span>';
-    if (!active) return '<a class="kb-space" href="#resources/space/' + path(space.id) + '">' + row + '</a>';
-    if (!bases.length) return '<div class="kb-space is-current" aria-current="true">' + row + '</div>';
-    return '<details class="kb-branch"' + (bases.length > 1 ? ' open' : '') + '><summary class="kb-space is-current">' + row +
-      '<i aria-hidden="true"></i></summary><div class="kb-tree">' + bases.map(b => '<a href="#' + baseRoute(b.id) + '"' +
-        (b.id === selected?.id ? ' aria-current="page"' : '') + '>' + icon('book') + '<span>' + h(b.name) + '</span></a>').join('') + '</div></details>';
-  }).join('');
+    return '<a class="kb-space" href="#resources/space/' + path(space.id) + '"' +
+      (active ? ' aria-current="page"' : '') + '>' + row + '</a>';
+  });
   return '<section><h3>' + (personal ? '个人空间' : kind === 'agent' ? '代理空间' : '企业空间') + '</h3>' +
-    (links || '<p class="kb-no-space">' + (personal ? '暂无个人空间' : '尚未加入企业') + '</p>') + '</section>';
+    (links.length ? dividedMenu(links) : '<p class="kb-no-space">' + (personal ? '暂无个人空间' : '尚未加入企业') + '</p>') + '</section>';
 }
 
 function documentsView(base, docs, canCreate, gridView) {
@@ -68,8 +65,11 @@ export async function knowledgeCenter(ctx) {
     actions.push(menu('kb-library-menu', '知识库操作', links),
       '<a class="primary kb-to-task" href="#chat/new/knowledge/' + path(base.id) + '">' + icon('tasks') + '添加到任务</a>');
   }
-  const sidebar = ['personal', 'enterprise', ...(ctx.workspaces.some(s => s.kind === 'agent') ? ['agent'] : [])]
-    .map(kind => spaceGroup(ctx, ctx.workspaces.filter(s => s.kind === kind), kind, bases, base)).join('');
+  const spaces = ['personal', 'enterprise', ...(ctx.workspaces.some(s => s.kind === 'agent') ? ['agent'] : [])]
+    .map(kind => spaceGroup(ctx, ctx.workspaces.filter(s => s.kind === kind), kind)).join('');
+  const libraries = bases.length ? '<nav class="kb-libraries" aria-label="空间内知识库">' +
+    dividedMenu(bases.map(entry => '<a class="smallbtn" href="#' + baseRoute(entry.id) + '"' +
+      (entry.id === base?.id ? ' aria-current="page"' : '') + '>' + h(entry.name) + '</a>')) + '</nav>' : '';
   let gridView = false;
   try { gridView = sessionStorage.getItem('fai.knowledge.view') === 'grid'; } catch {}
   const viewSwitch = '<div class="kb-views" role="group" aria-label="文档视图">' +
@@ -77,7 +77,7 @@ export async function knowledgeCenter(ctx) {
     iconButton('网格视图', 'features', 'data-kb-view="grid" aria-pressed="' + gridView + '"') + '</div>';
   ctx.html('<section class="card kb-center" aria-label="知识库中心"><header class="kb-top"><h1>知识库中心</h1>' +
     menu('kb-global-menu', '知识库中心操作', topMenu) + '</header><div class="kb-layout"><nav class="kb-rail" aria-label="知识库空间">' +
-    sidebar + '</nav><section class="kb-content"><header class="kb-summary"><div class="kb-mark">' + icon('book') +
+    spaces + '</nav><section class="kb-content">' + libraries + '<header class="kb-summary"><div class="kb-mark">' + icon('book') +
     '</div><div class="kb-title"><h2>' + h(title) + '</h2><p>' +
     (ctx.enterprise ? h(ctx.workspace.name) + ' · 仅已授权的成员可见' : personal ? '个人空间 · 仅你自己可见' : h(ctx.workspace.name)) +
     '</p></div><div class="kb-actions">' + actions.join('') + '</div></header>' +

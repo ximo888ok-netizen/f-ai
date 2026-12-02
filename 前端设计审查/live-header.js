@@ -23,6 +23,7 @@ export function bindWorkbenchHeader(updateNavigation, switchWorkspace, onError) 
       const selected = selector.value;
       selector.value = ctx.workspace.id;
       selector.disabled = true;
+      selector.closest(':popover-open')?.hidePopover();
       try { await switchWorkspace(selected); }
       catch (error) { if (ctx.active()) { selector.value = ctx.workspace.id; onError(error); } }
       finally { selector.disabled = false; }

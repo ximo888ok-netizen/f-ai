@@ -1,0 +1,430 @@
+[
+  {
+    "name": "01-overview",
+    "route": "/merchant#overview",
+    "title": "寰球 AI · 商家后台",
+    "style": "glass",
+    "material": "white",
+    "viewport": {
+      "width": 1366,
+      "height": 768
+    },
+    "overflow": false,
+    "content": "工作区总览\n\n按钮验收企业\n\n需要跟进\n商品草稿\n\n暂无待审草稿\n\n查看商品草稿\n定时任务\n\n暂无派发失败记录\n\n查看定时任务\n成员反馈\n\n暂无待回复反馈\n\n查看成员反馈\n工作区成员\n1\n近 7 日消耗积分\n0\n用户流通积分池\n500\n启用模型通道\n0\n近 7 日积分发放与消耗（UTC）\n发放积分\n消耗（积分）\n11-26\n11-27\n11-28\n11-29\n11-30\n12-01\n12-02\n查看每日数值\n管理审计日志\n刷新\n\n暂无管理操作记录。",
+    "navigation": [
+      {
+        "label": "工作区总览",
+        "href": "#overview"
+      },
+      {
+        "label": "前台功能",
+        "href": "#workbench"
+      },
+      {
+        "label": "任务与模型用量",
+        "href": "#activity"
+      },
+      {
+        "label": "定时任务",
+        "href": "#schedules"
+      },
+      {
+        "label": "模型管理",
+        "href": "#models"
+      },
+      {
+        "label": "功能管理",
+        "href": "#features"
+      },
+      {
+        "label": "企业知识库",
+        "href": "#knowledge"
+      },
+      {
+        "label": "专家与技能",
+        "href": "#library"
+      },
+      {
+        "label": "文案校验",
+        "href": "#copy-review"
+      },
+      {
+        "label": "素材权利通知",
+        "href": "#rights"
+      },
+      {
+        "label": "店铺管理",
+        "href": "#shops"
+      },
+      {
+        "label": "商品档案",
+        "href": "#products"
+      },
+      {
+        "label": "商品草稿审核",
+        "href": "#draft-reviews"
+      },
+      {
+        "label": "经营与台账",
+        "href": "#commerce"
+      },
+      {
+        "label": "投放收益测算",
+        "href": "#roi"
+      },
+      {
+        "label": "客服工作台",
+        "href": "#customer"
+      },
+      {
+        "label": "飞书消息",
+        "href": "#feishu"
+      },
+      {
+        "label": "成员与邀请",
+        "href": "#members"
+      },
+      {
+        "label": "项目管理",
+        "href": "#projects"
+      },
+      {
+        "label": "积分与额度",
+        "href": "#credits"
+      },
+      {
+        "label": "项目接入",
+        "href": "#connections"
+      },
+      {
+        "label": "意见反馈",
+        "href": "#feedback"
+      },
+      {
+        "label": "操作记录",
+        "href": "#audit"
+      }
+    ]
+  },
+  {
+    "name": "02-directory",
+    "route": "/merchant#workbench",
+    "title": "寰球 AI · 商家后台",
+    "style": "glass",
+    "material": "white",
+    "viewport": {
+      "width": 1366,
+      "height": 768
+    },
+    "overflow": false,
+    "content": "前台功能\n\n按钮验收企业\n\n查找前台功能\n工作台与插件\n企业开关和试用范围\n电商工作台\n生产工作台\n插件市场\n插件能力\n创作台\n任务与模型\n成员用量与执行状态\n新建任务\n模型对话\n语音模型\n任务记录\n计划执行\n查企业定时任务和派发结果\n我的定时任务\n图片与视频\n模型接入与可用参数\n快速生图\n高级生图\nAgent 生图\n商品组图\n平台图片技能\n提示词成片\n智能快创\n智能导演\n视频制作技能\n图片处理\n视频分镜\n视频导出\n分层设计\n内容与技能\n企业专家、专家团和技能\n专家与专家团\n技能库\n技能运行\n电商文案\n我的文案草稿\n平台文案规范\n设置规范并校验\n文案校验\n知识与素材\n企业知识及成员授权\n资料库\n知识库\n个人记忆\n我的素材\n素材权利\n处理企业素材通知\n素材权利通知\n店铺与台账\n经营数据与台账\n店铺运营\n运营台账\n经营测算\n计算投放收益\n收益测算\n商品资料\n管理商品与分类\n商品档案\n商品分类\n导入与导出\n商品草稿交审\n审核已提交的商品资料\n我的商品草稿\n草稿检查\n客服接待\n接待与快捷话术\n客服工作台\n快捷话术\n消息与连接\n企业连接与服务状态\n工作台连接器\n网盘备份\n我的消息\n飞书接待\n查看消息与回复结果\n飞书消息\n成员与项目\n项目授权与成员协作\n企业成员\n我的项目\n账号与积分\n成员额度与积分流水\n我的积分\n个人设置\n成员反馈\n处理成员反馈\n意见反馈",
+    "navigation": [
+      {
+        "label": "工作区总览",
+        "href": "#overview"
+      },
+      {
+        "label": "前台功能",
+        "href": "#workbench"
+      },
+      {
+        "label": "任务与模型用量",
+        "href": "#activity"
+      },
+      {
+        "label": "定时任务",
+        "href": "#schedules"
+      },
+      {
+        "label": "模型管理",
+        "href": "#models"
+      },
+      {
+        "label": "功能管理",
+        "href": "#features"
+      },
+      {
+        "label": "企业知识库",
+        "href": "#knowledge"
+      },
+      {
+        "label": "专家与技能",
+        "href": "#library"
+      },
+      {
+        "label": "文案校验",
+        "href": "#copy-review"
+      },
+      {
+        "label": "素材权利通知",
+        "href": "#rights"
+      },
+      {
+        "label": "店铺管理",
+        "href": "#shops"
+      },
+      {
+        "label": "商品档案",
+        "href": "#products"
+      },
+      {
+        "label": "商品草稿审核",
+        "href": "#draft-reviews"
+      },
+      {
+        "label": "经营与台账",
+        "href": "#commerce"
+      },
+      {
+        "label": "投放收益测算",
+        "href": "#roi"
+      },
+      {
+        "label": "客服工作台",
+        "href": "#customer"
+      },
+      {
+        "label": "飞书消息",
+        "href": "#feishu"
+      },
+      {
+        "label": "成员与邀请",
+        "href": "#members"
+      },
+      {
+        "label": "项目管理",
+        "href": "#projects"
+      },
+      {
+        "label": "积分与额度",
+        "href": "#credits"
+      },
+      {
+        "label": "项目接入",
+        "href": "#connections"
+      },
+      {
+        "label": "意见反馈",
+        "href": "#feedback"
+      },
+      {
+        "label": "操作记录",
+        "href": "#audit"
+      }
+    ]
+  },
+  {
+    "name": "03-features",
+    "route": "/merchant#features",
+    "title": "寰球 AI · 商家后台",
+    "style": "glass",
+    "material": "white",
+    "viewport": {
+      "width": 1366,
+      "height": 768
+    },
+    "overflow": false,
+    "content": "功能管理\n\n按钮验收企业\n\n企业功能\n商品图片\n启用\n服务未配置\n全企业\n设置\n商品视频\n启用\n服务未配置\n全企业\n设置\nAI 客服\n启用\n能力已配置\n全企业\n设置\n店铺运营\n启用\n服务未配置\n全企业\n设置\n电商文案\n启用\n能力已配置\n全企业\n设置\n模型工具\n启用\n服务未配置\n全企业\n设置",
+    "navigation": [
+      {
+        "label": "工作区总览",
+        "href": "#overview"
+      },
+      {
+        "label": "前台功能",
+        "href": "#workbench"
+      },
+      {
+        "label": "任务与模型用量",
+        "href": "#activity"
+      },
+      {
+        "label": "定时任务",
+        "href": "#schedules"
+      },
+      {
+        "label": "模型管理",
+        "href": "#models"
+      },
+      {
+        "label": "功能管理",
+        "href": "#features"
+      },
+      {
+        "label": "企业知识库",
+        "href": "#knowledge"
+      },
+      {
+        "label": "专家与技能",
+        "href": "#library"
+      },
+      {
+        "label": "文案校验",
+        "href": "#copy-review"
+      },
+      {
+        "label": "素材权利通知",
+        "href": "#rights"
+      },
+      {
+        "label": "店铺管理",
+        "href": "#shops"
+      },
+      {
+        "label": "商品档案",
+        "href": "#products"
+      },
+      {
+        "label": "商品草稿审核",
+        "href": "#draft-reviews"
+      },
+      {
+        "label": "经营与台账",
+        "href": "#commerce"
+      },
+      {
+        "label": "投放收益测算",
+        "href": "#roi"
+      },
+      {
+        "label": "客服工作台",
+        "href": "#customer"
+      },
+      {
+        "label": "飞书消息",
+        "href": "#feishu"
+      },
+      {
+        "label": "成员与邀请",
+        "href": "#members"
+      },
+      {
+        "label": "项目管理",
+        "href": "#projects"
+      },
+      {
+        "label": "积分与额度",
+        "href": "#credits"
+      },
+      {
+        "label": "项目接入",
+        "href": "#connections"
+      },
+      {
+        "label": "意见反馈",
+        "href": "#feedback"
+      },
+      {
+        "label": "操作记录",
+        "href": "#audit"
+      }
+    ]
+  },
+  {
+    "name": "04-connections",
+    "route": "/merchant#connections",
+    "title": "寰球 AI · 商家后台",
+    "style": "glass",
+    "material": "white",
+    "viewport": {
+      "width": 1366,
+      "height": 768
+    },
+    "overflow": false,
+    "content": "项目接入\n\n按企业检查和管理已配置的服务。\n\n管理模型\n管理店铺\n查看飞书消息\n可管理的接入\n\n当前企业没有已配置的服务。由部署方准备对应的模型、店铺或连接凭据后，这里会显示接入项。\n\n工作区接入概况\n读取当前接入能力",
+    "navigation": [
+      {
+        "label": "工作区总览",
+        "href": "#overview"
+      },
+      {
+        "label": "前台功能",
+        "href": "#workbench"
+      },
+      {
+        "label": "任务与模型用量",
+        "href": "#activity"
+      },
+      {
+        "label": "定时任务",
+        "href": "#schedules"
+      },
+      {
+        "label": "模型管理",
+        "href": "#models"
+      },
+      {
+        "label": "功能管理",
+        "href": "#features"
+      },
+      {
+        "label": "企业知识库",
+        "href": "#knowledge"
+      },
+      {
+        "label": "专家与技能",
+        "href": "#library"
+      },
+      {
+        "label": "文案校验",
+        "href": "#copy-review"
+      },
+      {
+        "label": "素材权利通知",
+        "href": "#rights"
+      },
+      {
+        "label": "店铺管理",
+        "href": "#shops"
+      },
+      {
+        "label": "商品档案",
+        "href": "#products"
+      },
+      {
+        "label": "商品草稿审核",
+        "href": "#draft-reviews"
+      },
+      {
+        "label": "经营与台账",
+        "href": "#commerce"
+      },
+      {
+        "label": "投放收益测算",
+        "href": "#roi"
+      },
+      {
+        "label": "客服工作台",
+        "href": "#customer"
+      },
+      {
+        "label": "飞书消息",
+        "href": "#feishu"
+      },
+      {
+        "label": "成员与邀请",
+        "href": "#members"
+      },
+      {
+        "label": "项目管理",
+        "href": "#projects"
+      },
+      {
+        "label": "积分与额度",
+        "href": "#credits"
+      },
+      {
+        "label": "项目接入",
+        "href": "#connections"
+      },
+      {
+        "label": "意见反馈",
+        "href": "#feedback"
+      },
+      {
+        "label": "操作记录",
+        "href": "#audit"
+      }
+    ]
+  }
+]

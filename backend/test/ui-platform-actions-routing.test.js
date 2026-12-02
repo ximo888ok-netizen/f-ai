@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 
-test('enterprise owners can reach the merchant dashboard from their account menu and the same workspace persists',
+test('enterprise owners keep their workspace across independent merchant and customer entry points',
   { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 120000 }, async t => {
     const { page, origin, workspace, open } = await createStudioFixture(t);
     const recentResponses = [];
@@ -53,9 +53,8 @@ test('enterprise owners can reach the merchant dashboard from their account menu
     await crossDocument('从商家后台返回同一标签页的工作台', () => page.getByRole('link', { name: '返回工作台', exact: true }).click({noWaitAfter:true}),
       '/', '/v1/plugins', page.locator('#commerce-directory').getByRole('heading', { name: '工作台' }));
     await page.locator('#profile').click();
-    const adminLinks = page.locator('a[href^="/merchant"], #merchantLink');
-    assert.equal(await adminLinks.count(), 1);
-    await page.locator('#account-menu').getByRole('link', { name: '商家后台' }).waitFor();
+    const adminLinks = page.locator('a[href^="/merchant"], a[href^="/platform"], a[href^="#admin"], #merchantLink');
+    assert.equal(await adminLinks.count(), 0);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');
     const search = page.getByRole('dialog',{name:'查找功能'});
@@ -64,8 +63,7 @@ test('enterprise owners can reach the merchant dashboard from their account menu
     await page.keyboard.press('Escape');
     for (const hash of ['chat','projects','team','manager','capabilities/connections','cloud-assets','feishu','shops']) {
       await open(hash);
-      assert.equal(await adminLinks.count(), 1, hash);
-      assert.equal(await page.locator('#account-menu a[href="/merchant"]').count(), 1, hash);
+      assert.equal(await adminLinks.count(), 0, hash);
       assert.equal(await page.locator('#main [data-retry],#main .live-error').count(),0,hash);
     }
     await crossDocument('直接访问已知商家后台地址', () => page.goto(origin + '/merchant#members',{waitUntil:'commit'}),

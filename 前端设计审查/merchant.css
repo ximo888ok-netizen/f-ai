@@ -5,9 +5,6 @@
 .merchant-layout{display:grid;grid-template-columns:232px minmax(0,1fr);gap:24px;max-width:1340px;margin:auto;padding:28px 24px}
 .merchant-layout:has(.merchant-menu[hidden]){grid-template-columns:minmax(0,620px);justify-content:center}
 .merchant-menu{align-self:start;height:auto;min-height:0;padding:16px;position:sticky;top:16px}
-.merchant-menu label{margin-top:0}.merchant-menu #nav{display:grid;margin:12px 0;gap:4px}
-.merchant-menu #nav .navitem{display:flex;align-items:center}
-#merchantRole{margin-top:8px}
 #merchantContent{min-width:0}
 #studio .merchant-app .workspace-refresh-notice{inset-inline:auto;inset-inline-start:max(16px,calc((100% - 1600px)/2 + 272px))}
 .merchant-heading{display:flex;flex-direction:column;align-items:flex-start;gap:12px;margin-bottom:16px}
@@ -48,8 +45,6 @@
   .merchant-head{height:auto;padding:9px 14px;flex-wrap:wrap}
   .merchant-layout{grid-template-columns:minmax(0,1fr);padding:16px 12px;gap:14px}
   .merchant-menu{position:static}
-  .merchant-menu #nav{display:flex;flex-wrap:wrap}
-  .merchant-menu #nav .navitem{width:auto;padding:7px 10px}
   .merchant-menu select{max-width:340px}
 }
 
@@ -60,9 +55,6 @@
 .merchant-feature-toggle{color:var(--accent);font-size:13px}.merchant-feature-toggle:after{content:' ⌄'}
 .merchant-feature-row[open] .merchant-feature-toggle:after{content:' ⌃'}
 .merchant-feature-row form{padding:12px 0 20px;max-width:560px}
-.merchant-mobile-page{display:none}
-.merchant-nav-group{display:grid;gap:2px}
-.merchant-nav-group>span{font-size:12px;color:var(--sub);padding:8px 10px 3px}
 .merchant-surfaces{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
 .merchant-surfaces>section{min-width:0;margin:0}
 .merchant-surface-title{display:grid;justify-items:start;gap:6px}
@@ -75,17 +67,7 @@
 #merchantContent .scene-dialog form{text-align:start}
 #studio #merchantContent .scene-toolbar,#studio #merchantContent .chat-compose footer{justify-content:flex-start}
 #studio #merchantContent .inbox-rail .inbox-add{margin-inline-start:0}
-@media(min-width:821px){.merchant-menu #nav{max-height:calc(100dvh - 275px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}}
-@media(max-width:820px){.merchant-menu #nav{display:none}.merchant-menu .merchant-mobile-page{display:grid;gap:4px}}
 @media(max-width:820px){
-  #studio .merchant-app .merchant-menu:not([hidden]){
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:8px 10px;padding:12px;
-  }
-  .merchant-menu .merchant-workspace-field,.merchant-menu .merchant-mobile-page{display:grid;gap:4px;min-width:0;margin:0}
-  .merchant-workspace-field{grid-area:1/1}.merchant-mobile-page{grid-area:1/2}
-  #merchantRole{grid-area:2/2;margin:0;align-self:center;justify-self:end}
-  #merchantLogout{grid-area:2/1;justify-self:start}
-  #studio .merchant-menu select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis}
   #merchantContent .merchant-filter{grid-template-columns:repeat(2,minmax(0,1fr))}
   #merchantContent .merchant-filter label:has([type=search]){grid-column:1/-1}
   #merchantContent :is(.ui-table-scroll,.adm-table-wrap){max-width:100%;overscroll-behavior-x:contain}
@@ -100,4 +82,31 @@
  .merchant-feature-row>summary>:nth-child(3){grid-column:2;grid-row:2;font-size:12px}
  .merchant-feature-row>summary>:nth-child(4){grid-column:3;grid-row:2;font-size:12px}
  .merchant-feature-toggle{grid-column:3;grid-row:1;text-align:end}
+}
+
+#merchantNav {display:grid;gap:4px;margin-block:12px}
+.merchant-domain summary {cursor:pointer;padding:7px 8px;color:var(--ink-2);font-weight:600}
+#merchantNav .merchant-domain a {display:block;padding:7px 12px;margin-inline-start:10px;text-decoration:none;border-radius:var(--r-control)}
+#merchantNav [aria-current=page],#merchantDirectoryLink[aria-current=page] {color:var(--ink-1);background:var(--surface-selected);box-shadow:inset 2px 0 var(--brand)}
+#merchantNav :is(a,summary):focus-visible, .merchant-menu :is(select,a,button):focus-visible {outline:2px solid var(--brand);outline-offset:2px}
+#merchantContextLine {margin:0 0 12px;color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+.merchant-mobile-page {display:none}
+[data-feature-results] {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.governance-feature {min-width:0;padding:16px;background:var(--surface-card);border:1px solid var(--line-1);border-radius:var(--r-card)}
+.governance-feature h2 {margin:0;font-size:16px}
+.governance-feature small,.governance-state dt {color:var(--ink-3)}
+.governance-feature p {color:var(--ink-2);font-size:13px}
+.governance-state {display:grid;gap:4px;margin:10px 0;font-size:12px}.governance-state div {display:flex;gap:8px}.governance-state dd {margin:0}
+@media(max-width:820px){
+  #studio .merchant-layout > .merchant-menu:not([hidden]){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px;
+  }
+  #studio #merchantNav{display:none}
+  .merchant-workspace-field,.merchant-mobile-page{display:grid;align-content:start;gap:4px;margin:0;min-width:0}
+  .merchant-mobile-page{grid-column:2;grid-row:1}
+  .merchant-menu :is(.merchant-mobile-page,.merchant-workspace-field) select{width:100%;max-width:100%;min-block-size:40px}
+  #merchantRole{grid-column:1/-1;margin:0}
+  #merchantDirectoryLink,#merchantFind [data-find-navigation]{min-block-size:40px;margin:0}
+  #merchantFind [data-find-navigation]{width:100%}
+  #merchantContextLine{margin-inline:4px}
 }

@@ -5,10 +5,10 @@ export const workbenchLabels = Object.freeze({
 });
 
 export const merchantLabels = Object.freeze({
-  overview:workbenchLabels.home, workbench:workbenchLabels.library, activity:workbenchLabels.tasks,
-  knowledge:workbenchLabels.data, library:workbenchLabels.capabilities, members:workbenchLabels.team,
+  overview:workbenchLabels.home, workbench:'前台功能查找', activity:workbenchLabels.tasks,
+  knowledge:workbenchLabels.data, library:workbenchLabels.capabilities, members:'成员与邀请',
   credits:workbenchLabels.account, commerce:workbenchLabels.commerce, customer:workbenchLabels.customer,
-  features:workbenchLabels.manager,
+  features:'功能管理',
 });
 
 export const platformNavItems = [['overview', '平台总览', 'operations'],

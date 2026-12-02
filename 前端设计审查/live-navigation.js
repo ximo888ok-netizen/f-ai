@@ -1,5 +1,5 @@
+import { bindSectionMenu, workbenchMenu, workbenchRestricted, workbenchTab } from './studio-menus.js';
 import { bindNavigationSearch } from './live-nav-search.js';
-import { recentTasks } from './live-agent-tools.js';
 import { studioIcon } from './studio-icons.js';
 import { h, path } from './live-ui.js';
 import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
@@ -16,12 +16,21 @@ export function workspaceNavigation(pages) {
   for (const node of document.querySelectorAll('[data-studio-label]')) {
     node.textContent = workbenchLabels[node.dataset.studioLabel];
   }
-  const managerOnly = new Set(['commerce', 'manager', 'feishu']);
+  const more = nav.querySelector('.workbench-more');
+  const tabs = document.querySelector('#workbenchTabs');
+  const showSections = bindSectionMenu(nav.querySelector('#workbenchNav'), tabs, workbenchMenu);
+  const coreRoutes = new Set(['chat', 'home', 'library', 'resources', 'capabilities']);
   let current;
+  let currentTab;
+  function updateSections() {
+    showSections(currentTab, key => current?.manager || !workbenchRestricted.has(key));
+    if (!more.open && coreRoutes.has(currentTab)) tabs.hidden = true;
+  }
+  more.addEventListener('toggle', updateSections);
   const closeSearch = bindNavigationSearch(nav, {
     current: () => current,
     pages: ctx => [
-      ...Object.entries(pages).filter(([route]) => !['admin','image-plans'].includes(route) && (ctx?.manager || !managerOnly.has(route)))
+      ...Object.entries(pages).filter(([route]) => !['admin','image-plans'].includes(route) && (ctx?.manager || !workbenchRestricted.has(route)))
         .map(([route, [label]]) => ['#' + route, label]),
       ['#settings/appearance','界面风格与材质'], ['#settings/feedback','意见反馈'],
       ['#settings/diagnostics','服务诊断'],
@@ -32,6 +41,7 @@ export function workspaceNavigation(pages) {
   function layoutMenu(open = false) {
     rail.classList.toggle('mobile-open', mobile.matches && open);
     rail.classList.toggle('desktop-hidden', !mobile.matches && collapsed);
+    rail.inert = !rail.hidden && (mobile.matches ? !open : collapsed);
     veil.hidden = !(mobile.matches && open);
     veil.classList.toggle('open', !veil.hidden);
     menu.setAttribute('aria-expanded', String(mobile.matches ? open : !collapsed));
@@ -68,6 +78,8 @@ export function workspaceNavigation(pages) {
     stage.classList.add('active');
     stage.append(business);
     stage.scrollTop = 0;
+    currentTab = current ? workbenchTab(route, ctx.args) : '';
+    updateSections();
     const selected = route === 'chat' ? 'chat' : ctx.section === 'image' ? 'image' : route === 'home' || ctx.section ? 'desk' : '';
     for (const item of switcher.querySelectorAll('[data-stage]')) {
       if (item.dataset.stage === 'desk') item.href = '#home';
@@ -81,7 +93,7 @@ export function workspaceNavigation(pages) {
     document.querySelector('#sidebarImageMode').classList.toggle('active', imageTool);
     document.querySelector('#sidebarMainMode').classList.toggle('active', !imageTool);
     const navState = route === 'library' && ctx.args[0] === 'experts' ? 'experts' : selected || ({ library:'plugins', assets:'plugins', resources:'knowledge', capabilities:'experts', skills:'experts' })[route];
-    for (const item of nav.querySelectorAll('[data-nav]')) {
+    for (const item of nav.querySelectorAll('#sidebarMainMode > nav [data-nav]')) {
       if (item.dataset.nav === 'workbench') item.href = '#home';
       const current = (item.dataset.nav === 'workbench' ? 'desk' : item.dataset.nav) === navState;
       item.classList.toggle('active', current);
@@ -101,7 +113,7 @@ export function workspaceNavigation(pages) {
     } else {
       const items = nav.querySelector('[data-rail-items]'), count = nav.querySelector('[data-recent-count]');
       items.replaceChildren(); count.textContent = '';
-      recentTasks(ctx).then(data => {
+      import('./live-agent-tools.js').then(({ recentTasks }) => ctx.active() && recentTasks(ctx)).then(data => {
         if (!ctx.active()) return;
         const tasks = data.items.slice(0,3);
         count.textContent = tasks.length;

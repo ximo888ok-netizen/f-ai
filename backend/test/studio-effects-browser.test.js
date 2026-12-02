@@ -47,7 +47,7 @@ test('glass and business appearances leave the main thread idle after controls s
     await open('chat/new', '.agent-composer');
     t.diagnostic('Authenticated composer loaded');
     const switcher = page.locator('.head-themes .dm-track');
-    await switcher.waitFor();
+    await switcher.waitFor({ state: 'attached' });
     t.diagnostic('Material switch mounted');
     const standbyRendering = await page.evaluate(async () => {
       const { standby } = await import('/studio/live-agent-thinking.js');
@@ -87,16 +87,23 @@ test('glass and business appearances leave the main thread idle after controls s
     t.diagnostic('Initial glass paint ' + JSON.stringify(metrics));
 
     await switcher.focus();
-    const beforeSelection = await page.evaluate(() => window.studioFrameRequests);
+    await switcher.press('End');
     const thumb = switcher.locator('.dm-thumb-mover');
-    const initialLeft = (await thumb.boundingBox()).x;
+    await page.waitForFunction(() => {
+      const track = document.querySelector('.head-themes .dm-track');
+      const grip = track.querySelector('.dm-thumb-mover').getBoundingClientRect();
+      return document.documentElement.dataset.material === 'white' &&
+        grip.left - track.getBoundingClientRect().left > track.clientWidth / 2;
+    });
+    const beforeSelection = await page.evaluate(() => window.studioFrameRequests);
     await page.evaluate(() => { window.studioSlowFrames = true; });
     await switcher.press('Home');
     await page.waitForFunction(() => document.documentElement.dataset.material === 'dark');
     assert.equal(await switcher.getByRole('radio', { name: '黑曜玻璃', checked: true }).count(), 1);
     assert.ok(await page.evaluate(before => window.studioFrameRequests > before, beforeSelection), 'material changes schedule frames');
     assert.equal(await idleFrameRequests(2500, 1500), 0, 'material motion stops after settling and stays idle');
-    assert.ok((await thumb.boundingBox()).x < initialLeft - 20, 'the thumb settles at the black material');
+    const left = await thumb.evaluate(node => node.getBoundingClientRect().left - node.parentElement.getBoundingClientRect().left);
+    assert.ok(Math.abs(left) < 3, 'the thumb settles at the first slot of the track');
     await page.evaluate(() => { window.studioSlowFrames = false; });
     await page.evaluate(() => window.applyStudioStyle('pro'));
     await switcher.press('End');

@@ -69,6 +69,29 @@ export function workspaceDatabaseRouter(control, databases, migrations) {
     transaction: (...args) => current().transaction(...args),
   };
 
+  // Identity mutations (including suspension and promotion) commit in the control DB.
+  // Keep its eligibility locks until the business write has committed in the routed DB.
+  function withMemberEligibility(write) {
+    const target = current();
+    const run = (tx, identity) => write(tx, async (workspaceId, ids, role = null) => {
+      const members = await rows(identity, `SELECT account_id FROM memberships WHERE workspace_id=$1
+        AND account_id=ANY($2::uuid[]) AND state='active' AND ($3::text IS NULL OR role=$3)
+        ORDER BY account_id FOR SHARE`, [workspaceId, ids, role]);
+      if (members.length !== ids.length) return false;
+      if (tx !== identity) {
+        // A member added after the route took its snapshot can be eligible before
+        // the local foreign-key row exists. Let the next request resync and retry.
+        const copied = await rows(tx, `SELECT account_id FROM memberships
+          WHERE workspace_id=$1 AND account_id=ANY($2::uuid[])`, [workspaceId, ids]);
+        if (copied.length !== ids.length) throw unavailable();
+      }
+      return true;
+    });
+    return target === control
+      ? control.transaction(tx => run(tx, tx))
+      : control.transaction(identity => target.transaction(tx => run(tx, identity)));
+  }
+
   async function open(binding) {
     if (binding.state !== 'active') throw unavailable();
     const key = JSON.stringify([binding.databaseKey, binding.workspaceId, binding.bindingId]);
@@ -119,6 +142,7 @@ export function workspaceDatabaseRouter(control, databases, migrations) {
 
   return {
     db,
+    withMemberEligibility,
     async binding(workspaceId) {
       return row(control,'SELECT '+routeFields+' FROM workspace_database_routes WHERE workspace_id=$1',[workspaceId]);
     },

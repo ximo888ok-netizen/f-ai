@@ -5,6 +5,7 @@ import { overviewView } from './admin-layout.js';
 import { creditsView, memberLimitsView, modelsView } from './admin-views.js';
 import { action, grid, item, link, panel, retryKey } from './live-ui.js';
 import { openMerchantModelDialog } from './merchant-model-dialog.js';
+import { openCredentialDialog } from './merchant-credential-dialog.js';
 import { sectionTitle } from './merchant-ui.js';
 
 function show(ctx, title, body, tools = action('重新读取', 'workspace-refresh')) {
@@ -58,7 +59,7 @@ export async function modelsPage(ctx) {
     (unavailable ? ' disabled aria-describedby="model-setup-note"' : '') + '>添加模型</button>' : '';
   const setupNote = owner && unavailable ? '<p class="adm-muted" id="model-setup-note" role="status">' + unavailable + '</p>' : '';
   function draw() {
-    show(ctx, '模型管理', setupNote + modelsView(data, {kind:ctx.state.modelKind ?? ''}),
+    show(ctx, '模型管理', setupNote + modelsView(data, {kind:ctx.state.modelKind ?? '',credentials:true}),
       createControl + action('重新读取','workspace-refresh'));
     ctx.click('add-model', (_, button) => openMerchantModelDialog(ctx, kinds, button));
     const filter = document.querySelector('#merchantContent [data-filter=kind]');
@@ -69,6 +70,7 @@ export async function modelsPage(ctx) {
     };
     ctx.click('admin-action', async (action, button) => {
       const model = data.models.find(model => model.id === button.dataset.id);
+      if (action === 'model-rotate') return openCredentialDialog(ctx,model,button);
       const message = await workspaceAction(ctx, action, {id:model.id, enabled:!model.enabled, revision:model.revision});
       ctx.complete(message);
     });

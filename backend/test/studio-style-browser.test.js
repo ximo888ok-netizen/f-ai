@@ -1,10 +1,11 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { renderedContrast, settleAppearance } from '../test-support/studio-contrast.js';
 import { join } from 'node:path';
 import { migrate } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
@@ -102,108 +103,14 @@ test('Chrome keeps the selected workbench style after reload and in the merchant
   const merchant = await browser.newPage();
   watchStudio(t, merchant);
   await merchant.goto(origin + '/merchant', { waitUntil: 'domcontentloaded' });
+  await merchant.locator('#merchantNav').waitFor();
+  await openSettings(merchant);
   await merchant.locator('[data-theme-open]').click();
   assert.equal(await merchant.getByRole('button', { name: '商务（更省电）', exact: true }).getAttribute('aria-pressed'), 'true');
   assert.equal(await merchant.locator('.merchant-layout').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
   await merchant.keyboard.press('Escape');
   assert.equal(await merchant.locator('#themeDialog').getAttribute('open'), null);
 });
-
-const luminance = rgb => rgb.map(byte => {
-  const channel = byte / 255;
-  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-}).reduce((sum, channel, i) => sum + [0.2126, 0.7152, 0.0722][i] * channel, 0);
-
-function contrast(color, backdrop) {
-  const alpha = color[3] / 255;
-  const foreground = backdrop.map((channel, i) => alpha * color[i] + (1 - alpha) * channel);
-  const [lo, hi] = [luminance(foreground), luminance(backdrop)].sort((a, b) => a - b);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
-async function settleAppearance(page) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const transitions = document.getAnimations().filter(animation => {
-      const end = animation.effect?.getComputedTiming().endTime;
-      return end > 0 && end <= 2000 && animation.playState === 'running';
-    });
-    await Promise.allSettled(transitions.map(animation => animation.finished));
-  });
-}
-
-async function renderedContrast(page, selector) {
-  const nodes = await page.locator(selector).evaluateAll(elements => {
-    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    return elements.flatMap(element => {
-      if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return [];
-      const placeholder = element.matches('input:placeholder-shown, textarea:placeholder-shown');
-      const text = placeholder ? element.placeholder : element.textContent.trim();
-      if (!text) return [];
-      const style = getComputedStyle(element, placeholder ? '::placeholder' : null);
-      const boxes = [];
-      if (placeholder) {
-        const box = element.getBoundingClientRect(), field = getComputedStyle(element);
-        const x = box.left + parseFloat(field.borderLeftWidth) + parseFloat(field.paddingLeft);
-        const width = box.right - x - parseFloat(field.paddingRight);
-        context.font = style.fontSize + ' ' + style.fontFamily;
-        const height = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-        const y = element.tagName === 'INPUT' ? box.top + (box.height - height) / 2 :
-          box.top + parseFloat(field.borderTopWidth) + parseFloat(field.paddingTop);
-        boxes.push(new DOMRect(x, y, Math.min(width, context.measureText(text).width), height));
-      } else {
-        const range = document.createRange();
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          if (!walker.currentNode.textContent.trim()) continue;
-          range.selectNodeContents(walker.currentNode);
-          boxes.push(...range.getClientRects());
-        }
-      }
-      const lines = boxes.filter(rect =>
-        rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.right <= innerWidth && rect.y >= 0 && rect.bottom <= innerHeight
-      ).filter(rect => {
-        const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-        return top && (element.contains(top) || top.contains(element));
-      }).map(rect => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height }));
-      if (!lines.length) return [];
-      const { color, fontSize } = style;
-      let opacity = placeholder ? Number(style.opacity) : 1;
-      for (let parent = element; parent; parent = parent.parentElement) opacity *= Number(getComputedStyle(parent).opacity);
-      context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      element.setAttribute('data-contrast-audit', '');
-      return [{
-        text: text.slice(0, 36),
-        color: Array.from(context.getImageData(0, 0, 1, 1).data, (v, i) => i === 3 ? v * opacity : v),
-        fontSize: parseFloat(fontSize), lines,
-      }];
-    });
-  });
-  const hidden = await page.addStyleTag({ content: '[data-contrast-audit], [data-contrast-audit]::placeholder { -webkit-text-fill-color: transparent !important; text-shadow: none !important; }' });
-  let image;
-  try { image = await loadImage(await page.screenshot({ scale: 'css', animations: 'disabled' })); }
-  finally {
-    await hidden.evaluate(node => node.remove());
-    await page.locator('[data-contrast-audit]').evaluateAll(elements => {
-      for (const element of elements) element.removeAttribute('data-contrast-audit');
-    });
-  }
-  const context = createCanvas(image.width, image.height).getContext('2d');
-  context.drawImage(image, 0, 0);
-  const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
-  const scaleX = image.width / width, scaleY = image.height / height;
-  return nodes.map(({ text, color, fontSize, lines }) => {
-    const ratios = lines.flatMap(({ x, y, width, height }) => [0.2, 0.5, 0.8].map(fraction => {
-      const pixel = context.getImageData(Math.floor((x + width * fraction) * scaleX), Math.floor((y + height / 2) * scaleY), 1, 1);
-      const background = Array.from(pixel.data).slice(0, 3);
-      return { ratio: contrast(color, background), background };
-    }));
-    return { text, fontSize, foreground: color, ...ratios.reduce((lowest, sample) => sample.ratio < lowest.ratio ? sample : lowest) };
-  });
-}
 
 test('rendered Studio descriptions pass contrast and font size checks on glass and business surfaces', {
   skip: !playwrightPath, timeout: 120000,
@@ -231,7 +138,7 @@ test('rendered Studio descriptions pass contrast and font size checks on glass a
     for (const [material, theme, scheme] of settings) {
       for (const [surface, tab, selector] of [
         ['workbench', page, '#commerce-directory :is(.hero-desc, .plugin-desc, .metric-chip-lbl)'],
-        ['merchant', merchant, '#merchantContent :is(.live-title p, .adm-muted), #merchantRole'],
+        ['merchant', merchant, '#merchantContent :is(.live-title p, .live-item .live-muted, .adm-muted)'],
       ]) {
         await tab.evaluate(({ style, theme, scheme }) => {
           window.applyStudioStyle(style);
@@ -319,14 +226,15 @@ test('glass typography stays readable on the workbench, chat, products, image ed
     }
     await settleAppearance(page);
     const typography = await page.evaluate(() => {
-      const active = document.querySelector('.switcher-btn[aria-current=page], a.navitem[aria-current=page]');
+      const active = document.querySelector('.switcher-btn[aria-current=page], #merchantNav a[aria-current=page], #platformPrimary a[aria-current=page]');
+      const activeTab = document.querySelector('.section-tabs a[aria-current=page]');
       const normal = active?.parentElement.querySelector('a:not([aria-current])');
       const button = document.querySelector('.agent-starters button, .adm-btn, button.primary');
       const kpi = document.querySelector('.adm-kpi-val');
       const weight = node => node && getComputedStyle(node).fontWeight;
       const hint = document.querySelector('#chatInput');
       const style = hint && getComputedStyle(hint, '::placeholder');
-      return { family: getComputedStyle(document.body).fontFamily, active: weight(active), normal: weight(normal),
+      return { family: getComputedStyle(document.body).fontFamily, active: weight(active), activeTab: weight(activeTab), normal: weight(normal),
         button: weight(button), kpi: weight(kpi), hint: style && [style.fontWeight, style.opacity] };
     });
     assert.match(typography.family, /Inter.*Microsoft YaHei UI.*Microsoft YaHei.*PingFang SC.*Noto Sans SC/, name);
@@ -354,7 +262,10 @@ test('glass typography stays readable on the workbench, chat, products, image ed
       assert.ok(fallback.fonts.some(font => font.isCustomFont && font.glyphCount && /Noto Sans SC/i.test(font.familyName)));
       await page.locator('[data-agent-heading-label]').evaluate(el => el.style.removeProperty('font-family'));
     }
-    if (name === 'chat' || name === 'merchant' || name === 'platform') assert.equal(typography.active, '600', name);
+    if (name === 'chat' || name === 'merchant' || name === 'platform') {
+      assert.equal(typography.active, '600', name + ' active section');
+      if (name === 'platform') assert.equal(typography.activeTab, '600', name + ' active tab');
+    }
     if (typography.kpi) assert.equal(typography.kpi, '600', name);
     const matrix = shots && ['workbench', 'chat', 'products', 'image'].includes(name);
     const sizes = matrix ? [[1280,800,1],[1280,800,1.25],[390,844,1],[390,844,1.25],[1280,800,1.5]] : [[1280,800,1]];
@@ -386,7 +297,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
             assert.ok(Math.abs(png.readUInt32BE(16) - width) <= 1 && Math.abs(png.readUInt32BE(20) - height) <= 1,
               key + ' screenshot dimensions must match the window');
           }
-          const samples = await renderedContrast(page, textSelector + ', .switcher-btn span, .nav-section-label span, .navitem.active span, #connection, #topCreditText, .credit-unit');
+          const samples = await renderedContrast(page, textSelector + ', .switcher-btn span, #sidebarMainMode > nav a span, .section-menu a span, .section-tabs a, .menu-settings:not(:has(.account-avatar)), #connection, #topCreditText, .credit-unit');
           record(key, samples);
         }
       }

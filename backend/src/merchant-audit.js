@@ -16,6 +16,10 @@ export function audit(tx, request, scope, action, targetId, detail) {
   );
 }
 
+export function auditWorkspaceResource(tx, request, action, targetId, detail = {}) {
+  if (request.context.kind === 'enterprise') return audit(tx, request, 'workspace', action, targetId, detail);
+}
+
 function auditPage(db, workspace, scope, query, limit) {
   return rows(db, `SELECT id,actor_id AS "actorId",scope,action,target_id AS "targetId",
     CASE WHEN action='platform.feature-availability' THEN detail-'reason' ELSE detail END AS detail,

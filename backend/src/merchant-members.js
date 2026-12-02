@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { digest, getWorkspaces } from './auth.js';
 import { row, rows } from './db.js';
-import { ApiError, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { ApiError, array, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { audit } from './merchant-audit.js';
 import { recordMemberEvent } from './workspace-database.js';
 
@@ -134,14 +134,17 @@ async function updateInvitation(db, request) {
 export function registerMerchantMembers(app, db) {
   route(app, 'GET', '/v1/members', {
     ...options, summary: 'List workspace members',
-    querystring: object({ ...page.properties, q: text(100), role: choice('owner', 'admin', 'member'), state }, []),
+    querystring: object({ ...page.properties, q: text(100), role: choice('owner', 'admin', 'member'), state,
+      ids: array(uuid, 100, 1) }, []),
   }, async request => ({
     items: await rows(db, `SELECT a.id,a.email,a.display_name AS "displayName",m.role,m.state
       FROM memberships m JOIN accounts a ON a.id=m.account_id WHERE m.workspace_id=$1
       AND ($2::text IS NULL OR strpos(lower(a.email || ' ' || a.display_name),lower($2))>0)
       AND ($3::text IS NULL OR m.role=$3) AND ($4::text IS NULL OR m.state=$4)
+      AND ($7::uuid[] IS NULL OR m.account_id=ANY($7))
       ORDER BY m.created_at,a.id LIMIT $5 OFFSET $6`, [request.context.workspaceId,
-      request.query.q?.trim() || null, request.query.role ?? null, request.query.state ?? null, ...paginate(request.query)]),
+      request.query.q?.trim() || null, request.query.role ?? null, request.query.state ?? null, ...paginate(request.query),
+      request.query.ids ?? null]),
   }));
 
   route(app, 'PATCH', '/v1/members/:id', {

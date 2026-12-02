@@ -36,7 +36,7 @@ export function navigationMatches(entries, query) {
 }
 
 const aliases = {
-  account:['余额', '额度', '充值', '积分流水'], credits:['余额', '额度', '充值', '积分流水'],
+  account:['积分额度', '余额', '额度', '充值', '积分流水'], credits:['余额', '额度', '充值', '积分流水'],
   'copy-review':['违禁词', '敏感词', '广告法', '禁用词', '标题校验'],
   customer:['退货', '退款', '售后', '会话'], commerce:['退货', '退款', '售后', '店铺订单'],
   library:['AI资产','我的作品','生成记录','成品'], capabilities:['专家', '技能','工具','工具库','插件'],
@@ -56,7 +56,7 @@ function workbenchToolRoute(tool) {
 }
 
 export function pageEntry(href, label) {
-  return { href, label, group:href.startsWith('#settings') ? '设置' : '页面', keywords:aliases[href.slice(1)] ?? [] };
+  return { href, label, group:href.startsWith('#settings') ? '设置' : '页面', keywords:[...(aliases[href.slice(1)] ?? [])] };
 }
 
 export async function loadWorkspaceSearch(ctx) {

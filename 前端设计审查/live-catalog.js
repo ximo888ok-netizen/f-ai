@@ -1,6 +1,6 @@
 import { workbenchLabels } from './studio-nav-labels.js';
 import { experts } from './live-experts.js';
-import { action, grid, h, heading, item, link, notice, panel, path } from './live-ui.js';
+import { action, dividedMenu, grid, h, heading, item, link, notice, panel, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 import { mediaSkillRoute } from './studio-sections.js';
 
@@ -44,7 +44,7 @@ export function capabilityList(plugin, ctx, localTools) {
   const links = capabilityLinks(plugin, ctx);
   return heading(plugin.name) + (localTools ? '<div class="live-row">' + localTools + '</div>' : '') +
     panel('制作功能', '<div class="live-catalog-grid">' + links.slice(0, 3).join('') + '</div>') +
-    (links.length > 3 ? catalogGroup('更多功能（' + (links.length - 3) + '）', links.slice(3).join('')) : '');
+    (links.length > 3 ? catalogGroup('更多功能（' + (links.length - 3) + '）', dividedMenu(links.slice(3))) : '');
 }
 
 export async function library(ctx) {

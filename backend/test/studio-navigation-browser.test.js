@@ -1,3 +1,4 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import { buildAuthTestApp as buildApp, registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -92,15 +93,21 @@ test('Chrome renders all registered business routes and key categories against t
     await watchControls(t, page.context());
     await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     await seedStudioSession(page.context(), origin, token, workspace);
-    assert.deepEqual((await routesFrom(page, origin, 'live.js')).sort(), [...studioRoutes].sort());
+    assert.deepEqual((await routesFrom(page, origin, 'live.js')).sort(), [...studioRoutes, 'image-plans'].sort());
     assert.deepEqual((await routesFrom(page, origin, 'merchant.js')).sort(), [...merchantRoutes].sort());
 
     const failures = [];
+    const platformChecks = [];
     let locationUnderTest = '/';
     page.on('pageerror', error => failures.push(locationUnderTest + ' ' + error.message));
     page.on('response', response => {
       const url = new URL(response.url());
       if (url.origin === origin && response.status() >= 400) {
+        if (locationUnderTest.startsWith('/merchant#') && url.pathname === '/v1/platform/context' &&
+            response.request().method() === 'GET' && response.status() === 403) {
+          platformChecks.push(response.json().then(body => body.error?.code));
+          return;
+        }
         failures.push(locationUnderTest + ' ' + response.status() + ' ' + response.request().method() + ' ' + url.pathname);
       }
     });
@@ -126,13 +133,13 @@ test('Chrome renders all registered business routes and key categories against t
         await page.evaluate(selector => {
           window.previousBusinessView = document.querySelector(selector)?.firstElementChild;
         }, main);
-        await page.goto(origin + locationUnderTest, { waitUntil: 'commit' });
+        await page.goto(origin + locationUnderTest, { waitUntil: 'commit', timeout: 30000 });
         await page.waitForFunction(selector => {
           const area = document.querySelector(selector);
-          return area?.firstElementChild && area.firstElementChild !== window.previousBusinessView &&
+          return area?.firstElementChild && area.firstElementChild !== window.previousBusinessView && !area.hasAttribute('aria-busy') &&
             area.getBoundingClientRect().height > 0 && area.innerText.trim() &&
-            !/正在读取(工作区|工作台|后台数据)…/.test(area.innerText);
-        }, main, { timeout: 5000 });
+            !/正在(?:读取(?:工作区|工作台|后台数据)|验证后台权限)…/.test(area.innerText);
+        }, main, { timeout: 12000 });
         const area = page.locator(main);
         assert.equal(await area.locator('.live-error:visible, [data-retry]:visible, [data-form=auth]:visible').count(), 0,
           await area.innerText());
@@ -148,5 +155,96 @@ test('Chrome renders all registered business routes and key categories against t
     }
     for (const route of merchantRoutes) await checkRoute('/merchant', route, '#merchantContent');
     await page.waitForLoadState('networkidle', { timeout: 5000 });
+    assert.deepEqual(new Set(await Promise.all(platformChecks)), new Set(['PLATFORM_OPERATOR_REQUIRED']));
     assert.deepEqual(failures, []);
   });
+
+test('workbench members and platform operators can follow every section tab and retain real routes on mobile', {
+  skip: !playwrightPath, timeout: 180000,
+}, async t => {
+  const platformOperatorIds = new Set();
+  const { page, origin, session, api } = await createStudioFixture(t, { platformOperatorIds, requestRateLimitMax: 6000 });
+  platformOperatorIds.add(session.account.id);
+  const surfaces = [
+    ['/#chat', '#workbenchNav', '#workbenchTabs', '#main', 3],
+    ['/platform#overview', '#platformPrimary', '#platformNav', '#platformContent', 2],
+  ];
+  const ready = main => page.waitForFunction(selector => {
+    const view = selector === '#main' && location.hash === '#home' ?
+      document.querySelector('#commerce-directory') : document.querySelector(selector);
+    return view?.innerText.trim() && !view.hasAttribute('aria-busy') &&
+      !/正在读取(工作区|工作台|后台数据|平台数据)…/.test(view.innerText);
+  }, main);
+  let total = 0;
+  for (const [url, navId, tabsId, main, count] of surfaces) {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.goto(origin + url);
+    const nav = page.locator(navId), tabs = page.locator(tabsId);
+    if (main === '#main') {
+      await page.locator('#chatInput').waitFor();
+      assert.equal(await tabs.isVisible(), false);
+      await page.locator('.workbench-more > summary').click();
+      assert.equal(await page.locator('a[href^="/merchant"], a[href^="/platform"], a[href^="#admin"]').count(), 0);
+    }
+    await tabs.locator('a[aria-current=page]').waitFor();
+    const groups = await nav.locator('a').all();
+    assert.equal(groups.length, count);
+    for (const group of groups) {
+      await group.click();
+      await group.locator('xpath=self::*[@aria-current="page"]').waitFor();
+      await ready(main);
+      assert.equal(await group.getAttribute('aria-current'), 'page');
+      const targets = await tabs.locator('a').evaluateAll(links => links.map(link => link.hash));
+      for (const hash of targets) {
+        const leaf = tabs.locator('a[href="' + hash + '"]');
+        await leaf.click();
+        await page.waitForFunction(h => location.hash === h, hash);
+        await leaf.locator('xpath=self::*[@aria-current="page"]').waitFor();
+        await ready(main).catch(error => { throw new Error('Page did not render at ' + page.url(), { cause: error }); });
+        assert.equal(await leaf.getAttribute('aria-current'), 'page');
+        assert.equal(await page.locator(main + ' .live-error:visible, ' + main + ' [data-retry]:visible').count(), 0, url + hash);
+        const content = main === '#main' && hash === '#home' ? '#commerce-directory' : main;
+        const actions = await page.locator(content).locator(':is(button.primary, a.primary, .btn-primary):visible:not([data-secondary-action])').count();
+        assert.ok(actions <= 1, url + hash + ' has ' + actions + ' emphasized actions');
+        total++;
+      }
+    }
+    await page.setViewportSize({ width: 320, height: 740 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), url);
+    const drawer = await openSettings(page);
+    await drawer.getByRole('heading', { name:'系统偏好', exact:true }).waitFor();
+    assert.ok(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth + 1), url);
+    await page.keyboard.press('Escape');
+    assert.equal(await drawer.isVisible(), false);
+    await page.reload();
+    await ready(main);
+    await tabs.locator('a[aria-current=page]').waitFor();
+    assert.equal(await tabs.locator('a[aria-current]').count(), 1, url);
+  }
+  t.diagnostic(total + ' section destinations clicked on the workbench and platform console');
+  await page.goto(origin + '/#desk-detailimg');
+  await page.waitForURL('**/#media/images');
+  await page.locator('#workbenchTabs a[href="#media"][aria-current]').waitFor();
+  await page.locator('#studioMenu').click();
+  await page.locator('#sidebarMainMode > nav a[href="#chat/new"]').click();
+  const input = page.locator('#chatInput');
+  await input.fill('切换入口后保留这一行');
+  await page.locator('#stageSwitcher a[href="#home"]').click();
+  await page.locator('#commerce-directory').waitFor();
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('#chatInput')?.value === '切换入口后保留这一行');
+  await page.goto(origin + '/#create/image/image.detail-page');
+  await page.locator('#studioMenu').click();
+  const images = (await api('GET','/v1/plugins')).items.find(p => p.id === 'image').capabilities;
+  assert.ok(images.length > 0);
+  await page.locator('#imageToolsNav a').first().waitFor();
+  assert.equal(await page.locator('#imageToolsNav a').count(), images.length);
+  for (const tool of images) {
+    const hash = tool.id === 'image.main-image' ? '#desk/image' : '#create/image/' + encodeURIComponent(tool.id);
+    assert.equal(await page.locator('#imageToolsNav a[href="' + hash + '"]').textContent(), tool.name, hash);
+  }
+  await (await openSettings(page)).locator('a[href="#settings"]').click();
+  await page.locator('[data-advanced-settings] > summary').click();
+  await page.locator('[data-check]').click();
+  await page.locator('#checks').getByText('工作区数据库', { exact:true }).waitFor();
+});

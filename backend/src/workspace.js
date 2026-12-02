@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { customerScope } from './contracts.js';
+import { auditWorkspaceResource } from './merchant-audit.js';
 import { ensureKnowledgeCategory, lockKnowledgeBase, registerKnowledgeCategories } from './knowledge-categories.js';
 import { array, invalid, notFound, object, page, paginate, requireEnterprise, route, text, uuid } from './http.js';
 
@@ -69,24 +70,32 @@ export function registerWorkspace(app, db) {
   route(app, 'POST', '/v1/knowledge/bases', {
     manager: true, tags: knowledgeTags, summary: 'Create a knowledge base', body: object({ name: text(120) }),
   }, async (request, reply) => {
-    const base = await row(db, 'INSERT INTO knowledge_bases (id, workspace_id, name) VALUES ($1, $2, $3) RETURNING ' + baseFields, [randomUUID(), request.context.workspaceId, requiredText(request.body.name)]);
+    const base = await db.transaction(async tx => {
+      const created = await row(tx, 'INSERT INTO knowledge_bases (id, workspace_id, name) VALUES ($1, $2, $3) RETURNING ' + baseFields, [randomUUID(), request.context.workspaceId, requiredText(request.body.name)]);
+      await auditWorkspaceResource(tx, request, 'knowledge-base.created', created.id);
+      return created;
+    });
     reply.code(201);
     return base;
   });
 
   route(app, 'PATCH', '/v1/knowledge/bases/:id', {
     manager: true, tags: knowledgeTags, summary: 'Rename a knowledge base', params: idParams, body: object({ name: text(120) }),
-  }, async request => {
-    const base = await row(db, 'UPDATE knowledge_bases SET name = $3 WHERE workspace_id = $1 AND id = $2 RETURNING ' + baseFields, [request.context.workspaceId, request.params.id, requiredText(request.body.name)]);
+  }, request => db.transaction(async tx => {
+    const base = await row(tx, 'UPDATE knowledge_bases SET name = $3 WHERE workspace_id = $1 AND id = $2 RETURNING ' + baseFields, [request.context.workspaceId, request.params.id, requiredText(request.body.name)]);
     if (!base) throw notFound('Knowledge base');
+    await auditWorkspaceResource(tx, request, 'knowledge-base.updated', base.id);
     return base;
-  });
+  }));
 
   route(app, 'DELETE', '/v1/knowledge/bases/:id', {
     manager: true, tags: knowledgeTags, summary: 'Delete a knowledge base and its index', params: idParams,
   }, async (request, reply) => {
-    const deleted = await row(db, 'DELETE FROM knowledge_bases WHERE workspace_id = $1 AND id = $2 RETURNING id', [request.context.workspaceId, request.params.id]);
-    if (!deleted) throw notFound('Knowledge base');
+    await db.transaction(async tx => {
+      const deleted = await row(tx, 'DELETE FROM knowledge_bases WHERE workspace_id = $1 AND id = $2 RETURNING id', [request.context.workspaceId, request.params.id]);
+      if (!deleted) throw notFound('Knowledge base');
+      await auditWorkspaceResource(tx, request, 'knowledge-base.deleted', deleted.id);
+    });
     reply.code(204).send();
   });
 
@@ -108,11 +117,13 @@ export function registerWorkspace(app, db) {
       await lockKnowledgeBase(tx, workspaceId, id);
       const member = await row(tx, 'SELECT state FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE', [workspaceId, memberId]);
       if (!member || (request.method === 'PUT' && member.state !== 'active')) throw notFound('Workspace member');
-      if (request.method === 'PUT') {
-        await tx.query('INSERT INTO knowledge_grants (workspace_id, base_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [workspaceId, id, memberId]);
-      } else {
-        await tx.query('DELETE FROM knowledge_grants WHERE workspace_id = $1 AND base_id = $2 AND account_id = $3', [workspaceId, id, memberId]);
-      }
+      const granting = request.method === 'PUT';
+      const changed = await row(tx, (granting
+        ? 'INSERT INTO knowledge_grants (workspace_id, base_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING'
+        : 'DELETE FROM knowledge_grants WHERE workspace_id = $1 AND base_id = $2 AND account_id = $3') + ' RETURNING base_id, account_id',
+      [workspaceId, id, memberId]);
+      if (changed) await auditWorkspaceResource(tx, request, granting ? 'knowledge-grant.created' : 'knowledge-grant.revoked',
+        changed.base_id, {accountId:changed.account_id});
     });
     reply.code(204).send();
   });
@@ -144,6 +155,7 @@ export function registerWorkspace(app, db) {
       const document = await row(connection, `INSERT INTO documents (id,workspace_id,base_id,name,category,content,customer_scope)
         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${documentFields}`,[randomUUID(),workspaceId,id,name,category,content,scope]);
       await indexDocument(connection,document.id,content);
+      await auditWorkspaceResource(connection, request, 'knowledge-document.created', document.id, {baseId:id});
       return document;
     });
     reply.code(201);
@@ -183,6 +195,7 @@ export function registerWorkspace(app, db) {
       await tx.query('DELETE FROM document_chunks WHERE document_id=$1',[documentId]);
       await indexDocument(tx,documentId,content);
     }
+    await auditWorkspaceResource(tx, request, 'knowledge-document.updated', updated.id, {baseId:id});
     return updated;
   }));
 
@@ -190,9 +203,12 @@ export function registerWorkspace(app, db) {
     manager: true, tags: knowledgeTags, summary: 'Delete a document and its search entries', params: object({ id: uuid, documentId: uuid }),
   }, async (request, reply) => {
     const { id, documentId } = request.params;
-    await accessibleBase(db, request.context, id);
-    const deleted = await row(db, 'DELETE FROM documents WHERE workspace_id = $1 AND base_id = $2 AND id = $3 RETURNING id', [request.context.workspaceId, id, documentId]);
-    if (!deleted) throw notFound('Document');
+    await db.transaction(async tx => {
+      await lockKnowledgeBase(tx, request.context.workspaceId, id);
+      const deleted = await row(tx, 'DELETE FROM documents WHERE workspace_id = $1 AND base_id = $2 AND id = $3 RETURNING id', [request.context.workspaceId, id, documentId]);
+      if (!deleted) throw notFound('Document');
+      await auditWorkspaceResource(tx, request, 'knowledge-document.deleted', deleted.id, {baseId:id});
+    });
     reply.code(204).send();
   });
 
