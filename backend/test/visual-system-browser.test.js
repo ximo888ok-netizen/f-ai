@@ -141,3 +141,25 @@ test('the composer exposes a keyboard focus ring and its send and message colors
   await matchesToken(reply.locator('.agent-author'), 'color', '--ink-3');
   assert.equal(await reply.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
 });
+
+test('home respects reduced transparency and increased contrast on shell and content surfaces', browser, async t => {
+  const { page, open } = await createStudioFixture(t);
+  await open('chat/new', '.agent-starters');
+  const session = await page.context().newCDPSession(page);
+  for (const [name, value] of [['prefers-reduced-transparency', 'reduce'], ['prefers-contrast', 'more']]) {
+    await session.send('Emulation.setEmulatedMedia', {features:[{name, value}]});
+    assert.ok(await page.evaluate(([name, value]) => matchMedia('(' + name + ': ' + value + ')').matches, [name, value]));
+    for (const style of ['glass', 'pro']) {
+      await page.evaluate(style => window.applyStudioStyle(style), style);
+      for (const [selector, surface] of [
+        ['.titlebar, .sidebar', '--surface-rail'], ['.suggest-card, .skill-pill, .glow-body', '--surface-card'],
+      ]) {
+        for (const node of await page.locator(selector).all()) {
+          await matchesToken(node, 'backgroundColor', surface);
+          assert.equal(await node.evaluate(el => getComputedStyle(el).backdropFilter), 'none', selector + ' in ' + name);
+        }
+      }
+    }
+  }
+  await session.detach();
+});

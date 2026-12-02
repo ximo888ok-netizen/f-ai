@@ -308,7 +308,7 @@
   #chatStage :is(.skill-pill, .suggest-card):hover { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  :root[data-style] #chatStage :is(.glow-body, .skill-pill, .suggest-card) { background: var(--surface-card); backdrop-filter: none; }
+  :root[data-style] #main #chatStage :is(.glow-body, .skill-pill, .suggest-card) { background: var(--surface-card); backdrop-filter: none; }
   #chatStage .agent-heading::before { display: none; }
 }
 :root[data-desktop-lite] #chatStage .glow-body { backdrop-filter: none; background: var(--surface-card); }

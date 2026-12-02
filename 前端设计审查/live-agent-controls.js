@@ -23,7 +23,7 @@ function agentStarters() {
     studioIcon(icon) + '<span>' + h(label) + '</span></button>').join('');
 }
 
-function agentControls() {
+export function agentControls() {
   return '<div class="composer-references" hidden></div><div class="agent-bar">' + contextPicker() +
     '<button type="button" class="smallbtn agent-attach" hidden><span class="agent-attachment-thumb"></span><span class="agent-attachment-name"></span></button>' +
     '<div class="agent-bar-end">' + mediaSkillButton('image') + mediaSkillButton('video') + '<button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
