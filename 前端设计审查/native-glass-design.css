@@ -419,8 +419,6 @@
       background: var(--bg-glass);
       border: 1px solid var(--edge);
       box-shadow: var(--optical-edge);
-      -webkit-backdrop-filter: var(--card-optics);
-      backdrop-filter: var(--card-optics);
     }
 
     /* 悬浮弹窗与选中高亮层 (更深景深 + 更高可读性) */
@@ -440,8 +438,6 @@
       background: var(--bg-popover);
       border: 1px solid var(--edge);
       box-shadow: var(--optical-popover);
-      -webkit-backdrop-filter: var(--popup-optics);
-      backdrop-filter: var(--popup-optics);
     }
 
     /* 蚀刻微磨砂颗粒覆层 (赋予玻璃真实物理触感) */
@@ -2405,8 +2401,6 @@
         position: fixed;
         inset: 0;
         background: var(--veil);
-        -webkit-backdrop-filter: blur(6px);
-        backdrop-filter: blur(6px);
         z-index: 55;
         opacity: 0;
         pointer-events: none;
@@ -2520,8 +2514,6 @@ body:has(.business-root .studio-entry) .main-stage { margin-inline: clamp(0px, 2
   background: var(--bg-glass);
   border: 1px solid var(--edge);
   box-shadow: var(--inner-sheen), 0 4px 12px -4px var(--cast-shadow);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
   overflow: hidden;
 }
 .ai-orb-logo {

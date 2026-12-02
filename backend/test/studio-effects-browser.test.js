@@ -70,7 +70,7 @@ test('glass and business appearances leave the main thread idle after controls s
     }
     await page.waitForFunction(() => document.querySelector('#glassFilters filter[id^=refraction-] feImage'));
     assert.ok(await page.locator('#glassFilters filter').count() <= 4);
-    assert.equal(await page.locator('.card:not(.composerShell)[style*="--edge-filter"]').count(), 0);
+    assert.equal(await page.locator('.card:not(.merchant-menu)[style*="--studio-refraction"]').count(), 0);
     const lens = page.locator('#glassFilters feImage').first();
     assert.equal(await lens.evaluate(async node => {
       const image = new Image();

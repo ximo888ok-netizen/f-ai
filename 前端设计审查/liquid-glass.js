@@ -1,17 +1,8 @@
-// Compile from the repository root with tsc --strict --target ES2022 --module ES2022 前端设计审查/liquid-glass.ts
-const surfaceSelector = '.topline, .app-shell .rail, .card, .live-panel, dialog, .ui-dialog, .composerShell';
-const glassSelector = surfaceSelector + ', button, a:is(.smallbtn, .primary, .plain, .start), .uploadButton, .navitem, #queueLink';
-const highlightSelector = '.topline, .primary, .workspace-new, .quick-drop, [data-spotlight], .glass-card';
+// Compile with tsc --strict --moduleResolution bundler --target ES2022 --module ES2022 前端设计审查/liquid-glass.ts
+const highlightSelector = '.topline, .primary, .workspace-new, .quick-drop';
 const root = document.documentElement;
 const opticalGlow = () => root.dataset.style !== 'pro' && !document.hidden && !['off', 'reduced'].includes(root.dataset.motion ?? 'on');
 let initialized = false;
-function markSurfaces(container) {
-    if (container.matches(glassSelector))
-        container.classList.add('liquid-glass');
-    for (const element of container.querySelectorAll(glassSelector)) {
-        element.classList.add('liquid-glass');
-    }
-}
 function bindMouseHighlight() {
     const motion = matchMedia('(any-hover: hover) and (any-pointer: fine) and (forced-colors: none) and (prefers-reduced-motion: no-preference)');
     const contrast = matchMedia('(prefers-contrast: more), (prefers-reduced-transparency: reduce)');
@@ -130,7 +121,7 @@ function bindDesktopComposerGlow() {
         if (!(event instanceof PointerEvent))
             return;
         const target = event.target instanceof Element && event.target.closest('.agent-composer.glass-glow-item');
-        if (!target || event.pointerType === 'touch' || forcedColors.matches || ['off', 'reduced'].includes(root.dataset.motion ?? '')) {
+        if (!target || event.pointerType === 'touch' || forcedColors.matches || !opticalGlow()) {
             clear();
             return;
         }
@@ -174,22 +165,6 @@ export function initLiquidGlass() {
         bindDesktopComposerGlow();
         return;
     }
-    if (root.dataset.style !== 'pro')
-        markSurfaces(document.body);
-    new MutationObserver(() => {
-        if (root.dataset.style !== 'pro')
-            markSurfaces(document.body);
-    }).observe(root, { attributeFilter: ['data-style'] });
     bindMouseHighlight();
-    new MutationObserver(records => {
-        if (root.dataset.style === 'pro')
-            return;
-        for (const record of records) {
-            for (const node of record.addedNodes) {
-                if (node instanceof HTMLElement)
-                    markSurfaces(node);
-            }
-        }
-    }).observe(document.body, { subtree: true, childList: true });
 }
 initLiquidGlass();

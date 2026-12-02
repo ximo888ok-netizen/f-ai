@@ -205,8 +205,6 @@
   background: rgba(255, 255, 255, .58);
   border: 1px solid rgba(31, 51, 74, .22);
   box-shadow: none;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
 }
 #studio .entry-scene-tools button:hover {
   background: rgba(255, 255, 255, .82);

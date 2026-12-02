@@ -1,8 +1,8 @@
 /* Apply the saved palette before the first paint. Mode and palette are independent. */
 (() => {
   const palettes = {
-    glass: ['银白 · 黑曜', '柔光银白 · 深邃黑曜'],
-    noir: ['雾灰玻璃', '建筑岩灰 · 冷雾银']
+    glass: ['银白 · 黑曜', '日光蓝与钨丝橙，适配浅色和深色'],
+    noir: ['雾灰', '岩灰底色与冷雾银光']
   };
   const modes = { light: '浅色模式', dark: '深色模式', system: '跟随系统' };
   const styles = { glass: '玻璃', pro: '商务（更省电）' };
@@ -17,7 +17,7 @@
   try {
     cached = JSON.parse(localStorage.getItem(key)) ?? { studioTheme: localStorage.getItem('fai.studio.theme.v1') };
   } catch { /* Storage may be unavailable in an offline preview. */ }
-  const defaultMode = id => id === 'glass' ? 'light' : 'dark';
+  const defaultMode = id => id === 'noir' ? 'dark' : 'light';
   const presets = { black: ['glass', 'dark', '黑'], gray: ['noir', 'dark', '灰'], white: ['glass', 'light', '白'] };
   const legacyThemes = new Set(['paper', 'jade', 'tide', 'rose', 'amber']);
   const normalizePalette = id => Object.hasOwn(palettes, id) ? id : (legacyThemes.has(id) ? 'glass' : null);

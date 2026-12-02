@@ -131,7 +131,7 @@ test('workbench glass follows all three materials and the sidebar fits narrow sc
   const { page, open } = await createStudioFixture(t);
   await open('chat/new', '.agent-composer > .glow-body');
   const body = page.locator('.agent-composer > .glow-body');
-  const rings = new Set();
+  const fills = new Set();
   const track = page.locator('.head-themes .dm-track');
   const box = await track.boundingBox();
   for (const [fraction, material] of [
@@ -142,27 +142,19 @@ test('workbench glass follows all three materials and the sidebar fits narrow sc
     await track.click({ position: { x: Math.round(box.width * fraction), y: Math.round(box.height / 2) } });
     await page.waitForFunction((m) => document.documentElement.dataset.material === m, material);
     const style = await body.evaluate((el) => ({
-      ring: getComputedStyle(el, '::before').backgroundImage,
-      width: getComputedStyle(el, '::before').paddingTop,
+      fill: getComputedStyle(el).backgroundColor,
       filter: getComputedStyle(el).backdropFilter,
-      mask: getComputedStyle(el, '::before').maskComposite,
+      parentFilter: getComputedStyle(el.parentElement).backdropFilter,
       font: getComputedStyle(document.body).fontFamily
     }));
-    assert.match(style.filter, /blur\(28px\) saturate\(1.85\)/);
+    assert.notEqual(style.filter, 'none');
+    assert.equal(style.parentFilter, 'none', 'only the composer body filters the backdrop');
     assert.match(style.font, /Inter/);
-    assert.equal(style.width, '1.5px');
-    assert.ok(style.mask.split(',').every((mode) => mode.trim() === 'exclude'));
-    rings.add(style.ring);
+    fills.add(style.fill);
   }
-  assert.equal(rings.size, 3);
-  await page.mouse.move(0, 0);
-  const shadow = await body.evaluate((el) => getComputedStyle(el).boxShadow);
-  await body.hover();
-  await page.waitForFunction(
-    (before) => getComputedStyle(document.querySelector('.glow-body')).boxShadow !== before,
-    shadow
-  );
-  assert.equal(await page.locator('.agent-composer .glow-rim').count(), 1);
+  assert.equal(fills.size, 3, 'each material paints a distinct composer surface');
+  await page.locator('#chatInput').focus();
+  assert.match(await body.evaluate(el => getComputedStyle(el).boxShadow), /0px 0px 0px 3px/);
   await page.evaluate(
     () => (document.querySelector('#profile .account-name').textContent = '跨境电商工作区'.repeat(14))
   );

@@ -128,63 +128,20 @@
 
 @media screen and (forced-colors: none) {
   :root[data-theme][data-scheme] {
-    --studio-canvas: color-mix(in srgb, var(--palette-bloom) 10%, light-dark(#ccd5e0, #161b24));
-    --studio-middle: light-dark(#d5dde7, #1c222d);
-    --studio-horizon: color-mix(in srgb, var(--palette-sheen) 20%, var(--studio-canvas));
-    --studio-light-pool: color-mix(in srgb, var(--palette-sheen) 16%, var(--studio-canvas));
-    --studio-color-pool: color-mix(in srgb, var(--palette-bloom) 22%, var(--studio-canvas));
-    --studio-solid: light-dark(#dce3ec, #212733);
-    --studio-sheet: light-dark(rgb(238 243 248 / .56), rgb(34 40 52 / .72));
-    --studio-inset: color-mix(in srgb, var(--studio-accent) 7%, var(--studio-solid));
-    --studio-ink: light-dark(#172230, #f2f5fa);
-    --studio-secondary: light-dark(#3e4c5c, #c4ccd8);
-    --studio-action: var(--studio-accent);
-    --studio-on-action: light-dark(#fff, #101824);
-    --studio-selection: color-mix(in srgb, var(--studio-accent) 13%, var(--studio-solid));
-    --studio-nav-selection: linear-gradient(95deg, color-mix(in srgb, var(--studio-accent) 18%, transparent), color-mix(in srgb, var(--studio-accent) 8%, transparent));
-    --studio-accent: light-dark(var(--palette-pigment), var(--palette-sheen));
-    --studio-chrome: light-dark(rgb(236 242 248 / .52), rgb(30 36 46 / .74));
-    --studio-overlay: light-dark(rgb(230 237 245 / .94), rgb(28 33 43 / .95));
-    --studio-shadow: 0 14px 32px -14px light-dark(#1b293c42, #050810b8);
-    --studio-panel-shadow: 0 5px 24px -14px light-dark(#1b293c33, #050810a0);
-    --studio-rim: light-dark(#f2f6fbcc, #ffffff29);
-    --studio-panel-border: light-dark(#eef3f8c8, #ffffff24);
-    --studio-panel-filter: blur(22px) saturate(1.18);
-    --studio-field: color-mix(in srgb, var(--studio-inset) 50%, var(--studio-solid));
-    --ink: var(--studio-ink);
-    --sub: var(--studio-secondary);
-    --muted: var(--studio-secondary);
-    --paper: var(--studio-solid);
-    --bg: var(--studio-canvas);
-    --surface: var(--studio-sheet);
-    --control: var(--studio-chrome);
-    --tab: var(--studio-selection);
-    --dialog: var(--studio-overlay);
-    --accent: var(--studio-accent);
-    --mark: var(--studio-accent);
-    --primary: var(--studio-action);
-    --on-primary: var(--studio-on-action);
-    --radius: 16px;
-    --control-radius: 9px;
-    --liquid-border: light-dark(#1d344626, #dce6f62e);
-    --line-strong: light-dark(#5c6b7c, #8da0b8);
-    --liquid-tint-light: transparent;
-    --liquid-tint: var(--studio-inset);
-    --liquid-tint-strong: var(--studio-selection);
-    --liquid-field: var(--studio-field);
-    --liquid-focus: var(--studio-accent);
-    --liquid-glow: color-mix(in srgb, var(--studio-accent) 27%, transparent);
-    --liquid-rim: inset 0 1px 0 var(--studio-rim);
-    --liquid-shadow: var(--studio-shadow);
+    --studio-canvas: var(--surface-canvas);
+    --studio-solid: var(--surface-card); --studio-sheet: var(--surface-card);
+    --studio-chrome: var(--surface-rail); --studio-overlay: var(--surface-float);
+    --studio-ink: var(--ink-1); --studio-secondary: var(--ink-2);
+    --studio-accent: var(--brand); --studio-action: var(--action-strong); --studio-on-action: var(--on-action-strong);
+    --studio-selection: var(--surface-selected); --studio-nav-selection: var(--surface-selected);
+    --studio-inset: var(--surface-hover); --studio-field: var(--surface-sunken);
+    --studio-shadow: var(--elev-2); --studio-panel-shadow: var(--elev-1);
+    --studio-rim: var(--line-1); --studio-panel-border: var(--line-1); --studio-panel-filter: none;
+    --liquid-border: var(--line-1); --liquid-tint: var(--surface-hover); --liquid-tint-strong: var(--surface-selected);
+    --liquid-field: var(--surface-sunken); --liquid-focus: var(--brand); --liquid-glow: var(--brand-soft);
+    --liquid-rim: 0 0 transparent; --liquid-shadow: var(--elev-1);
+    --radius: var(--r-card); --control-radius: var(--r-control);
     --text-title: clamp(1.75rem, 2.3vw, 2.35rem);
-  }
-
-  :root[data-theme="glass"][data-scheme] {
-    --studio-canvas: light-dark(#cdd6e0, #10141c);
-    --studio-middle: light-dark(#d7dfe9, #161b25);
-    --studio-horizon: light-dark(#c3cdd9, #1d2330);
-    --studio-light-pool: light-dark(#dce3ec, #232a38);
-    --studio-color-pool: light-dark(#bcc7d5, #2a3342);
   }
 
   :root[data-theme] body {
@@ -198,7 +155,6 @@
     background: var(--studio-chrome);
     border-color: var(--line);
     box-shadow: inset 0 1px var(--studio-rim);
-    --liquid-optics: var(--studio-panel-filter);
   }
 
   :root[data-theme] .topline { min-block-size: 58px; }
@@ -211,8 +167,7 @@
   :root[data-theme] body :is(.work, .merchant-layout) :is(.card, .live-panel):not(.agent-composer, .merchant-menu) {
     background: var(--studio-sheet);
     border-color: var(--studio-panel-border);
-    box-shadow: var(--liquid-rim), var(--studio-panel-shadow);
-    --liquid-optics: var(--studio-panel-filter);
+    box-shadow: var(--elev-1);
   }
 
   :root[data-theme] body :is(.work, .merchant-layout) :is(.card, .live-panel) :is(.card, .live-panel) {

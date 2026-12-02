@@ -36,47 +36,14 @@
 
 @media screen and (forced-colors: none) {
   :root[data-theme][data-scheme] {
-    --pigment: #526d87;
-    --sheen: #c4d8e9;
-    --bloom: #7c9db9;
-    --bg: light-dark(#edf4fa, #0b1a2a);
-    --panel: light-dark(#eff6fb, #142437);
-    --paper: var(--panel);
-    --ink: light-dark(#172838, #f4f8fc);
-    --sub: light-dark(#344c60, #c7d6e3);
-    --muted: light-dark(#476178, #acc0d0);
-    --accent: light-dark(#245b8a, #c0def7);
-    --mark: var(--ink);
-    --line: var(--liquid-border);
-    --line-strong: light-dark(#44648468, #d5ecfa72);
-    --control: linear-gradient(150deg, #fff1, #fff0 60%), transparent;
-    --well: var(--liquid-field);
-    --tab: var(--liquid-tint);
-    --primary: var(--liquid-tint-strong);
-    --on-primary: var(--ink);
-    --brand-ink: var(--ink);
-    --nav-edge: var(--accent);
-    --nav-border: var(--line-strong);
-    --title-start: var(--ink);
-    --title-mid: var(--ink);
-    --title-end: var(--ink);
-    --front-edge: light-dark(#637e952d, #a2c9e138);
-    --deck-base: light-dark(#c9ddec4d, #172c423b);
-    --deck-light: light-dark(#e7f1fa, #26384a);
-    --front-face: var(--panel);
-    --surface-light: #f5fbff;
-    --surface-shadow: light-dark(#6b859c, #07111c);
-    --feature-light: #c9e3f4;
-    --glass-film: var(--liquid-clear-layer);
-    --radius: 20px;
-    --liquid-panel-edge: color-mix(in srgb, var(--palette-sheen, #c4d8e9) 32%, var(--liquid-border));
+    --liquid-panel-edge: var(--line-1);
   }
 
   :where(.liquid-glass, .topline, .app-shell .rail, .card, .live-panel, .composerShell, dialog, .ui-dialog) {
     --liquid-edge: var(--liquid-border);
     --liquid-specular: var(--liquid-clear-layer);
     --liquid-float: var(--liquid-shadow);
-    --liquid-optics: var(--liquid-blur);
+    --liquid-optics: none;
   }
 
   :is(.card:not(.merchant-menu), .live-panel, .composerShell, dialog, .ui-dialog) {
@@ -96,8 +63,6 @@
     background: var(--liquid-specular), transparent;
     border: 1px solid var(--liquid-edge);
     box-shadow: var(--liquid-rim), var(--liquid-float);
-    -webkit-backdrop-filter: var(--liquid-optics);
-    backdrop-filter: var(--liquid-optics);
   }
 
   /* Keep the existing sticky position and stacking order. */
@@ -160,15 +125,10 @@
   }
 
   :root[data-theme] :is(dialog, .ui-dialog) {
-    color-scheme: dark;
-    --liquid-border: rgba(255, 255, 255, .15);
-    --liquid-focus: #8ccaff;
-    --liquid-glow: #66b5ff52;
-    --ink: #f1f7ff;
-    --sub: #c5d4e7;
-    --muted: #a9bcd2;
-    --control: transparent;
-    color: var(--ink);
+    color-scheme: inherit;
+    --ink: var(--ink-1); --sub: var(--ink-2); --muted: var(--ink-3);
+    --liquid-border: var(--line-1); --liquid-focus: var(--brand);
+    color: var(--ink-1);
   }
 
   :root[data-theme] #themeDialog.ui-dialog[open] {
@@ -186,8 +146,6 @@
 
   :root[data-theme] :is(dialog, #themeDialog)::backdrop {
     background: rgba(4, 10, 19, .62);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
   }
 
   :where(button, a:is(.smallbtn, .primary, .plain, .start), .uploadButton, .navitem, #queueLink) {
@@ -237,8 +195,6 @@
     background: var(--control);
     border-color: var(--liquid-border);
     box-shadow: var(--liquid-rim), var(--liquid-shadow);
-    -webkit-backdrop-filter: var(--liquid-blur);
-    backdrop-filter: var(--liquid-blur);
   }
 
   :root[data-theme] :is(button, a:is(.smallbtn, .primary, .plain, .start), .navitem) {

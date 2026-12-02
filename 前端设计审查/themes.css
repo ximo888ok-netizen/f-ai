@@ -30,7 +30,7 @@
 :root[data-theme] :is(.nodeWorld .node,.quickFloat){background:var(--floating);color:var(--ink)}
 :root[data-theme] :is(.composerShell,dialog,.toast){background:var(--dialog);color:var(--ink);border-color:var(--line-strong)}
 :root[data-theme] :is(.rail,.topline){box-shadow:var(--fine)}
-:root[data-theme] :is(.quickFloat,.medium,.nodeWorld .node){backdrop-filter:var(--edge-filter,blur(2px)) saturate(1.15)}
+:root[data-theme] :is(.quickFloat,.medium,.nodeWorld .node){backdrop-filter:none}
 :root[data-theme] :is(.floatGrid button,.sceneSave){background:linear-gradient(135deg,#def2ff31,#2337549e);box-shadow:var(--fine)}
 :root[data-theme] .deskHero{background-color:var(--well);box-shadow:var(--bevel)}
 :root[data-theme] .composerShell{background:linear-gradient(140deg,#d1e8ff19,#c2dafa0a),rgba(22,36,58,.69)}
@@ -58,11 +58,6 @@
 @media print{.appearanceButton,#themeDialog{display:none}:root[data-theme] .review-guide{background:white;color:black}:root[data-theme] .review-guide :is(header,section,th,td,p,code,.call,h1,h2,h3){background:white;color:black;box-shadow:none}}
 
 
-:root[data-theme] :is(.quickFloat,.node,.composerShell,.glass-segment:is(.hubTabs,.modes,.medium,.tabs,.slideTabs),.rail,.topline,.card,.deskTile,.example,.guideBar,.hubLink,.miniStats button,.quickGrid button,.toolList button,dialog[open],.editorTools,.review-guide section,[data-optical-surface]){
- --edge-filter:blur(var(--glass-blur));backdrop-filter:var(--edge-filter) saturate(var(--glass-saturation));
-}
-:root[data-theme] :is(.rail,.topline,.glass-segment,.editorTools) { --glass-blur: 16px; }
-:root[data-theme] :is(dialog[open],.quickFloat,.composerShell,[data-optical-surface]) { --glass-blur: 28px; }
 /* Give type over photographs a local backing while leaving the far edge clear. */
 :root[data-theme] .card.live-panel[data-optical-surface] {
   background: linear-gradient(100deg, color-mix(in srgb, var(--paper) 32%, transparent) 0 28%, transparent 85%), var(--surface);
@@ -77,7 +72,7 @@
   :root[data-theme] :is(.app-shell,.merchant-layout,.ui-dialog,.topline,[data-optical-surface]),
   :root[data-theme] :is(.app-shell,.merchant-layout,.ui-dialog) * { backdrop-filter: none !important; }
 }
-:root[data-theme] :is(input,textarea,select):not([type=range],[type=file],[type=radio],[type=checkbox]){background:var(--well);border:1px solid var(--line);box-shadow:inset 0 1px 3px #02010780,inset 0 -1px #c0afff15}
+:root[data-theme] :is(input,textarea,select):not([type=range],[type=file],[type=radio],[type=checkbox]){background:var(--well);border:1px solid var(--line);box-shadow:none}
 :root[data-theme] .compose textarea,:root[data-theme] .parameter select{background:transparent;border:0;box-shadow:none}
 :root[data-theme] .profile small{color:var(--sub)}
 

@@ -1,104 +1,64 @@
-/* 商务风格：令牌、旧令牌映射与全局规则。
-   只改颜色、边线、阴影、圆角、背景和动效，不改任何尺寸与位置。
-   本组文件最后加载，规则都挂在 [data-style="pro"] 下，玻璃风格不受影响。
-   商家后台的样式表不分层，选择器特异度高，需要时用 :is(*, #pro-boost) 提升特异度，
-   它匹配所有元素，每个 #pro-boost 加一个 ID 的权重。 */
-
-/* 1. 三档令牌：白（默认）/ 灰 / 黑。派生色由文字基色按比例混合。 */
+/* Business surfaces share the active material's colors with the workbench. */
 :root[data-style="pro"] {
   color-scheme: light;
-  accent-color: var(--pro-primary);
-  --pro-canvas: #F3F3F4;
-  --pro-chrome: #FBFBFB;
-  --pro-card: #FFFFFF;
-  --pro-pop: #FFFFFF;
-  --pro-field: #FFFFFF;
-  --pro-raised: #FFFFFF;
-  --pro-ink-rgb: 13, 13, 13;
+  accent-color: var(--brand);
+  --pro-canvas: var(--surface-canvas);
+  --pro-chrome: var(--surface-rail);
+  --pro-card: var(--surface-card);
+  --pro-pop: var(--surface-float);
+  --pro-field: var(--surface-sunken);
+  --pro-sunken: var(--surface-sunken);
+  --pro-raised: var(--surface-selected);
+  --pro-ink: var(--ink-1);
+  --pro-t1: var(--ink-1);
+  --pro-t2: var(--ink-2);
+  --pro-t3: var(--ink-3);
+  --pro-line: var(--line-1);
+  --pro-line-strong: var(--line-2);
+  --pro-hover: var(--surface-hover);
+  --pro-selected: var(--surface-selected);
+  --pro-accent: var(--brand);
+  --pro-primary: var(--action-strong);
+  --pro-primary-hover: var(--action-hover);
+  --pro-on-primary: var(--on-action-strong);
+  --pro-ok: var(--ok);
+  --pro-warn: var(--warn);
+  --pro-bad: var(--danger);
+  --pro-warm: var(--warm);
+  --pro-ai: var(--ai);
+  --pro-shadow-card: var(--elev-1);
+  --pro-shadow-raised: var(--elev-2);
+  --pro-shadow-pop: var(--elev-3);
+  --pro-r-control: var(--r-control);
+  --pro-r-card: var(--r-card);
+  --pro-r-composer: var(--r-composer);
+  --pro-cat-image: var(--cat-image);
+  --pro-cat-video: var(--cat-video);
+  --pro-cat-product: var(--cat-product);
+  --pro-cat-copy: var(--cat-copy);
+  --pro-cat-task: var(--cat-task);
+  --pro-cat-knowledge: var(--cat-knowledge);
+  --pro-cat-data: var(--cat-data);
+  --pro-ink-rgb: 23, 25, 29;
   --pro-shade-rgb: 13, 13, 13;
-  --pro-a2: .68;
-  --pro-a3: .60;
-  --pro-accent: #1F63D6;
-  --pro-primary: #0D0D0D;
-  --pro-primary-hover: #2B2B2C;
-  --pro-on-primary: #FFFFFF;
-  --pro-ok: #1A7F37;
-  --pro-warn: #8A5C00;
-  --pro-bad: #CF222E;
-  --pro-scrim: rgba(13, 13, 13, .32);
-  --pro-shadow-card: 0 1px 2px rgba(var(--pro-shade-rgb), .04);
-  --pro-shadow-raised: 0 1px 2px rgba(var(--pro-shade-rgb), .10);
-  --pro-shadow-pop: 0 12px 32px rgba(var(--pro-shade-rgb), .10), 0 2px 8px rgba(var(--pro-shade-rgb), .05);
-
-  --pro-ink: rgb(var(--pro-ink-rgb));
-  --pro-t1: rgba(var(--pro-ink-rgb), .92);
-  --pro-t2: rgba(var(--pro-ink-rgb), var(--pro-a2));
-  --pro-t3: rgba(var(--pro-ink-rgb), var(--pro-a3));
-  --pro-line: rgba(var(--pro-ink-rgb), .09);
-  --pro-line-strong: rgba(var(--pro-ink-rgb), .16);
-  --pro-hover: rgba(var(--pro-ink-rgb), .04);
-  --pro-selected: rgba(var(--pro-ink-rgb), .06);
-  --pro-pressed: rgba(var(--pro-ink-rgb), .08);
-  --pro-track: rgba(var(--pro-ink-rgb), .16);
-  --pro-sunken: color-mix(in srgb, var(--pro-ink) 4%, var(--pro-card));
-  --pro-ring: color-mix(in srgb, var(--pro-accent) 26%, transparent);
+  --pro-scrim: rgba(var(--pro-shade-rgb), .32);
+  --pro-pressed: color-mix(in srgb, var(--ink-1) 8%, var(--surface-selected));
+  --pro-track: var(--line-2);
+  --pro-ring: color-mix(in srgb, var(--brand) 26%, transparent);
   --pro-fast: 120ms;
   --pro-base: 160ms;
   --pro-ease: cubic-bezier(.2, .8, .2, 1);
-  --pro-r-control: 8px;
-  --pro-r-card: 12px;
   --pro-r-inner: 10px;
-  --pro-r-composer: 14px;
 }
-
-:root[data-style="pro"][data-material="gray"] {
+:root[data-style="pro"]:is([data-material="dark"], [data-material="black"], [data-material="gray"]) {
   color-scheme: dark;
-  --pro-canvas: #26272A;
-  --pro-chrome: #2C2D30;
-  --pro-card: #313236;
-  --pro-pop: #38393D;
-  --pro-field: #313236;
-  --pro-raised: #45464A;
-  --pro-ink-rgb: 243, 243, 243;
-  --pro-shade-rgb: 0, 0, 0;
-  --pro-a2: .70;
-  --pro-a3: .62;
-  --pro-accent: #6AA8FF;
-  --pro-primary: #F3F3F3;
-  --pro-primary-hover: #FFFFFF;
-  --pro-on-primary: #161618;
-  --pro-ok: #3FB950;
-  --pro-warn: #D29922;
-  --pro-bad: #FF7B72;
-  --pro-scrim: rgba(0, 0, 0, .48);
-  --pro-shadow-card: 0 1px 2px rgba(0, 0, 0, .16);
-  --pro-shadow-raised: 0 1px 2px rgba(0, 0, 0, .28);
-  --pro-shadow-pop: 0 16px 40px rgba(0, 0, 0, .36), 0 2px 8px rgba(0, 0, 0, .22);
-}
-
-:root[data-style="pro"]:is([data-material="dark"], [data-material="black"]) {
-  color-scheme: dark;
-  --pro-canvas: #121212;
-  --pro-chrome: #181818;
-  --pro-card: #1C1C1C;
-  --pro-pop: #232323;
-  --pro-field: #1C1C1C;
-  --pro-raised: #2F2F2F;
   --pro-ink-rgb: 245, 245, 245;
   --pro-shade-rgb: 0, 0, 0;
-  --pro-a2: .68;
-  --pro-a3: .56;
-  --pro-accent: #4D9FFF;
-  --pro-primary: #F5F5F5;
-  --pro-primary-hover: #FFFFFF;
-  --pro-on-primary: #141414;
-  --pro-ok: #3FB950;
-  --pro-warn: #D29922;
-  --pro-bad: #FF7B72;
-  --pro-scrim: rgba(0, 0, 0, .56);
-  --pro-shadow-card: 0 1px 2px rgba(0, 0, 0, .28);
-  --pro-shadow-raised: 0 1px 2px rgba(0, 0, 0, .40);
-  --pro-shadow-pop: 0 16px 40px rgba(0, 0, 0, .48), 0 2px 8px rgba(0, 0, 0, .30);
+  --pro-scrim: rgba(var(--pro-shade-rgb), .56);
+}
+:root[data-style="pro"][data-material="gray"] {
+  --pro-ink-rgb: 243, 243, 243;
+  --pro-scrim: rgba(var(--pro-shade-rgb), .48);
 }
 
 /* 2. 旧令牌映射。工作台、业务页、弹层和商家后台在各自作用域里重定义了这些令牌，
@@ -111,7 +71,7 @@
   --text-primary: var(--pro-t1);
   --text-secondary: var(--pro-t2);
   --text-tertiary: var(--pro-t3);
-  --text-muted: var(--pro-t3);
+  --text-muted: var(--ink-muted);
   --ink: var(--pro-t1);
   --sub: var(--pro-t2);
   --muted: var(--pro-t3);
@@ -146,7 +106,7 @@
   --panel: var(--pro-card);
   --paper: var(--pro-card);
   --surface: var(--pro-card);
-  --control: var(--pro-card);
+  --control: var(--pro-chrome);
   --chrome: var(--pro-chrome);
   --studio-chrome: var(--pro-chrome);
   --studio-solid: var(--pro-card);
@@ -220,7 +180,6 @@
   --liquid-glow: var(--pro-ring);
   --ui-hover: var(--pro-line-strong);
   --action: var(--pro-primary);
-  --action-hover: var(--pro-primary-hover);
   --action-ink: var(--pro-on-primary);
   --primary: var(--pro-primary);
   --on-primary: var(--pro-on-primary);
@@ -231,7 +190,7 @@
   --thumb: var(--pro-raised);
   --positive: var(--pro-ok);
   --warn-fg: var(--pro-warn);
-  --warn-bg: color-mix(in srgb, var(--pro-warn) 12%, var(--pro-card));
+  --warn-bg: var(--warn-soft);
   --ui-success: var(--pro-ok);
   --ui-progress: var(--pro-accent);
   --ui-error: var(--pro-bad);

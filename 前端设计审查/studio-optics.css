@@ -7,46 +7,13 @@
    Liquid Glass 柔和轻盈排版系统（全局生效）
    ========================================================= */
 :root, #studio {
-  --font-display: "Plus Jakarta Sans", "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-  --font: "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif !important;
-  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace !important;
-}
-
-/* 银白磨砂：用通透冷墨灰替代死黑，保留玻璃呼吸感 */
-:root[data-material="white"] {
-  --text-primary: #192536;
-  --text-secondary: #344257;
-  --text-tertiary: #414f61;
-}
-
-/* 雾灰磨砂：柔和冷白光泽 */
-:root[data-material="gray"] {
-  --text-primary: #f7f9fc;
-  --text-secondary: #f0f5fb;
-  --text-tertiary: #dfe7f1;
-}
-
-/* 黑曜磨砂：低眩光柔白 */
-:root:is([data-material="dark"], [data-material="black"]) {
-  --text-primary: #f4f7fd;
-  --text-secondary: #dfe8f5;
-  --text-tertiary: #d0dcec;
-}
-
-/* 工作台的 #studio 在页面内，商家和平台后台的 #studio 是根元素。 */
-:root[data-material],
-:root[data-material]#studio,
-:root[data-material] #studio {
-  --text-muted: var(--text-tertiary);
-  --ink: var(--text-primary);
-  --sub: var(--text-secondary);
-  --muted: var(--text-tertiary);
-  --studio-ink: var(--text-primary);
-  --studio-secondary: var(--text-secondary);
+  --font-display: "Plus Jakarta Sans", "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font: "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 html, body {
-  font-family: var(--font) !important;
+  font-family: var(--font);
   font-weight: 400;
   letter-spacing: 0.014em;
   line-height: 1.6;
@@ -56,39 +23,29 @@ html, body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* 标题字重从页面标题到区块标题逐级降低。 */
-h1, h2, h3, .brand-name, .titlebar-brand, .greeting-title, .hero-title,
-#main h1, #main h2, #main h3, .admin-title-row h1, .adm-panel-title, .admin-entry-title {
-  font-family: var(--font-display) !important;
-  font-weight: var(--heading-weight, 560) !important;
-  letter-spacing: 0.015em !important;
+
+:root[data-material] :is(h1, h2, h3, .brand-name, .titlebar-brand, .greeting-title, .hero-title,
+    .adm-panel-title, .admin-entry-title),
+#studio :is(h1, h2, h3), #studio #main :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 600;
   line-height: 1.32;
 }
-
-h1 { --heading-weight: 600; }
-h2 { --heading-weight: 560; }
-h3 { --heading-weight: 520; }
-
-/* 导航、按钮、选中项分别使用 450、500、600。 */
-.titlebar, .titlebar a, .titlebar button,
-.sidebar, .sidebar a, .sidebar button, .nav-item, .stage-btn, .navitem {
-  font-weight: 450 !important;
-  letter-spacing: 0.018em;
+:root[data-material] :is(.titlebar, .sidebar) :is(a, button):not(.dm-slot-btn),
+#studio :is(#nav, #platformNav) .navitem,
+:root[data-material] :is(button:not(.dm-slot-btn), .btn, .adm-btn, .adm-tab, .chip, .tag) {
+  font-family: var(--font);
+  font-weight: 500;
 }
-button, .btn, .adm-btn, .adm-tab, .adm-pill, .chip, .tag {
-  font-family: var(--font) !important;
-  font-weight: 500 !important;
-  letter-spacing: 0.016em;
-}
-:is(.nav-item, .stage-btn, .switcher-btn, .navitem, .adm-tab):is(.active, [aria-current="page"]),
-strong, b {
-  font-weight: 600 !important;
-}
+:root[data-material] :is(.titlebar, .sidebar) :is(.nav-item, .switcher-btn):is(.active, [aria-current="page"]),
+#studio :is(#nav, #platformNav) .navitem[aria-current="page"],
+:root[data-material] :is(.stage-btn, .adm-tab):is(.active, [aria-current="page"]) { font-weight: 600; }
 :root[data-style="glass"]#studio :is(#nav, #platformNav) .navitem:is([aria-current="page"], :hover) {
-  color: var(--text-primary);
+  color: var(--ink-1);
 }
-.titlebar :is(#connection, #topCreditText, [data-shell-inbox]) { color: var(--text-primary); }
-:root[data-style="glass"][data-material="gray"] .titlebar .switcher-btn { color: var(--text-primary); }
+
+:root[data-material] .titlebar :is(#connection, #topCreditText, [data-shell-inbox]) { color: var(--ink-1); }
+
 @media (max-width: 520px) {
   .app-shell .titlebar { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
   .titlebar .titlebar-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
@@ -116,364 +73,69 @@ strong, b {
   }
 }
 
-/* 大数字与数据指标：轻盈几何体 + 等宽对齐 */
-.adm-kpi-val, .adm-price, .tabular, .adm-mono, code, pre {
-  font-variant-numeric: tabular-nums;
-}
-.adm-kpi-val, .adm-price {
-  font-family: var(--font-display) !important;
-  font-weight: 500 !important;
-  letter-spacing: -0.025em !important;
-}
 
-/* 占位符用辅助文字颜色，避免在颜色上再叠一层透明度。 */
-input, textarea, select {
-  font-family: var(--font) !important;
-  font-weight: 400;
-  letter-spacing: 0.012em;
+.adm-kpi-val, .adm-price, .tabular, .adm-mono, code, pre { font-variant-numeric: tabular-nums; }
+#studio :is(.adm-kpi-val, .adm-price) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -.025em;
 }
+input, textarea, select { font-family: var(--font); }
 :root[data-material] :is(input, textarea)::placeholder,
 #studio :is(.agent-composer, .live-form, .entry-form) :is(input, textarea)::placeholder {
-  color: var(--text-tertiary);
+  color: var(--ink-3);
   font-weight: 400;
   opacity: 1;
 }
 
-/* =========================================================
-   液态玻璃精磨光学倒角系统 v2（对标 Apple Liquid Glass 物理折射厚边）
-   核心物理特征：
-   1) 中心更通透 + 强饱和高斯模糊，让流动底色自然透出
-   2) 极细深色外切边 + 上下双弧焦散反光（非塑料暗底阴影）+ 6-8px 内壁厚光晕
-   3) 1.5px 对角菲涅尔折射亮环（左上主高光 + 右下折返高光）
-   4) 悬停/聚焦点亮双层晶透光环；内部小按钮去噪化处理
-   ========================================================= */
-:root[data-material="white"] {
-  --lg-surface: linear-gradient(155deg, rgba(255, 255, 255, clamp(0, calc(0.48 + var(--alpha, .56) - .56), 1)) 0%, rgba(244, 248, 254, clamp(0, calc(0.28 + var(--alpha, .56) - .56), 1)) 52%, rgba(255, 255, 255, clamp(0, calc(0.38 + var(--alpha, .56) - .56), 1)) 100%);
-  --lg-surface-soft: linear-gradient(155deg, rgba(255, 255, 255, clamp(0, calc(0.54 + var(--alpha, .56) - .56), 1)) 0%, rgba(242, 247, 253, clamp(0, calc(0.34 + var(--alpha, .56) - .56), 1)) 100%);
-  --bevel-rim-grad: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 1) 0%,
-    rgba(255, 255, 255, 0.72) 14%,
-    rgba(198, 212, 228, 0.18) 42%,
-    rgba(198, 212, 228, 0.14) 58%,
-    rgba(255, 255, 255, 0.62) 84%,
-    rgba(255, 255, 255, 0.98) 100%
-  );
-  --bevel-shadow:
-    0 0 0 0.75px rgba(15, 26, 44, 0.16),
-    0 18px 42px -14px rgba(15, 26, 44, 0.16),
-    0 4px 12px -4px rgba(15, 26, 44, 0.08),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.74),
-    inset 2px 0 3px rgba(255, 255, 255, 0.56),
-    inset -2px 0 3px rgba(255, 255, 255, 0.44),
-    inset 0 0 18px rgba(255, 255, 255, 0.26);
-  --bevel-shadow-pill:
-    0 0 0 0.75px rgba(15, 26, 44, 0.14),
-    0 6px 16px -6px rgba(15, 26, 44, 0.11),
-    inset 0 1.25px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1.25px 1.5px rgba(255, 255, 255, 0.64),
-    inset 0 0 10px rgba(255, 255, 255, 0.22);
-  --bevel-inner-chip:
-    0 0 0 0.75px rgba(15, 26, 44, 0.10),
-    inset 0 1px 0.75px rgba(255, 255, 255, 0.82),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.36);
-  --bevel-hover:
-    0 0 0 1.25px rgba(255, 255, 255, 0.96),
-    0 0 0 2.25px rgba(15, 26, 44, 0.10),
-    0 22px 48px -14px rgba(15, 26, 44, 0.20),
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.85),
-    inset 0 2px 4px rgba(255, 255, 255, 0.96),
-    inset 0 -2px 4px rgba(255, 255, 255, 0.78),
-    inset 0 0 22px rgba(255, 255, 255, 0.36);
+/* Flat content is the default. Only the shell, composer and floating controls sample the backdrop. */
+:root[data-style="glass"] {
+  --studio-glass-fill: color-mix(in srgb, var(--surface-rail) calc(68% + var(--alpha, .56) * 30%), transparent);
+  --studio-float-fill: color-mix(in srgb, var(--surface-float) calc(75% + var(--alpha, .56) * 25%), transparent);
+  --studio-optics: blur(var(--blur, 28px)) saturate(var(--sat, 185%));
+  --studio-catchlight: color-mix(in srgb, white 48%, transparent);
+  --bevel-shadow: inset 0 1px 0 var(--studio-catchlight), var(--elev-1), var(--elev-2);
 }
-
-:root[data-material="gray"] {
-  --lg-surface: linear-gradient(155deg, rgba(132, 144, 160, clamp(0, calc(0.38 + var(--alpha, .56) - .56), 1)) 0%, rgba(92, 102, 116, clamp(0, calc(0.28 + var(--alpha, .56) - .56), 1)) 55%, rgba(124, 136, 152, clamp(0, calc(0.34 + var(--alpha, .56) - .56), 1)) 100%);
-  --lg-surface-soft: linear-gradient(155deg, rgba(140, 152, 168, clamp(0, calc(0.42 + var(--alpha, .56) - .56), 1)) 0%, rgba(98, 108, 122, clamp(0, calc(0.32 + var(--alpha, .56) - .56), 1)) 100%);
-  --bevel-rim-grad: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.76) 0%,
-    rgba(235, 244, 255, 0.34) 16%,
-    rgba(160, 176, 196, 0.08) 46%,
-    rgba(225, 236, 250, 0.26) 82%,
-    rgba(255, 255, 255, 0.72) 100%
-  );
-  --bevel-shadow:
-    0 0 0 0.75px rgba(6, 10, 16, 0.50),
-    0 20px 44px -14px rgba(6, 10, 16, 0.38),
-    0 4px 12px -4px rgba(6, 10, 16, 0.22),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.56),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.30),
-    inset 2px 0 3px rgba(255, 255, 255, 0.26),
-    inset -2px 0 3px rgba(255, 255, 255, 0.20),
-    inset 0 0 18px rgba(255, 255, 255, 0.10);
-  --bevel-shadow-pill:
-    0 0 0 0.75px rgba(6, 10, 16, 0.44),
-    0 6px 16px -6px rgba(6, 10, 16, 0.26),
-    inset 0 1.25px 1px rgba(255, 255, 255, 0.52),
-    inset 0 -1.25px 1.5px rgba(255, 255, 255, 0.24),
-    inset 0 0 10px rgba(255, 255, 255, 0.08);
-  --bevel-inner-chip:
-    0 0 0 0.75px rgba(255, 255, 255, 0.14),
-    inset 0 1px 0.75px rgba(255, 255, 255, 0.32);
-  --bevel-hover:
-    0 0 0 1.25px rgba(255, 255, 255, 0.72),
-    0 0 0 2.25px rgba(0, 0, 0, 0.34),
-    0 24px 48px -12px rgba(6, 10, 16, 0.44),
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.48),
-    inset 0 0 22px rgba(255, 255, 255, 0.16);
+:root[data-style="glass"]:not([data-material="white"]) {
+  --studio-catchlight: color-mix(in srgb, white 14%, transparent);
 }
-
-:root:is([data-material="dark"], [data-material="black"]) {
-  --lg-surface: linear-gradient(155deg, rgba(46, 54, 68, clamp(0, calc(0.46 + var(--alpha, .56) - .56), 1)) 0%, rgba(22, 27, 36, clamp(0, calc(0.34 + var(--alpha, .56) - .56), 1)) 55%, rgba(40, 48, 60, clamp(0, calc(0.42 + var(--alpha, .56) - .56), 1)) 100%);
-  --lg-surface-soft: linear-gradient(155deg, rgba(52, 62, 76, clamp(0, calc(0.50 + var(--alpha, .56) - .56), 1)) 0%, rgba(26, 32, 42, clamp(0, calc(0.38 + var(--alpha, .56) - .56), 1)) 100%);
-  --bevel-rim-grad: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.64) 0%,
-    rgba(218, 232, 248, 0.26) 16%,
-    rgba(116, 134, 156, 0.06) 46%,
-    rgba(205, 222, 244, 0.20) 82%,
-    rgba(255, 255, 255, 0.58) 100%
-  );
-  --bevel-shadow:
-    0 0 0 0.75px rgba(0, 0, 0, 0.76),
-    0 20px 46px -14px rgba(0, 0, 0, 0.60),
-    0 4px 12px -4px rgba(0, 0, 0, 0.38),
-    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.46),
-    inset 0 -1.5px 2px rgba(255, 255, 255, 0.24),
-    inset 2px 0 3px rgba(255, 255, 255, 0.20),
-    inset -2px 0 3px rgba(255, 255, 255, 0.15),
-    inset 0 0 18px rgba(255, 255, 255, 0.07);
-  --bevel-shadow-pill:
-    0 0 0 0.75px rgba(0, 0, 0, 0.68),
-    0 6px 18px -6px rgba(0, 0, 0, 0.44),
-    inset 0 1.25px 1px rgba(255, 255, 255, 0.40),
-    inset 0 -1.25px 1.5px rgba(255, 255, 255, 0.18),
-    inset 0 0 10px rgba(255, 255, 255, 0.06);
-  --bevel-inner-chip:
-    0 0 0 0.75px rgba(255, 255, 255, 0.12),
-    inset 0 1px 0.75px rgba(255, 255, 255, 0.24);
-  --bevel-hover:
-    0 0 0 1.25px rgba(255, 255, 255, 0.60),
-    0 0 0 2.25px rgba(0, 0, 0, 0.56),
-    0 24px 50px -12px rgba(0, 0, 0, 0.66),
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.38),
-    inset 0 0 22px rgba(255, 255, 255, 0.12);
+:root[data-style="glass"] :is(.titlebar, .sidebar, .topline, .app-shell .rail, .merchant-menu.card, .merchant-head),
+:root[data-style="glass"]#studio :is(.topline, .merchant-menu.card),
+:root[data-style="glass"] .glow-body,
+:root[data-style="glass"] :is(.composerShell, .composer-box:not(.glass-glow-item)) {
+  background: var(--studio-glass-fill);
+  border: 1px solid var(--line-1);
+  box-shadow: var(--bevel-shadow);
+  -webkit-backdrop-filter: var(--studio-refraction, var(--studio-optics));
+  backdrop-filter: var(--studio-refraction, var(--studio-optics));
 }
-
-/* 1. 主浮层玻璃容器（含中央主输入框、顶栏、侧栏、建议卡、管理台卡片） */
-.titlebar,
-.sidebar,
-.glass-card,
-#studio .live-main > .live-panel,
-#studio .live-grid > .live-panel,
-.composer-box,
-#studio .composer-box,
-#studio #main form.composer-box,
-#studio #main form.agent-composer,
-.suggest-card,
-.commerce-stage,
-.commerce-copy,
-.upload-card,
-.screen-card,
-.silver-panel,
-.admin-topbar,
-.adm-panel,
-.adm-kpi-card,
-.adm-tabs,
-.admin-entry-card {
-  background: var(--lg-surface) !important;
-  border: 0 !important;
-  box-shadow: var(--bevel-shadow) !important;
-  backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
-  -webkit-backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
-  transition: box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+:root[data-style="glass"] :is(dialog, [popover], .glass-overlay, .studio-popover),
+:root[data-style="glass"] #themeDialog.ui-dialog[open] {
+  color: var(--ink-1);
+  background: var(--studio-float-fill);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-dialog);
+  box-shadow: var(--elev-3);
+  -webkit-backdrop-filter: var(--studio-optics);
+  backdrop-filter: var(--studio-optics);
 }
-
-:root[data-style="glass"]:not([data-desktop-lite]) :is(.titlebar, .sidebar) {
-  -webkit-backdrop-filter: var(--studio-refraction, blur(var(--blur, 28px)) saturate(var(--sat, 185%))) !important;
-  backdrop-filter: var(--studio-refraction, blur(var(--blur, 28px)) saturate(var(--sat, 185%))) !important;
+:root[data-style="glass"]#studio:not([data-desktop-lite]) .dm-switch-wrap {
+  --card-optics: blur(var(--frost-radius)) saturate(var(--frost-saturation));
 }
-
-/* 连续大圆角，还原液态玻璃水滴感 */
-#studio #main form.composer-box,
-#studio #main form.agent-composer {
-  border-radius: 26px !important;
-  overflow: hidden;
-}
-.sidebar, .admin-topbar, .adm-panel, .adm-kpi-card, .admin-entry-card {
-  border-radius: 24px !important;
-}
-.suggest-card {
-  border-radius: 18px !important;
-}
-.ai-orb-logo {
-  border-radius: 22px !important;
-  background: var(--lg-surface-soft) !important;
-  border: 0 !important;
-  box-shadow: var(--bevel-shadow-pill) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-}
-
-/* 主输入框本体在 .glow-body 上：赋予与全站一致的精磨液态玻璃厚边 + 对角菲涅尔折射环，同时保留原鼠标跟随光学边缘 */
-#studio #main .agent-home .agent-composer.glass-glow-item {
-  background: transparent !important;
-  box-shadow: none !important;
-  border-radius: 26px !important;
-  overflow: visible !important;
-}
-#studio #main .agent-home .agent-composer.glass-glow-item > .glow-body {
-  background: var(--lg-surface) !important;
-  border: 0 !important;
-  border-radius: 26px !important;
-  box-shadow: var(--bevel-shadow) !important;
-  backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
-  -webkit-backdrop-filter: blur(var(--blur, 28px)) saturate(var(--sat, 185%)) !important;
-  position: relative;
-  transition: box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-#studio #main .agent-home .agent-composer.glass-glow-item > .glow-body::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: var(--bevel-rim-grad);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0.98;
-}
-#studio #main .agent-home .agent-composer.glass-glow-item:hover > .glow-body,
-#studio #main .agent-home .agent-composer.glass-glow-item:focus-within > .glow-body {
-  box-shadow: var(--bevel-hover) !important;
-}
-
-/* 对角菲涅尔 1.5px 光学倒角环 */
-.titlebar::before,
-.sidebar::before,
-#studio .live-main > .live-panel::before,
-#studio .live-grid > .live-panel::before,
-#studio #main form.composer-box::before,
-#studio #main form.agent-composer::before,
-.suggest-card::before,
-.admin-topbar::before,
-.adm-panel::before,
-.adm-kpi-card::before,
-.adm-tabs::before,
-.admin-entry-card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: var(--bevel-rim-grad);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-  z-index: 5;
-  opacity: 0.98;
-}
-
-/* 悬停 / 聚焦双层晶透光环（还原参考视频交互） */
-.suggest-card:hover,
-.adm-kpi-card:hover,
-.admin-entry-card:hover,
-#studio #main form.composer-box:focus-within,
-#studio #main form.agent-composer:focus-within {
-  box-shadow: var(--bevel-hover) !important;
-}
-
-/* 2. 独立悬浮胶囊（顶栏切换器、积分胶囊、材质按钮、快捷任务胶囊） */
-.stage-switcher,
-.credit-pill,
-.material-trigger,
-.skill-pill,
-.chip-btn,
-.theme-strip {
-  background: var(--lg-surface-soft) !important;
-  border: 0 !important;
-  box-shadow: var(--bevel-shadow-pill) !important;
-  backdrop-filter: blur(24px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-  transition: box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), transform 140ms ease;
-}
-.skill-pill:hover,
-.chip-btn:hover,
-.material-trigger:hover,
-.credit-pill:hover {
-  box-shadow: var(--bevel-hover) !important;
-  transform: translateY(-1px);
-}
-
-/* 3. 嵌套内部小控件去噪：轻柔内嵌微玻璃，不与大面板抢视觉层次 */
-#studio #main .composer-box .smallbtn,
-#studio #main .agent-composer .smallbtn,
-.sidebar .nav-item.active,
-.sidebar .workspace-new,
-.adm-btn:not(.primary):not(.danger) {
-  border: 0 !important;
-  box-shadow: var(--bevel-inner-chip) !important;
-  transition: box-shadow 160ms ease, background 160ms ease;
-}
-#studio #main .composer-box .smallbtn:hover,
-#studio #main .agent-composer .smallbtn:hover,
-.adm-btn:not(.primary):not(.danger):hover {
-  box-shadow: var(--bevel-shadow-pill) !important;
-}
-
-/* 4. 修复侧栏底部「本机实操工作台 + 账户卡片」横向溢出截断问题 */
-.sidebar-footer {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: stretch !important;
-  gap: 8px !important;
-  padding-top: 10px !important;
-  overflow: visible !important;
-}
-.sidebar-footer > .nav-item,
-.sidebar-footer > .account-trigger {
-  width: 100% !important;
-  max-width: 100% !important;
-  min-width: 0 !important;
-  box-sizing: border-box !important;
-  margin: 0 !important;
-}
-.sidebar-footer > .account-trigger {
-  border: 0 !important;
-  border-radius: 14px !important;
-  background: var(--lg-surface-soft) !important;
-  box-shadow: var(--bevel-inner-chip) !important;
-}
-.sidebar-footer > .account-trigger:hover {
-  box-shadow: var(--bevel-shadow-pill) !important;
-}
-
-/* 5. 弹窗同步晶透厚边 */
-dialog.ui-dialog,
-dialog.admin-dialog,
-.studio-popover {
-  border: 0 !important;
-  box-shadow: var(--bevel-hover) !important;
-}
-
-.adm-kpi-card, .adm-panel, .adm-tabs, .admin-entry-card, .suggest-card { position: relative; }
+:root[data-style="glass"] dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sidebar-footer { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px; }
+.sidebar-footer > :is(.nav-item, .account-trigger) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; }
 .sidebar-footer .account-meta { flex: 1; min-width: 0; }
 .sidebar-footer :is(.account-name, .account-sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-footer > .account-trigger { flex: none; }
-@media (prefers-reduced-motion: reduce) {
-  .sidebar, .titlebar, .adm-panel, .adm-kpi-card, .admin-entry-card, .suggest-card, .glow-body { transition: none !important; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-style="glass"] {
+    --studio-glass-fill: var(--surface-rail);
+    --studio-float-fill: var(--surface-float);
+    --studio-optics: none;
+  }
 }
-
-#studio .live-main > .live-panel, #studio .live-grid > .live-panel { position: relative; }
-
+:root[data-style="glass"][data-desktop-lite] { --studio-optics: none; --card-optics: none; }
 :root[data-native-window] .titlebar { app-region: drag; }
 :root[data-native-window] .titlebar :is(a, button, input, select, .head-themes, .stage-switcher) { app-region: no-drag; }
 .desktop-window-controls {
@@ -496,20 +158,9 @@ dialog.admin-dialog,
   cursor: pointer;
 }
 .desktop-window-controls button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
-.desktop-window-controls [data-window-command="close"]:hover { color: #fff; background: #b62e3e; }
+.desktop-window-controls [data-window-command="close"]:hover { color: var(--on-brand); background: var(--danger); }
 .desktop-window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.15; }
 
-/* Keep inexpensive glass styling on the desktop without blurring every surface. */
-:root[data-desktop-lite] {
-  --studio-panel-filter: none;
-  --card-optics: none;
-  --popup-optics: none;
-}
-:root[data-desktop-lite] :is(.titlebar, .sidebar, .glass-card, .card, .live-panel, .quick-image-form,
-  .composerShell, .studio-popover, .ui-dialog, .entry-form, .entry-scene, .quick-float) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
 :root[data-desktop-lite] :is(.mobius-flow, .mobius-digit, .orb-float, .aurora-field),
 :root[data-desktop-lite] .composerShell::before,
 :root[data-desktop-lite] .composerShell::after {
@@ -539,7 +190,7 @@ dialog.admin-dialog,
   align-items: start;
   padding-block: 18px 24px;
 }
-#studio .fuel-page h2 { font-size: 1rem; color: var(--text-primary); font-weight: 630 !important; }
+#studio .fuel-page h2 { font-size: 1rem; color: var(--text-primary); font-weight: 600; }
 .fuel-balance {
   font: 650 clamp(2.3rem,5.5vw,4.25rem)/1.12 var(--font-display);
   font-variant-numeric: tabular-nums;

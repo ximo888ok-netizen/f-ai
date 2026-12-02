@@ -7,70 +7,72 @@
   --body-size: var(--text-body);
 }
 
-:root[data-style="glass"] {
-  --surface-base: #f2f4f7;
-  --surface-fill: color-mix(in srgb, var(--surface-base) 88%, transparent);
-  --surface-inner-light: rgb(255 255 255 / 0.58);
-  --studio-card-shade: rgb(28 44 64 / 0.12);
-  --surface-card-shadow: inset 0 1px 0 var(--surface-inner-light), 0 8px 24px var(--studio-card-shade);
-  --decor-opacity: 0.5;
-  --wallpaper-effect-opacity: var(--decor-opacity);
+:root[data-style="glass"] :is(.aurora-field, #studio .aurora-field) canvas { opacity: .055; }
+:root[data-style] .aurora-field canvas[hidden] { display: none; }
+:root[data-style="glass"] :is(.native-directory .glass-card, .glass-card, .suggest-card, .commerce-stage, .commerce-copy,
+    .upload-card, .screen-card, .silver-panel, #studio .live-panel, #merchantContent .card, .adm-panel, .adm-kpi-card, .admin-entry-card) {
+  background: var(--surface-card);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-card);
+  box-shadow: var(--elev-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-:root[data-style="glass"][data-material="gray"] {
-  --surface-base: #344050;
-  --wallpaper-effect-opacity: calc(var(--decor-opacity) / 2);
-  --surface-inner-light: rgb(230 240 255 / 0.16);
-  --studio-card-shade: rgb(8 12 20 / 0.24);
+:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card, .commerce-copy)::before,
+:root[data-style="glass"] :is(.glass-card, .commerce-copy, #merchantContent .card, #studio .live-panel)::after {
+  content: none;
 }
-:root[data-style="glass"]:is([data-material="dark"], [data-material="black"]) {
-  --surface-base: #202735;
-  --surface-inner-light: rgb(220 232 252 / 0.12);
-  --studio-card-shade: rgb(0 0 0 / 0.30);
-}
-
-:root[data-style="glass"][data-material="gray"]:not([data-custom-wallpaper]) :is(.aurora-field, #studio .aurora-field) {
-  background: radial-gradient(ellipse at 25% 0%, #485360, transparent 65%), #323b47;
-}
-:root[data-style="glass"] :is(.aurora-field, #studio .aurora-field) canvas {
-  opacity: var(--wallpaper-effect-opacity);
-}
-
-/* The backdrop belongs to the outer panel only. Child surfaces use a tint. */
-:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card) {
-  background: var(--surface-fill) !important;
-  border-radius: 12px !important;
-  box-shadow: var(--surface-card-shadow) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
-  backdrop-filter: blur(18px) saturate(150%) !important;
-}
-:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card)::before,
-:root[data-style="glass"] .native-directory .glass-card::after {
-  content: none !important;
-}
-:root[data-style="glass"] :is(.titlebar, .sidebar, .commerce-stage, #studio .live-panel, .adm-panel, .adm-kpi-card, .entry-form, .composerShell, dialog)
-  :is(.liquid-glass, .glass-card, .card, .live-panel, .adm-panel, .adm-kpi-card, .smallbtn, .btn, .nav-item, .stage-switcher, .switcher-thumb,
-      .credit-pill, .theme-strip, .segmented, .skill-pill, .chip-btn, .commerce-copy, .commerce-metrics),
-:root[data-style="glass"] #studio #main .agent-home .agent-composer.glass-glow-item {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-:root[data-style="glass"] :is(.titlebar .theme-strip, .titlebar .credit-pill, .titlebar .stage-switcher, .commerce-metrics) {
-  box-shadow: inset 0 1px 0 var(--surface-inner-light) !important;
-}
-:root[data-style="glass"] .commerce-copy {
-  background: var(--surface-fill) !important;
-  box-shadow: none !important;
-}
-:root[data-style="glass"] .commerce-copy::after { content: none; }
 :root[data-style="glass"] .commerce-stage .optic-ball {
-  opacity: calc(var(--orb-opacity) * var(--decor-opacity));
+  opacity: calc(var(--orb-opacity) * .15);
   animation: none;
+}
+:root[data-style="glass"] .commerce-metrics {
+  background: var(--surface-rail);
+  border: 1px solid var(--line-1);
+  box-shadow: var(--elev-1);
 }
 :root[data-style="glass"] .optic-large { transform: rotate(-20deg); }
 :root[data-style="glass"] .optic-small { transform: rotate(68deg); }
 :root[data-style="glass"] .plugin-card:is(:hover, :active) { transform: none; }
 :root[data-style="glass"] .plugin-card:hover { outline: 1px solid var(--edge-strong); }
 :root[data-style="pro"] .commerce-stage .optic-ball { visibility: hidden; }
+
+/* The material picker is a fixed black/gray/white sample, including its
+   original label contrast, raised thumb and keyboard focus colors. */
+:root[data-style="glass"] .dm-switch-wrap { --action: #2f4f6f; --ui-focus: var(--action); }
+:root[data-style="glass"][data-material="gray"] .dm-switch-wrap { --action: #7ba8d1; }
+:root[data-style="glass"]:is([data-material="black"], [data-material="dark"]) .dm-switch-wrap { --action: #73a2cc; }
+:root[data-style="glass"]#studio:not([data-material="white"]) .dm-switch-wrap { --action: var(--palette-sheen); }
+:root[data-style="glass"] .titlebar .theme-strip:has(.dm-switch-wrap) {
+  --switch-edge: rgb(255 255 255 / .58);
+  box-shadow: inset 0 1px 0 var(--switch-edge) !important;
+}
+:root[data-style="glass"][data-material="gray"] .titlebar .theme-strip { --switch-edge: rgb(230 240 255 / .16); }
+:root[data-style="glass"]:is([data-material="dark"], [data-material="black"]) .titlebar .theme-strip {
+  --switch-edge: rgb(220 232 252 / .12);
+}
+:root[data-style="pro"] .dm-switch-wrap {
+  --switch-ink: 13, 13, 13;
+  --pro-t1: rgba(var(--switch-ink), .92);
+  --pro-t3: rgba(var(--switch-ink), .60);
+  --pro-hover: rgba(var(--switch-ink), .04);
+  --pro-raised: white;
+  --pro-line: rgba(var(--switch-ink), .09);
+  --pro-line-strong: rgba(var(--switch-ink), .16);
+  --pro-shadow-raised: 0 1px 2px rgba(var(--switch-ink), .10);
+}
+:root[data-style="pro"][data-material="gray"] .dm-switch-wrap {
+  --switch-ink: 243, 243, 243;
+  --pro-t3: rgba(var(--switch-ink), .62);
+  --pro-raised: #45464a;
+  --pro-shadow-raised: 0 1px 2px rgb(0 0 0 / .28);
+}
+:root[data-style="pro"]:is([data-material="black"], [data-material="dark"]) .dm-switch-wrap {
+  --switch-ink: 245, 245, 245;
+  --pro-t3: rgba(var(--switch-ink), .56);
+  --pro-raised: #2f2f2f;
+  --pro-shadow-raised: 0 1px 2px rgb(0 0 0 / .40);
+}
 
 #studio .merchant-table td { font-size: var(--text-body); }
 #studio :is(.live-form label, .merchant-filter label) { font-size: var(--text-label); }
@@ -100,24 +102,10 @@
 }
 
 @media (prefers-contrast: more) {
-  :root[data-style="glass"] { --surface-fill: var(--surface-base); }
   :is(.glass-card, .live-panel, .adm-panel, .adm-kpi-card) { outline: 1px solid currentColor; }
 }
 
 @media (forced-colors: active) {
   .studio-style-options button[aria-pressed="true"] { border-color: Highlight; }
   :root[data-style] .studio-style-options button:focus-visible { outline-color: Highlight; }
-}
-
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  :root[data-style="glass"] { --surface-fill: var(--surface-base); }
-  :root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card) {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-}
-
-:root[data-style="glass"][data-desktop-lite] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
 }

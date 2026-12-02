@@ -2,7 +2,7 @@
 const StudioGlass = (() => {
   const root = document.documentElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const opticsOff = matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)');
+  const opticsOff = matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce), (prefers-contrast: more)');
   const key = 'fai.studio.motion';
   let preferred;
   try { preferred = localStorage.getItem(key); } catch { /* Storage can be disabled. */ }
@@ -11,7 +11,7 @@ const StudioGlass = (() => {
   let segmentPage = '';
   const segmentSelector = '.slideTabs,.medium,.modes,.tabs,.deskCategories,.filters,.formats,.hubTabs';
   const selectedSelector = 'button[aria-pressed="true"],button.sel,button[aria-current="page"]';
-  const surfaces = ['.topline,.titlebar', '.rail,.sidebar', 'dialog[open]', '.composerShell'];
+  const surfaces = ['.topline,.titlebar', '.rail,.sidebar,.merchant-menu'];
   const definitions = document.getElementById('glassFilters');
   const supportsLens = definitions && CSS.supports('backdrop-filter', 'url("#studio-lens")');
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -61,7 +61,8 @@ const StudioGlass = (() => {
     const css = getComputedStyle(element);
     if (css.visibility !== 'visible') return null;
     const radius = Math.min(bucket(parseFloat(css.borderTopLeftRadius) || 0, [0, 8, 12, 16, 20]), widthBucket / 2, heightBucket / 2);
-    const blur = bucket(parseFloat(css.getPropertyValue('--glass-blur')) || 20, [12, 20, 28]);
+    const requested = parseFloat(css.getPropertyValue('--blur'));
+    const blur = Number.isFinite(requested) ? Math.max(0, Math.min(40, Math.round(requested))) : 28;
     return { element, w: widthBucket, h: heightBucket, radius, blur, id: `refraction-${widthBucket}-${heightBucket}-${radius}-${blur}` };
   }
 
@@ -134,8 +135,6 @@ const StudioGlass = (() => {
     const elements = new Set(targets.map(item => item.element));
     const liveIds = new Set(targets.map(item => item.id));
     function clearLens(element) {
-      element.style.removeProperty('--edge-filter');
-      element.style.removeProperty('--liquid-optics');
       element.style.removeProperty('--studio-refraction');
       activeLenses.delete(element);
     }
@@ -153,8 +152,6 @@ const StudioGlass = (() => {
       if (!entry.filter.isConnected) definitions.append(entry.filter);
       if (activeLenses.get(element) !== id) {
         const value = `url("#${id}")`;
-        element.style.setProperty('--edge-filter', value);
-        element.style.setProperty('--liquid-optics', value + ' saturate(var(--glass-saturation, 1.2))');
         element.style.setProperty('--studio-refraction', value + ' saturate(var(--sat, 185%))');
         activeLenses.set(element, id);
       }
@@ -250,6 +247,7 @@ const StudioGlass = (() => {
     if (records.some(({ attributeName, oldValue }) => oldValue !== root.getAttribute(attributeName))) syncStyle();
   }).observe(root, { attributeOldValue: true, attributeFilter: ['data-style', 'data-desktop-lite'] });
   window.addEventListener('resize', schedule);
+  document.addEventListener('studio-material', schedule);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       cancelAnimationFrame(layoutFrame);

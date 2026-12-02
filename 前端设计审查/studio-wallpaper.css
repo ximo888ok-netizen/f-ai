@@ -1,9 +1,8 @@
 @media screen and (forced-colors: none) {
   :root[data-theme] {
     --studio-wallpaper-image:
-      radial-gradient(ellipse at 92% 42%, var(--studio-color-pool) 0, transparent 55%),
-      radial-gradient(ellipse at 22% 10%, var(--studio-light-pool) 0, transparent 56%),
-      linear-gradient(118deg, var(--studio-canvas) 0%, var(--studio-middle) 53%, var(--studio-horizon));
+      radial-gradient(60rem 36rem at 12% -8%, color-mix(in srgb, var(--warm) 7%, transparent), transparent 62%),
+      radial-gradient(52rem 34rem at 92% 108%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 64%);
   }
 
   :root[data-theme][data-custom-wallpaper] {
@@ -14,9 +13,12 @@
     --studio-wallpaper-scrim: linear-gradient(145deg, color-mix(in srgb, var(--bg) 88%, transparent), color-mix(in srgb, var(--bg) 68%, transparent));
   }
 
-  :root[data-theme] .aurora-field {
-    background: var(--studio-wallpaper-scrim, linear-gradient(transparent, transparent)),
-      var(--studio-wallpaper-image) center / cover no-repeat, var(--bg);
+  :root[data-style="glass"][data-theme] .aurora-field {
+    background-color: var(--surface-canvas);
+    background-image: var(--studio-wallpaper-scrim, linear-gradient(transparent, transparent)), var(--studio-wallpaper-image);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
   }
 }
 
@@ -39,6 +41,7 @@
   border-radius: var(--control-radius);
   border: 1px solid var(--line-strong);
   background: var(--studio-wallpaper-image, none) center / cover no-repeat;
+  background-color: var(--surface-canvas);
 }
 
 .studio-wallpaper-options {

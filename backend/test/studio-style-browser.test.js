@@ -333,7 +333,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
     if (name === 'chat') {
       assert.deepEqual(typography.hint, ['400', '1']);
       assert.equal(typography.button, '500');
-      assert.equal(typography.normal, '450');
+      assert.equal(typography.normal, '500');
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
       const { root } = await cdp.send('DOM.getDocument');
@@ -355,7 +355,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
       await page.locator('[data-agent-heading-label]').evaluate(el => el.style.removeProperty('font-family'));
     }
     if (name === 'chat' || name === 'merchant' || name === 'platform') assert.equal(typography.active, '600', name);
-    if (typography.kpi) assert.equal(typography.kpi, '500', name);
+    if (typography.kpi) assert.equal(typography.kpi, '600', name);
     const matrix = shots && ['workbench', 'chat', 'products', 'image'].includes(name);
     const sizes = matrix ? [[1280,800,1],[1280,800,1.25],[390,844,1],[390,844,1.25],[1280,800,1.5]] : [[1280,800,1]];
     for (const [width, height, zoom] of sizes) {
