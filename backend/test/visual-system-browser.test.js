@@ -115,6 +115,17 @@ test('the composer exposes a keyboard focus ring and its send and message colors
   await open('chat/new', '.agent-starters');
   const input = page.locator('#chatInput');
   const send = page.getByRole('button', { name: '发送消息' });
+  // A pending confirmation becomes the primary action. The disabled composer
+  // retains its disabled appearance while the confirmation is visible.
+  await page.evaluate(()=>{
+    const confirm=document.createElement('button');
+    confirm.type='button';confirm.className='primary';confirm.dataset.toolAction='confirm';
+    confirm.id='visual-confirm-action';confirm.textContent='确认';
+    document.querySelector('#chatStage').append(confirm);
+  });
+  await matchesToken(send,'backgroundColor','--surface-sunken');
+  assert.equal(await send.getAttribute('data-secondary-action'),null);
+  await page.locator('#visual-confirm-action').evaluate(el=>el.remove());
   for (const style of ['glass', 'pro']) {
     await page.evaluate(style => window.applyStudioStyle(style), style);
     assert.ok(await send.isDisabled());

@@ -114,9 +114,9 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
     return task;
   };
 
-  const stage = page.getByRole('navigation', { name: '工作区页面' });
+  const stage = page.getByRole('navigation', { name: '核心工作区切换' });
   await open('home', '#commerce-directory');
-  await act('切换到新建任务', stage.getByRole('link', { name: '智能对话', exact: true }), request('GET', '/v1/settings'));
+  await act('切换到新建任务', stage.getByRole('link', { name: '新建任务', exact: true }), request('GET', '/v1/models'));
   await act('查看近期任务', page.getByRole('button', { name: '看最近任务', exact: true }), request('GET', '/v1/tasks'));
   await page.locator('.agent-log article.from-agent').waitFor();
   const assistant = page.locator('.agent-home');

@@ -133,7 +133,7 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
           return assets;
         }};
     },
-    async useFirstFrame(id) {
+    async useFirstFrame(id, reportHandoff) {
       const revision = selectionRevision;
       const current = () => ctx.active() && revision === selectionRevision && !locked();
       let url;
@@ -141,7 +141,7 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
         const asset = await ctx.api('/v1/assets/' + path(id));
         if (!current()) return;
         if (asset.id !== id || !mime.has(asset.mediaType)) {
-          report('无法载入首帧，请选择 PNG 或 JPEG 商品图。');
+          reportHandoff('无法载入首帧，请选择 PNG 或 JPEG 商品图。');
           return;
         }
         const response = await ctx.api('/v1/assets/' + path(id) + '/content', {raw:true});
@@ -156,7 +156,7 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
         url = undefined;
         return true;
       } catch {
-        if (current()) report('无法载入首帧，请从当前工作区重新选择商品图。');
+        if (current()) reportHandoff('无法载入首帧，请从当前工作区重新选择商品图。');
       } finally {
         if (url) URL.revokeObjectURL(url);
       }

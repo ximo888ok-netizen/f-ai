@@ -52,7 +52,7 @@ test(
         .locator('.adm-kpi-val')
         .first()
         .evaluate((el) => getComputedStyle(el).fontWeight),
-      '500'
+      '600'
     );
 
     await openTab(page, 'users');

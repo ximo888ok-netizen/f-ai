@@ -161,6 +161,13 @@ test('workbench glass follows all three materials and the sidebar fits narrow sc
   );
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
+    // Let the responsive navigation apply its breakpoint before operating the account menu.
+    await page.waitForFunction(() => {
+      const sidebar = document.querySelector('#appSidebar');
+      const collapsed = matchMedia('(max-width:900px)').matches
+        ? !sidebar.classList.contains('mobile-open') : sidebar.classList.contains('desktop-hidden');
+      return sidebar.inert === collapsed;
+    });
     await openSettings(page);
     const fits = await page.locator('#account-menu').evaluate(panel => {
       panel.querySelector('[data-account-scope]').textContent = '跨境电商工作区'.repeat(14);

@@ -11,7 +11,8 @@ import { createStudioFixture } from '../test-support/ui-actions.js';
 test('submit each non-shop catalog task form to the real queue, worker, wallet and result store', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 1080000,
 }, async t => {
-  const { page, api, read, open, act, providers } = await createStudioFixture(t,{credits:1000});
+  // The matrix drives every tool and reads every result from one client.
+  const { page, api, read, open, act, providers } = await createStudioFixture(t,{credits:1000, requestRateLimitMax:6000});
   const image = createCanvas(1024,1024).toBuffer('image/png');
   const encode = async args => (await promisify(execFile)(process.env.FAI_TEST_FFMPEG_PATH,
     ['-v','error','-nostdin',...args,'pipe:1'],{encoding:'buffer',maxBuffer:4*1024*1024})).stdout;
@@ -52,9 +53,6 @@ test('submit each non-shop catalog task form to the real queue, worker, wallet a
   }
   for (const c of tasks) await t.test(c.id,async () => {
     const form = page.locator('[data-form=task]');
-    // A document navigation gives identical forms on consecutive tool routes a
-    // fresh lifecycle instead of inadvertently submitting the preceding tool.
-    await page.goto('about:blank');
     const route='create/'+c.pluginId+'/'+c.id;
     if(c.mediaSkill) {
       await open(route,form);
@@ -98,6 +96,8 @@ test('submit each non-shop catalog task form to the real queue, worker, wallet a
     const task = await response.json(), endpoint='/v1/tasks/'+task.id;
     assert.equal(task.capabilityId,c.id);
     await page.waitForURL(url=>url.hash==='#tasks/'+task.id);
+    // Complete the switch to the detail view before opening another tool with the same form selector.
+    await page.locator('#execution-state').waitFor();
     let state = (await read(endpoint)).state;
     for(let i=0;i<60 && ['queued','running'].includes(state);i++){
       await new Promise(resolve=>setTimeout(resolve,100));

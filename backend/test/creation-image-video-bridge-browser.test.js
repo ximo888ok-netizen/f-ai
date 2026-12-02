@@ -119,9 +119,17 @@ test('unusable handoff links leave the first frame empty and explain recovery', 
   const { id } = upload.json();
   const metaRequests = [];
   page.on('request', r => { if (new URL(r.url()).pathname === '/v1/assets/' + id) metaRequests.push(r); });
+  const modelRead = Promise.withResolvers();
+  await page.route(url => url.pathname === '/v1/models' && !url.search, r => modelRead.resolve(r), {times:1});
   for (const suffix of ['bad-id', id + '/extra', id]) {
     await open(route + suffix, '[data-video-quick]');
-    await page.locator(status).filter({hasText:/首帧.*(无效|无法|不可用)|无法.*首帧/}).waitFor();
+    const recovery = page.locator(status).filter({hasText:/首帧.*(无效|无法|不可用)|无法.*首帧/});
+    await recovery.waitFor();
+    if (suffix === 'bad-id') {
+      await (await modelRead.promise).fulfill({json:{items:[{id:'handoff-model', name:'首帧模型', capabilities:['video.from-image']}]}});
+      await page.locator('[data-video-quick] [name=modelId] option[value=handoff-model]').waitFor({state:'attached'});
+      assert.equal(await recovery.count(), 1, 'Refreshing model choices must preserve the first-frame recovery message');
+    }
     assert.equal(await page.locator(frame).count(), 0);
   }
   assert.equal(metaRequests.length, 1);

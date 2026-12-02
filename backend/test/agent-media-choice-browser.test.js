@@ -42,7 +42,9 @@ test('the D option keeps the original request and first frame until the user sub
   await picker.getByRole('button',{name:'使用这个方向'}).click();
   await page.waitForURL(/#desk\/video\/prompt\//);
   const form=page.locator('[data-form="video-prompt"]');
-  assert.equal(await form.locator('[name=prompt]').inputValue(),brief+'\n'+note);
+  const prompt=form.locator('textarea[name=prompt]');
+  await prompt.waitFor({state:'visible'});
+  assert.equal(await prompt.inputValue(),brief+'\n'+note);
   assert.equal(await page.locator('#main textarea:visible').count(),1);
   await form.locator('[data-video-asset]').getByText('teapot.png').waitFor();
   assert.equal(await form.locator('[name=inputType]:checked').inputValue(),'frame');

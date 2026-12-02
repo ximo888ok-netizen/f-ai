@@ -12,7 +12,10 @@ export function bindPageActions(main) {
       shown.find(button => button.matches('.agent-send, [data-focus-form], [data-add-model]')) ??
       shown.find(button => button.matches('[type="submit"]') && !button.closest('details')) ??
       shown[0];
-    for (const button of buttons) button.toggleAttribute('data-secondary-action', button !== primary);
+    // Hidden pages can be mounted before their entrance transition finishes.
+    // Give only actual competing actions a secondary treatment.
+    const secondary = new Set(shown.filter(button => primary && button !== primary && !button.disabled));
+    for (const button of buttons) button.toggleAttribute('data-secondary-action', secondary.has(button));
   }
   function queue() {
     if (!pending) { pending = true; queueMicrotask(update); }

@@ -36,6 +36,11 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   const player = bindVideoResult(ctx, result);
   const planTask = find('[data-video-quick-plan-task]');
   const report = message => { find('[data-video-quick-status]').textContent = message; };
+  let handoffMessage = '';
+  const reportHandoff = message => {
+    handoffMessage = message;
+    report(message);
+  };
   const model = () => models.find(entry => entry.id === fields.modelId.value);
   const limits = () => videoLimits(model(), 'frame', capability);
   const verificationRuns = new Map();
@@ -70,6 +75,7 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     editor.maxLength = bounds.promptMax;
 
     const input = draft();
+    if (input.frameKey) handoffMessage = '';
     const run = current(input);
     if (run !== shownRun) {
       shownRun = run;
@@ -100,7 +106,7 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     const waiting = planPending || videoPending;
     let issue = review ? review + '结果待核实。可查看原任务，或修改输入后另行提交。' : '';
     if (!waiting && !completed && !review) {
-      if (!input.frameKey) issue = '请添加商品图并确认首帧。';
+      if (!input.frameKey) issue = handoffMessage || '请添加商品图并确认首帧。';
       else if (!available) issue = '当前工作区未配置图片转视频服务。';
       else if (!hasScript && !planner?.available) issue = '生成脚本需要工作区启用文本模型。';
       else if (hasScript && (!editor.value.trim() || editor.value.trim().length > bounds.promptMax)) issue = '成片脚本须填写 1–' + bounds.promptMax + ' 字。';
@@ -200,11 +206,11 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
   if (ctx.args.length > 2) {
     const [, , source, id] = ctx.args;
     if (ctx.args.length !== 4 || source !== 'asset' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) {
-      report('首帧链接无效，请从当前工作区选择商品图。');
+      reportHandoff('首帧链接无效，请从当前工作区选择商品图。');
       return;
     }
-    report('正在载入商品首帧…');
-    if (await media.useFirstFrame(id.toLowerCase())) {
+    reportHandoff('正在载入商品首帧…');
+    if (await media.useFirstFrame(id.toLowerCase(), reportHandoff)) {
       if (!fields.notes.value.trim()) fields.notes.value = videoTemplates[0][2];
       refresh();
     }

@@ -130,9 +130,11 @@ jobs:
           report="$RUNNER_TEMP/backend.tap"
           if [[ -n "${FAI_QA_PG_ADMIN_URL:-}" ]]; then
             : > "$report"
+            failed=0
             for suite in "${selected[@]}"; do
-              node test-support/run-postgres-suite.mjs "$suite" | tee -a "$report"
+              node test-support/run-postgres-suite.mjs "$suite" | tee -a "$report" || failed=1
             done
+            (( failed == 0 ))
           else
             node --test --test-concurrency=1 --test-reporter=tap "${selected[@]}" | tee "$report"
           fi

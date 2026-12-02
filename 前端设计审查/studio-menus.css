@@ -63,11 +63,11 @@ button.menu-settings { display: inline-flex; flex: none; align-items: center; ga
 .context-menu .menu-segment { margin-block-start: 8px; }
 .context-menu .menu-segment + .menu-segment { padding-block-start: 8px; border-top: 1px solid var(--line); }
 .recent-tasks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-#studio :is(button, a)[data-secondary-action] {
+#studio :is(button, a)[data-secondary-action]:not(:disabled) {
   background: var(--bg-input, var(--well)) !important; color: var(--text-primary, var(--ink)) !important;
   box-shadow: none !important; border: 1px solid var(--line) !important;
 }
-#studio :is(button, a)[data-secondary-action]::before { opacity: 0; }
+#studio :is(button, a)[data-secondary-action]:not(:disabled)::before { opacity: 0; }
 #studio .studio-data { display: block; }
 #studio .data-rail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 #studio .data-rail :is(nav, .data-shortcuts) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }

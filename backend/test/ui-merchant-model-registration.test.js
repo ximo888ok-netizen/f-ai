@@ -143,6 +143,12 @@ test('owner registers all seven model types and members select their workspace m
       await row.getByRole('switch', { name:'启用模型 byo-' + kind }).waitFor();
       await tab.bringToFront();
       await tab.evaluate(() => window.dispatchEvent(new Event('focus')));
+      if (media) {
+        const refresh = tab.getByRole('button', {name:'模型目录有更新 · 重新读取', exact:true});
+        await refresh.waitFor();
+        assert.equal(await memberForm.locator('[name=prompt]').inputValue(), '成员正在编辑的提示词');
+        await refresh.click();
+      }
       if (kind === 'text') {
         await row.getByText('未验证').waitFor();
         await row.locator('summary').click();

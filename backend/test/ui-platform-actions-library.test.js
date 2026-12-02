@@ -1,4 +1,3 @@
-import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { confirmationButton, createStudioFixture } from '../test-support/ui-actions.js';
@@ -165,7 +164,6 @@ test('directory tabs, catalog filters, sorting and detail return work across the
     assert.ok(controls.x + controls.width <= width+1,'toolbar overflow at '+width);
     if(width===390) await snap('experts-mobile');
   }
-  await openSettings(page);
   const theme=page.locator('.head-themes .dm-track'), bounds=await theme.boundingBox();
   for(const [fraction,material] of [[0.17,'dark'],[0.5,'gray'],[0.83,'white']]) {
     await Promise.all([page.waitForResponse(r=>r.request().method()==='PATCH' && r.url().endsWith('/v1/settings')),
