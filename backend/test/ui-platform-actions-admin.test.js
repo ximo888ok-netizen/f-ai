@@ -143,7 +143,7 @@ test('platform owner manages members, access, credits, features, connections and
     const entry = (await read('/v1/merchant/features')).items.find(item => item.id === 'copywriting');
     assert.equal(entry.mode, mode);
     assert.deepEqual(entry.memberIds, mode === 'trial' ? [memberId] : []);
-    await page.getByRole('heading', { name: '工具库管理', exact: true }).waitFor();
+    await page.getByRole('heading', { name: '功能管理', exact: true }).waitFor();
     await feature.waitFor({ state: 'hidden' });
   }
   for (const enabled of [false, true]) {
