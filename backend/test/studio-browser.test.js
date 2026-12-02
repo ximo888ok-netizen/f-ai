@@ -19,6 +19,7 @@ import { watchControls } from '../test-support/ui-control-report.js';
 const playwrightPath = process.env.FAI_TEST_PLAYWRIGHT_PATH;
 const ffmpeg = process.env.FAI_TEST_FFMPEG_PATH;
 const ffprobe = process.env.FAI_TEST_FFPROBE_PATH;
+const encoder = process.env.FAI_TEST_VIDEO_ENCODER ?? 'libx264';
 const imagePlanPath = '/v1/media/images/product-plans';
 
 function image(color) {
@@ -72,7 +73,7 @@ const responseFor = (page, method, pathname) => page.waitForResponse(response =>
   response.request().method() === method && new URL(response.url()).pathname === pathname && response.ok());
 
 test('the served workbench completes tasks, merchant settings, drafts, ledger, service and media workflows in a browser',
-  { skip: !playwrightPath, timeout: 240000 }, async t => {
+  { skip: !playwrightPath, timeout: process.platform === 'win32' ? 480000 : 240000 }, async t => {
     const covered = description => t.diagnostic('Browser check passed: ' + description);
     const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
     const providers = createProviders();
@@ -102,7 +103,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
         return { type: 'text', text: answer };
       },
     });
-    const videoDelivery = ffmpeg && ffprobe ? createVideoDelivery({ ffmpeg, ffprobe, encoder: 'libx264' }) : null;
+    const videoDelivery = ffmpeg && ffprobe ? createVideoDelivery({ ffmpeg, ffprobe, encoder }) : null;
     let app, browser, stopWorker;
     t.after(async () => {
       try { await browser?.close(); }
