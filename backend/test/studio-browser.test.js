@@ -1,3 +1,4 @@
+import { menuLink } from '../test-support/studio-menu.js';
 import { buildAuthTestApp as buildApp, deliveredCode, fixtureIdentity } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -147,10 +148,10 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.waitForURL(url => url.hash === '#chat/new');
     await page.locator('#chatStage .agent-composer').waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '积分与额度', exact: true }).click();
+    await page.locator('#account-menu [data-shell-credit]').click();
     await page.locator('[data-fuel-balance]').getByText('100', { exact: true }).waitFor();
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '成员与邀请', exact: true }).click();
+    await page.getByRole('link', { name: '成员邀请', exact: true }).click();
     await page.getByRole('heading', { name: '接受企业邀请' }).waitFor();
 
     const inviteEmail = randomUUID() + '@example.test';
@@ -173,7 +174,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await invitee.close();
 
     const auditRead = responseFor(page, 'GET', '/v1/merchant/audit-events');
-    await page.getByRole('link', { name: '操作记录', exact: true }).click();
+    await (await menuLink(page, 'merchant', 'records', 'audit')).click();
     await auditRead;
     await form(page, 'audit-filter').waitFor();
     covered('商家后台创建与接受邀请，读取操作记录');
@@ -220,14 +221,13 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     const draft = await (await draftCreated).json();
     covered('素材上传与源图检查，创建商品草稿');
 
-    const stages = page.getByRole('navigation', { name: '核心工作区切换' });
     const homeRead = responseFor(page, 'GET', '/v1/plugins');
-    await stages.getByRole('link', { name: '工作台', exact: true }).click();
+    await (await menuLink(page, 'workbench', 'work', 'home')).click();
     await homeRead;
     await page.getByRole('heading', { name: '工作台', exact: true }).waitFor();
     covered('从顶部导航进入电商工作台并读取插件目录');
-    const workbenchRead = responseFor(page, 'GET', '/v1/tasks');
-    await stages.getByRole('link', { name: '图片生成', exact: true }).click();
+    const workbenchRead = responseFor(page, 'GET', '/v1/models');
+    await page.locator('#commerce-directory a[href="#desk/image"]').click();
     await workbenchRead;
     await page.getByRole('link', { name: '商品组图方案', exact: true }).click();
     await form(page, 'image-plan-create').locator('[name=assetId]').selectOption(asset.id);
@@ -287,7 +287,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.getByText('CUP-350', { exact: false }).first().waitFor();
     covered('创建运营台账、预览并确认库存写入');
 
-    await stages.getByRole('link', { name: '新建任务', exact: true }).click();
+    await (await menuLink(page, 'workbench', 'work', 'chat')).click();
     await page.locator('.composer-model').click();
     await page.locator('[data-model-id="browser-text"]').click();
     await page.locator('.agent-home textarea').fill('为陶瓷杯建议布光方式。');
@@ -299,7 +299,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     covered('新建任务提交、后台执行、浏览器显示结果（本地模型替身）');
 
     await page.locator('#profile').click();
-    await page.getByRole('link', { name: '设置', exact: true }).click();
+    await page.getByRole('link', { name: '工作区偏好', exact: true }).click();
     const preferences = form(page, 'settings').locator('[name=taskNotifications]');
     await preferences.uncheck();
     const preferencesSaved = responseFor(page, 'PATCH', '/v1/settings');
@@ -307,6 +307,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await save(page, 'settings', {});
     assert.equal((await (await preferencesSaved).json()).preferences.taskNotifications, false);
     await preferencesReloaded;
+    await page.locator('[data-advanced-settings] > summary').click();
     const health = responseFor(page, 'GET', '/health');
     const ready = responseFor(page, 'GET', '/ready');
     await page.getByRole('button', { name: '检查服务和数据库', exact: true }).click();

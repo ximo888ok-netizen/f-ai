@@ -3,7 +3,7 @@ import { customerPage } from './live-customer.js';
 import { operationsPage } from './live-operations.js';
 import { copyReviewPage } from './live-copy-review.js';
 import { onboarding, bindOnboarding } from './live-onboarding.js';
-import { date, generationModeTabs, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
+import { date, dividedMenu, generationModeTabs, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 import { capabilityLinks } from './live-catalog.js';
 import { bindImageGeneration, imageGenerationForm, imageGenerationTabs } from './image-generation/index.js';
@@ -76,7 +76,7 @@ export async function dashboard(ctx) {
   const stage = content => '<div class="live-desk-stage">' + content + '</div>';
   const render = content => ctx.html(stage(heading(section.label) + content));
   if (current === 'video') return videoDesk(ctx, plugin, wallet, render, planning, tasks.items);
-  const tools = plugin?.capabilities.length ? '<div class="live-catalog-grid">' + capabilityLinks(plugin, ctx).join('') + '</div>'
+  const tools = plugin?.capabilities.length ? '<div class="live-catalog-grid">' + dividedMenu(capabilityLinks(plugin, ctx)) + '</div>'
     : notice('当前分类暂无已登记的能力。');
   if (current === 'image') {
     if(ctx.args[1]==='skills'){

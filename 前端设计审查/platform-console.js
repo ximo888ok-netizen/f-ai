@@ -2,16 +2,20 @@ import { h, heading, link } from './live-ui.js';
 import { sectionTitle } from './merchant-ui.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { mountStudioAuth } from './studio-auth.js';
-import { studioIcon } from './studio-icons.js';
+import { bindSectionMenu, bindSettingsDrawer, platformMenu } from './studio-menus.js';
+import { bindPageActions } from './studio-page-actions.js';
 import { requestStudio } from './studio-session.js';
 import { customersPage, customerPage } from './platform-customers.js';
 import { accountsPage } from './platform-accounts.js';
 
 const main = document.querySelector('#platformContent');
 const menu = document.querySelector('.platform-menu');
-const nav = document.querySelector('#platformNav');
+const tabs = document.querySelector('#platformNav');
+const showSections = bindSectionMenu(document.querySelector('#platformPrimary'), tabs, platformMenu);
+const drawer = document.querySelector('#platformPrefs');
+const closeDrawer = bindSettingsDrawer(drawer);
+bindPageActions(main);
 const notice = document.querySelector('#platformNotice');
-const navItems = [['overview', '平台总览', 'operations'], ['customers', '客户目录', 'products'], ['accounts', '平台账号', 'members']];
 const pageSize = 25;
 const errors = {
   PLATFORM_OPERATOR_REQUIRED: '当前账号没有平台操作者权限。',
@@ -36,8 +40,7 @@ function notify(message = '') {
 }
 
 function resetSession() {
-  menu.hidden = true;
-  document.querySelector('#platformOperator').textContent = '';
+  hideMenu();
   accountId = undefined;
   appearanceWorkspaceId = undefined;
   connectAppearance(null);
@@ -64,12 +67,17 @@ function accountChanged(error) {
   return true;
 }
 
+function hideMenu() {
+  menu.hidden = tabs.hidden = true;
+  for (const node of drawer.querySelectorAll('[data-authorized]')) node.hidden = true;
+  document.querySelector('#platformOperator').textContent = '';
+}
+
 function updateMenu(account, page) {
   document.querySelector('#platformOperator').textContent = account.displayName;
-  nav.innerHTML = navItems.map(([id, label, icon]) => '<a class="navitem' + (id === page ? ' active' : '') +
-    '" href="#' + id + '"' + (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(icon) +
-    '<span>' + h(label) + '</span></a>').join('');
+  for (const node of drawer.querySelectorAll('[data-authorized]')) node.hidden = false;
   menu.hidden = false;
+  showSections(page);
 }
 
 function show(content) {
@@ -148,6 +156,7 @@ function login(signal) {
 }
 
 async function render({ focusHeading = false } = {}) {
+  closeDrawer();
   currentRender?.abort();
   currentRender = new AbortController();
   const { signal } = currentRender;
@@ -188,13 +197,13 @@ async function render({ focusHeading = false } = {}) {
       return;
     }
     if (error.status === 403 && (!authorized || error.code === 'PLATFORM_OPERATOR_REQUIRED')) {
-      menu.hidden = true;
+      hideMenu();
       connectAppearance(null);
       show(sectionTitle('当前账号没有平台权限', '请切换至已授权的平台操作者账号。',
         '<button class="primary" type="button" data-sign-out>切换账号</button>'));
       return;
     }
-    if (!authorized) menu.hidden = true;
+    if (!authorized) hideMenu();
     show(heading(error.status === 404 ? '记录不可用' : '读取失败') +
       '<p class="live-error" role="alert">' + h(errorMessage(error)) + '</p><div class="platform-tools">' +
       '<button class="smallbtn" type="button" data-retry>重新读取</button>' +

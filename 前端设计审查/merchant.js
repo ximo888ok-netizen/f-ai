@@ -1,5 +1,6 @@
 import { mountStudioAuth } from './studio-auth.js';
-import { studioIcon } from './studio-icons.js';
+import { bindSectionMenu, bindSettingsDrawer, groupedLinks, merchantMenu, merchantPreferences } from './studio-menus.js';
+import { bindPageActions } from './studio-page-actions.js';
 import { bindNavigationSearch, findNavigation } from './live-nav-search.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { listenWorkspaceUpdates } from './workspace-updates.js';
@@ -8,7 +9,7 @@ import { h, select } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
 import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js';
-import { bindFormShortcuts, labelScrollableTables, merchantGroups, merchantIcons, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
+import { bindFormShortcuts, labelScrollableTables, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
 import { merchantLabels } from './studio-nav-labels.js';
@@ -17,10 +18,17 @@ const main = document.querySelector('#merchantContent');
 bindRecordSearch(main);
 bindFormShortcuts(main);
 const menu = document.querySelector('.merchant-menu');
-const nav = document.querySelector('#nav');
+const nav = document.querySelector('#merchantNav');
+const tabs = document.querySelector('#merchantTabs');
+const drawer = document.querySelector('#merchantPrefs');
+const showSections = bindSectionMenu(nav, tabs, merchantMenu);
+const closeDrawer = bindSettingsDrawer(drawer);
+const settingsNav = document.querySelector('#merchantSettingsNav');
+settingsNav.innerHTML = groupedLinks(merchantPreferences);
+document.querySelector('#merchantFind').innerHTML = findNavigation;
+bindPageActions(main);
 const workspaceSelect = document.querySelector('#merchantWorkspace');
 const message = document.querySelector('#merchantNotice');
-const pageSelect = document.querySelector('#merchantPage');
 const pages = {
   overview: [merchantLabels.overview, ctx => import('./merchant-workspace.js').then(m => m.overviewPage(ctx))],
   workbench: [merchantLabels.workbench, workbenchPage],
@@ -46,7 +54,8 @@ const pages = {
 let searchContext;
 const closeSearch = bindNavigationSearch(nav, {
   current: () => searchContext,
-  pages: () => Object.entries(pages).map(([route, [label]]) => ['#' + route, label]),
+  pages: () => [...Object.entries(pages).map(([route, [label]]) => ['#' + route, label]),
+    ...[...Object.values(merchantMenu).flat(2), ...merchantPreferences.flat()].map(([route, label]) => ['#' + route, label])],
 });
 
 // Shared business forms use the same hash routes in both shells. Personal tools open in the workbench.
@@ -185,8 +194,15 @@ function makeContext(controller, workspace, args, account) {
   };
 }
 
+function hideMenu() {
+  menu.hidden = tabs.hidden = true;
+  for (const node of drawer.querySelectorAll('[data-authorized]')) node.hidden = true;
+  workspaceSelect.replaceChildren();
+  document.querySelector('#merchantRole').textContent = '';
+}
+
 function login(ctx) {
-  menu.hidden = true;
+  hideMenu();
   mountStudioAuth(ctx, main, true, () => {
     resetSessionView();
     ctx.reload();
@@ -199,27 +215,24 @@ function updateMenu(workspaces, workspace, page) {
   workspaceSelect.replaceChildren(...temporary.firstElementChild.children);
   workspaceSelect.value = workspace.id;
   document.querySelector('#merchantRole').textContent = roleNames[workspace.role];
-  nav.innerHTML = merchantGroups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
-    '"><span aria-hidden="true">' + h(label) + '</span>' + ids.map(id =>
-    '<a class="navitem' + (id === page ? ' active' : '') + '" href="#' + id + '"' +
-    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(merchantIcons[id] ?? id) + '<span>' + h(pages[id][0]) + '</span></a>').join('') + '</div>').join('') + findNavigation;
-  pageSelect.replaceChildren(...merchantGroups.map(([label, ids]) => {
-    const group = document.createElement('optgroup');
-    group.label = label;
-    group.append(...ids.map(id => new Option(pages[id][0], id, false, id === page)));
-    return group;
-  }));
+  for (const node of drawer.querySelectorAll('[data-authorized]')) node.hidden = false;
+  for (const link of settingsNav.querySelectorAll('a')) {
+    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   menu.hidden = false;
+  showSections(page);
 }
 
 async function render() {
   closeSearch();
+  closeDrawer();
   searchContext = null;
   activeRender?.abort();
   const controller = new AbortController();
   activeRender = controller;
   const [route, ...args] = location.hash.slice(1).split('/');
-  const page = Object.hasOwn(pages, route) ? route : 'members';
+  const page = Object.hasOwn(pages, route) ? route : 'overview';
   sharedLinks.disconnect();
   if (['products','commerce','customer','copy-review','rights','feishu'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
@@ -237,7 +250,7 @@ async function render() {
     const workspace = eligible.find(item => item.id === workspaceId) ?? eligible[0];
     if (!workspace) {
       connectAppearance(null);
-      menu.hidden = true;
+      hideMenu();
       anonymous.html(sectionTitle('当前账号没有管理权限', '请用企业所有者或管理员账号打开后台。') +
         '<a class="plain" href="/">返回普通工作台</a> <button class="smallbtn" data-sign-out>切换账号</button>');
       anonymous.click('sign-out', logout);
@@ -272,7 +285,7 @@ async function render() {
       if (error.code === 'STUDIO_ACCOUNT_CHANGED') flash(report(error));
       return;
     }
-    if (!authorized) menu.hidden = true;
+    if (!authorized) hideMenu();
     const missing = authorized && args.length && (error.status === 403 || error.status === 404);
     const back = authorized && args.length ? '<a class="smallbtn" href="#' + page + '">返回' + h(pages[page][0]) + '</a>' : '';
     anonymous.html(sectionTitle(missing ? '记录不可用' : '后台读取失败',
@@ -302,11 +315,10 @@ workspaceSelect.addEventListener('change', () => {
   sessionStorage.setItem(workspaceKey, workspaceId);
   state = freshState();
   const page = location.hash.slice(1).split('/')[0];
-  const target = Object.hasOwn(pages, page) ? page : 'members';
+  const target = Object.hasOwn(pages, page) ? page : 'overview';
   if (location.hash === '#' + target) void render();
   else location.hash = target;
 });
-pageSelect.addEventListener('change', () => { location.hash = pageSelect.value; });
 document.querySelector('#merchantLogout').addEventListener('click', logout);
 window.addEventListener('hashchange', () => { if (location.hash !== '#merchantContent') void render(); });
 void render();

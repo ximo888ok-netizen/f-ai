@@ -1,3 +1,4 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -102,6 +103,8 @@ test('Chrome keeps the selected workbench style after reload and in the merchant
   const merchant = await browser.newPage();
   watchStudio(t, merchant);
   await merchant.goto(origin + '/merchant', { waitUntil: 'domcontentloaded' });
+  await merchant.locator('#merchantNav').waitFor();
+  await openSettings(merchant);
   await merchant.locator('[data-theme-open]').click();
   assert.equal(await merchant.getByRole('button', { name: '商务（更省电）', exact: true }).getAttribute('aria-pressed'), 'true');
   assert.equal(await merchant.locator('.merchant-layout').evaluate(node => getComputedStyle(node).backdropFilter), 'none');
@@ -231,7 +234,7 @@ test('rendered Studio descriptions pass contrast and font size checks on glass a
     for (const [material, theme, scheme] of settings) {
       for (const [surface, tab, selector] of [
         ['workbench', page, '#commerce-directory :is(.hero-desc, .plugin-desc, .metric-chip-lbl)'],
-        ['merchant', merchant, '#merchantContent :is(.live-title p, .adm-muted), #merchantRole'],
+        ['merchant', merchant, '#merchantContent :is(.live-title p, .live-item .live-muted, .adm-muted)'],
       ]) {
         await tab.evaluate(({ style, theme, scheme }) => {
           window.applyStudioStyle(style);

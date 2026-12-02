@@ -114,9 +114,9 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
     return task;
   };
 
-  const stage = page.getByRole('navigation', { name: '核心工作区切换' });
+  const stage = page.getByRole('navigation', { name: '工作区页面' });
   await open('home', '#commerce-directory');
-  await act('切换到新建任务', stage.getByRole('link', { name: '新建任务', exact: true }), request('GET', '/v1/settings'));
+  await act('切换到新建任务', stage.getByRole('link', { name: '智能对话', exact: true }), request('GET', '/v1/settings'));
   await act('查看近期任务', page.getByRole('button', { name: '看最近任务', exact: true }), request('GET', '/v1/tasks'));
   await page.locator('.agent-log article.from-agent').waitFor();
   const assistant = page.locator('.agent-home');
@@ -139,7 +139,7 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
   assert.equal(autoResult.modelId, 'platform-chat');
   assert.equal(await assistant.getByRole('button', {name:'访问范围'}).count(),0);
   await page.locator('#profile').click();
-  await page.getByRole('link',{name:'设置',exact:true}).click();
+  await page.getByRole('link',{name:'工作区偏好',exact:true}).click();
 
   const settings = form(page, 'settings');
   await field(settings, 'rememberConversations').uncheck();
@@ -154,6 +154,7 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
   await field(feedback, 'message').fill('自动验收反馈记录');
   await act('提交设置页反馈', submit(feedback), request('POST', '/v1/feedback'));
   assert.ok((await read('/v1/feedback')).items.some(item => item.message === '自动验收反馈记录'));
+  await page.locator('[data-advanced-settings] > summary').click();
   const diagnostics = page.waitForResponse(response => new URL(response.url()).pathname === '/v1/diagnostics' && response.ok());
   await act('检查服务及数据库', page.locator('[data-check]'), request('GET', '/ready'));
   await diagnostics;

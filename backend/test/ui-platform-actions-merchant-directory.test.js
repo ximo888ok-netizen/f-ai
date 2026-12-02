@@ -1,3 +1,4 @@
+import { menuLink, openSettings } from '../test-support/studio-menu.js';
 import { fixtureCaptchaAnswer, fixtureIdentity, registrationPayload } from '../test-support/identity-fixture.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -58,7 +59,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
     assert.ok(!new URL(latestAudit.url()).searchParams.has('beforeId'));
     await page.locator('[data-audit-next]').waitFor();
 
-    await act('从审计页点击进入成员清单', page.locator('#nav a[href="#members"]'), { method: 'GET', path: '/v1/members' });
+    await act('从审计页点击进入成员清单', await menuLink(page, 'merchant', 'settings', 'members'), { method: 'GET', path: '/v1/members' });
     await page.getByRole('heading', { name: '成员与邀请', exact: true }).waitFor();
 
     async function pagination(name, attr, path) {
@@ -97,6 +98,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
 
     const enterprise = page.locator('#merchantWorkspace');
     for (const company of [secondWorkspace, workspace]) {
+      await openSettings(page);
       const [response] = await Promise.all([page.waitForResponse(result => {
         const request = result.request();
         return new URL(result.url()).pathname === '/v1/invitations' && request.headers()['x-workspace-id'] === company;
@@ -107,7 +109,7 @@ test('merchant directory controls page records, switch enterprises and handle pe
       t.diagnostic('UI action: 切换商家后台企业并核对相应邀请清单 → GET /v1/invitations 200');
     }
 
-    await act('进入商家项目清单', page.locator('#nav a[href="#projects"]'), { method: 'GET', path: '/v1/projects' });
+    await act('进入商家项目清单', await menuLink(page, 'merchant', 'records', 'projects'), { method: 'GET', path: '/v1/projects' });
     const [project] = await pagination('商家项目', 'page', '/v1/projects');
     const detail = await act('点击管理项目进入详情', page.locator(`#merchantContent a[href="#projects/${project.id}"]`),
       { method: 'GET', path: '/v1/projects/' + project.id });
@@ -125,9 +127,11 @@ test('merchant directory controls page records, switch enterprises and handle pe
       const response = await act(label, login.getByRole('button', { name: '登录', exact: true }), { method: 'POST', path: '/v1/auth/login' });
       assert.equal((await response.json()).account.id, accountId);
     }
+    await openSettings(page);
     await act('从商家后台退出企业会话', logout, logoutRoute);
     await signIn('从商家后台重新登录企业所有者', session.account.email, 'synthetic-action-fixture', session.account.id);
     await page.getByRole('heading', { name: project.name, exact: true }).waitFor();
+    await openSettings(page);
     await act('退出企业会话以验证个人账号权限', logout, logoutRoute);
     await signIn('在商家后台登录个人账号', personalEmail, password, personal.account.id);
     await page.getByRole('heading', { name: '当前账号没有管理权限', exact: true }).waitFor();

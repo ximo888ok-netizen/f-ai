@@ -1,5 +1,5 @@
 import { merchantLabels, workbenchLabels } from './studio-nav-labels.js';
-import { h } from './live-ui.js';
+import { dividedMenu, h } from './live-ui.js';
 import { formShortcut, sectionTitle } from './merchant-ui.js';
 import { bindShopPane, shopPane } from './desk-shops.js';
 
@@ -44,7 +44,7 @@ export async function workbenchPage(ctx) {
     '<div class="merchant-surfaces">' + workbenchAreas.map(([name, route, action, pages]) =>
       '<section class="card live-panel" data-surface-group><div class="merchant-surface-title"><h2>' + h(name) + '</h2><a class="smallbtn" href="#' + route + '">' +
       h(action) + '</a></div><nav class="live-row" aria-label="' + h(name) + '">' +
-      pages.map(([id,label]) => '<a href="/#' + h(id) + '" class="plain smallbtn">' + h(label) + '</a>').join('') +
+      dividedMenu(pages.map(([id,label]) => '<a href="/#' + h(id) + '" class="plain smallbtn">' + h(label) + '</a>')) +
       '</nav></section>').join('') + '</div><p data-empty-search role="status" hidden>未找到匹配的工具。</p>');
   const root = document.querySelector('#merchantContent');
   const search = root.querySelector('[data-surface-search]');
@@ -57,6 +57,7 @@ export async function workbenchPage(ctx) {
       const wholeGroup = group.querySelector('.merchant-surface-title').textContent.toLocaleLowerCase().includes(term);
       const links = [...group.querySelectorAll('nav a')];
       for (const link of links) link.hidden = !wholeGroup && !link.textContent.toLocaleLowerCase().includes(term);
+      for (const rule of group.querySelectorAll('.menu-rule')) rule.hidden = Boolean(term);
       group.hidden = links.every(link => link.hidden);
     }
     root.querySelector('[data-empty-search]').hidden = groups.some(group => !group.hidden);

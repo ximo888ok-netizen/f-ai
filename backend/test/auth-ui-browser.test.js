@@ -1,3 +1,4 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID, scryptSync } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -78,7 +79,7 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
       [accountId, email, salt + ':' + scryptSync(password, salt, 64).toString('hex'), '原所有者', 'enterprise']);
     await db.query('INSERT INTO workspaces(id,kind,name) VALUES ($1,$2,$3)', [workspaceId, 'enterprise', '原工作区']);
     await db.query('INSERT INTO memberships(workspace_id,account_id,role) VALUES ($1,$2,$3)', [workspaceId, accountId, 'owner']);
-    await page.goto(origin + '/merchant?theme=noir&mode=dark');
+    await page.goto(origin + '/merchant?theme=noir&mode=dark', { waitUntil: 'domcontentloaded', timeout: 30000 });
     await page.locator('[data-auth-view=upgrade]').click();
     await fillDetails(page, email, phone, 'legacy-name');
     const send = channel => action(page, '[data-send-code=' + channel + ']', '/v1/auth/verification-codes');
@@ -113,6 +114,8 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
     const upgraded = await action(page, '[type=submit]', '/v1/auth/upgrade');
     assert.equal(upgraded.status(), 200);
     assert.equal((await upgraded.json()).account.id, accountId);
+    await page.locator('#merchantNav').waitFor();
+    await openSettings(page);
     await page.locator('#merchantWorkspace:visible').waitFor();
     assert.equal(await page.locator('#merchantWorkspace').inputValue(), workspaceId);
     await page.locator('#merchantLogout').click();
@@ -121,6 +124,8 @@ test('server CAPTCHA, contact cooldowns, preserved form values and legacy mercha
     await image.waitFor();
     await page.getByLabel('图形验证码', { exact: true }).fill(fixtureCaptchaAnswer);
     assert.equal((await action(page, '[data-form=login] [type=submit]', '/v1/auth/login')).status(), 200);
+    await page.locator('#merchantNav').waitFor();
+    await openSettings(page);
     await page.locator('#merchantWorkspace:visible').waitFor();
     assert.deepEqual(pageErrors, []);
   });

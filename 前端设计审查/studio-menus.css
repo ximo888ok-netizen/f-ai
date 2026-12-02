@@ -1,0 +1,76 @@
+/* Workbench, merchant and operator shells share the same navigation hierarchy. */
+.menu-rule { grid-column: 1 / -1; flex: 0 0 100%; inline-size: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
+.section-content, .section-tabs, .section-menu, .menu-segment { min-inline-size: 0; }
+.section-menu { display: grid; align-content: start; gap: 4px; }
+.section-menu a, .section-tabs a { text-decoration: none; white-space: nowrap; }
+.section-menu a { display: flex; align-items: center; gap: 9px; padding: 9px 12px; color: var(--text-secondary, var(--sub)); }
+.section-menu a:not([aria-current]) { font-weight: 450; }
+.section-menu a svg { flex: none; inline-size: 17px; block-size: 17px; }
+.section-menu a[aria-current], .section-tabs a[aria-current] { font-weight: 600; color: var(--selected-ink, var(--ink)); }
+.section-menu a[aria-current] { background: var(--bg-input, var(--well)); border-radius: var(--control-radius, 8px); }
+:root .section-tabs:not([hidden]) {
+  position: relative; display: flex; align-items: center; gap: 0; max-inline-size: 100%;
+  overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-width: thin;
+  border-bottom: 1px solid var(--line); padding: 4px 0 8px; margin: 0 0 14px;
+}
+.section-tabs .menu-segment { flex: none; display: flex; align-items: center; gap: 4px; }
+.section-tabs .menu-segment + .menu-segment { border-inline-start: 1px solid var(--line); padding-inline-start: 10px; margin-inline-start: 10px; }
+:root .section-tabs a.smallbtn {
+  display: inline-flex; align-items: center; min-block-size: 34px; padding: 5px 10px; color: var(--text-secondary, var(--sub));
+  border: 1px solid transparent; background: transparent; box-shadow: none;
+}
+:root .section-tabs a.smallbtn:is([aria-current], :hover) {
+  border-color: var(--line); color: var(--text-primary, var(--ink)); background: var(--bg-input, var(--well));
+}
+.app-shell .titlebar { display: flex; justify-content: space-between; }
+.app-shell .titlebar-right { margin-inline-start: auto; }
+.menu-settings { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.menu-settings .studio-icon { width: 16px; height: 16px; }
+.menu-settings .account-avatar { inline-size: 26px; block-size: 26px; }
+.settings-drawer[popover] {
+  position: fixed; inset: 0 0 0 auto; box-sizing: border-box; margin: 0; inline-size: min(23rem, 100%);
+  height: 100dvh; max-height: 100dvh; max-width: 100%; overflow: auto; overscroll-behavior: contain;
+  padding: 18px 20px; border: 0; border-inline-start: 1px solid var(--line);
+  background: var(--studio-overlay, Canvas); color: var(--text-primary, var(--ink)); box-shadow: var(--pro-shadow-raised, var(--shadow));
+  text-align: start;
+}
+.settings-drawer[popover]:not(:popover-open) { display: none !important; }
+.settings-drawer:popover-open { display: block; }
+.settings-drawer::backdrop { background: color-mix(in srgb, CanvasText 14%, transparent); }
+.settings-drawer > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.settings-drawer > header h2 { font-size: 1.15rem; margin: 0; }
+.settings-drawer h3 { margin: 0; font-size: .82rem; color: var(--text-secondary, var(--sub)); }
+.settings-drawer :is(p, label) { margin: 0; overflow-wrap: anywhere; }
+.settings-drawer > section, .settings-drawer .menu-segment {
+  display: grid; gap: 4px; padding-block: 12px; border-top: 1px solid var(--line);
+}
+.settings-drawer > header { margin-bottom: 12px; }
+.settings-drawer :is(a, section > button) {
+  position: relative; display: flex; align-items: center; gap: 8px; padding: 7px 8px;
+  min-height: 32px; color: inherit; text-decoration: none; text-align: start;
+}
+.settings-drawer :is(a, section > button):is(:hover, :focus-visible, [aria-current]) { background: var(--bg-input, var(--well)); }
+.settings-drawer [hidden], .section-tabs[hidden], .menu-settings[hidden], .recent-tasks[hidden], .context-menu[hidden] { display: none !important; }
+.settings-drawer select { max-width: 100%; }
+.settings-drawer .theme-strip, .settings-drawer .glass-presets { justify-self: start; }
+.settings-drawer .badge-dot { position: static; }
+.context-menu, .recent-tasks { margin-block: 0 12px; color: var(--text-secondary, var(--sub)); }
+.context-menu summary { cursor: pointer; }
+.context-menu .menu-segment, .recent-tasks [data-rail-items] { display: flex; flex-wrap: wrap; gap: 5px; }
+.context-menu .menu-segment { margin-block-start: 8px; }
+.context-menu .menu-segment + .menu-segment { padding-block-start: 8px; border-top: 1px solid var(--line); }
+.recent-tasks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#studio :is(button, a)[data-secondary-action] {
+  background: var(--bg-input, var(--well)) !important; color: var(--text-primary, var(--ink)) !important;
+  box-shadow: none !important; border: 1px solid var(--line) !important;
+}
+#studio :is(button, a)[data-secondary-action]::before { opacity: 0; }
+#studio .studio-data { display: block; }
+#studio .data-rail { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+#studio .data-rail :is(nav, .data-shortcuts) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+@media (max-width: 820px) {
+  #studio :is(.merchant-menu, .platform-menu):not([hidden]) { display: block; padding: 8px; }
+  .section-menu:not(#workbenchNav) { display: flex; flex-wrap: wrap; }
+  #merchantFind button { margin-top: 4px; }
+  .section-tabs a { min-height: 40px; }
+}

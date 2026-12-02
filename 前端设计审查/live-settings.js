@@ -86,9 +86,11 @@ export async function settings(ctx) {
   ctx.html(heading(workbenchLabels.settings)+'<div class="live-row">'+link(workbenchLabels.account,'account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
     grid(panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>field(name,
       input(key,'type="checkbox" '+((preferences[key]??(key!=='syncAgentConversations'))?'checked':'')))).join(''))+link('管理账号对话记录','settings/agent-history')),
-      window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '',
-      panel('服务诊断',action('检查服务和数据库','check')+'<div id="checks" aria-live="polite"></div>'))+
-    (showModels ? modelSettingsPanel() : '')+
+      window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '') +
+    '<details class="card live-panel live-fold" data-advanced-settings' +
+    (['models', 'diagnostics'].includes(ctx.args[0]) ? ' open' : '') + '><summary>高级设置</summary>' +
+    panel('服务诊断', action('检查服务和数据库','check') + '<div id="checks" aria-live="polite"></div>') +
+    (showModels ? modelSettingsPanel() : '') + '</details>' +
     '<details class="card live-panel live-fold"><summary>意见反馈</summary>'+
     feedbackContent(feedback.items,ctx.enterprise)+'</details>');
   const [section, preference] = ctx.args;

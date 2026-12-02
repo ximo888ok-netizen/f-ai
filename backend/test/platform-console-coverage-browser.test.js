@@ -1,3 +1,4 @@
+import { menuLink, openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -28,7 +29,8 @@ function controls(page, main) {
     heading: name => main.getByRole('heading',{name,exact:true}),
     text: name => main.getByText(name,{exact:true}),
     form: name => main.locator('[data-form="'+name+'"]'),
-    nav: name => page.locator('#platformNav').getByRole('link',{name,exact:true}),
+    nav: name => menuLink(page, 'platform', name === '平台总览' ? 'work' : 'records',
+      { '平台总览':'overview', '客户目录':'customers', '平台账号':'accounts' }[name]),
     rows: name => main.getByRole('region',{name,exact:true}).locator('tbody tr'),
   };
 }
@@ -93,7 +95,7 @@ test('platform navigation, filtering, pagination and customer controls work with
   assert.ok(await rows('客户目录').count()<25);
   await act('客户目录上一页',link('上一页'),{method:'GET',path});
   await link('下一页').waitFor();
-  await act('返回平台总览',nav('平台总览'));
+  await act('返回平台总览',await nav('平台总览'));
   await act('从统计卡进入平台账号',link('平台账号'),{method:'GET',path:'/v1/platform/accounts'});
   await heading('平台账号').waitFor();
   assert.equal(await rows('平台账号').count(),25);
@@ -115,7 +117,7 @@ test('platform navigation, filtering, pagination and customer controls work with
   assert.equal(await rows('平台账号').count(),1);
   assert.equal(await text(customer.account.email).count(),0);
 
-  await act('侧栏打开客户目录',nav('客户目录'));
+  await act('侧栏打开客户目录',await nav('客户目录'));
   const customers = form('customer-filter');
   await customers.locator('[name=kind]').selectOption('agent');
   await act('客户类型空态',button('搜索客户',customers));
@@ -124,8 +126,10 @@ test('platform navigation, filtering, pagination and customer controls work with
   await link('下一页').waitFor();
   await customers.locator('[name=query]').fill(name);
   await customers.locator('[name=kind]').selectOption('enterprise');
-  await act('按名称与类型查客户',button('搜索客户',customers),{method:'GET',path});
+  const directory = await act('按名称与类型查客户',button('搜索客户',customers),{method:'GET',path});
+  assert.deepEqual((await directory.json()).items.map(entry => entry.id), [target]);
   const customerLink=link('查看详情：'+name);
+  await customerLink.waitFor();
   await act('从目录打开客户详情',customerLink,{method:'GET',path:customerPath});
   await heading(name).waitFor();
   await text('验收文本通道').waitFor();
@@ -302,13 +306,14 @@ test('platform login, access denial, navigation recovery and appearance controls
   await capture(page,'平台总览-桌面');
   await act('从统计卡进入客户工作区',link('客户工作区'));
   await heading('客户目录').waitFor();
-  await act('侧栏进入平台账号',nav('平台账号'));
+  await act('侧栏进入平台账号',await nav('平台账号'));
   await heading('平台账号').waitFor();
   await act('品牌链接返回总览',page.locator('.merchant-brand'));
   await heading('平台总览').waitFor();
 
   const theme=page.locator('#themeDialog');
   const themeOpen=page.locator('[data-theme-open]');
+  await openSettings(page);
   await act('打开外观和玻璃材质',themeOpen);
   await theme.waitFor();
   for(const mode of ['dark','system','light']) {
@@ -340,6 +345,7 @@ test('platform login, access denial, navigation recovery and appearance controls
   assert.equal(await page.locator('html').getAttribute('data-motion'),'on');
   await act('点击完成关闭材质弹窗',button('完成',theme));
   await theme.waitFor({state:'hidden'});
+  await openSettings(page);
   const dot=page.locator('.glass-presets .dm-track');
   await dot.press('ArrowLeft');
   await page.waitForFunction(()=>document.documentElement.dataset.material==='gray');
@@ -355,10 +361,11 @@ test('platform login, access denial, navigation recovery and appearance controls
   await act('再次打开主题',themeOpen);
   await act('关闭主题图标',button('关闭主题选择',theme));
   await theme.waitFor({state:'hidden'});
+  await openSettings(page);
   await act('再次打开用于键盘关闭',themeOpen);
   await page.keyboard.press('Escape');
   await theme.waitFor({state:'hidden'});
-  assert.equal(await themeOpen.evaluate(element=>element===document.activeElement),true);
+  assert.equal(await page.locator('.menu-settings').evaluate(element=>element===document.activeElement),true);
   const {preferences}=await read('/v1/settings');
   assert.equal(preferences.theme,'light');
 
@@ -368,18 +375,19 @@ test('platform login, access denial, navigation recovery and appearance controls
   await page.goBack({waitUntil:'commit'});
   await heading('平台总览').waitFor();
   await page.setViewportSize({width:390,height:844});
-  await nav('平台账号').click();
+  await (await nav('平台账号')).click();
   await heading('平台账号').waitFor();
   const searchWidth=await main.locator('[data-form=account-filter] [name=query]').evaluate(element=>element.getBoundingClientRect().width);
   assert.ok(searchWidth>=210,'窄屏账号搜索占满一行');
   await capture(page,'平台账号-手机');
   await page.setViewportSize({width:320,height:760});
-  await act('窄屏侧栏访问客户目录',nav('客户目录'));
+  await act('窄屏侧栏访问客户目录',await nav('客户目录'));
   await heading('客户目录').waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await openSettings(page);
   await act('退出平台后台',button('退出登录',page),{method:'POST',path:'/v1/auth/logout',status:204});
   await heading('欢迎回来').waitFor();
-  assert.equal(await nav('平台总览').isVisible(),false);
+  assert.equal(await page.locator('#platformPrimary').isVisible(),false);
   assert.equal((await page.context().cookies(origin+'/v1/auth/me')).some(cookie=>cookie.name==='fai_studio_session'),false);
 
   const denied=await register(app,'无平台权限客户','Account QA');

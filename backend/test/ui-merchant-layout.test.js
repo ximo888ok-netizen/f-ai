@@ -1,3 +1,4 @@
+import { closeSettings, menuLink, openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -30,10 +31,12 @@ test('merchant primary actions keep their left edge across list states, themes a
     }
     for (const [width,material,fraction] of [[1280,'white',0.83],[390,'gray',0.5],[320,'dark',0.17]]) {
       await page.setViewportSize({width,height:800});
+      await openSettings(page);
       const switcher=page.locator('.merchant-head .dm-track');
       const box=await switcher.boundingBox();
       await switcher.click({position:{x:Math.round(box.width*fraction), y:Math.round(box.height/2)}});
       await page.waitForFunction(value=>document.documentElement.dataset.material===value,material);
+      await closeSettings(page);
       await add.waitFor();
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true);
       await align(add,main.getByRole('heading',{name:'模型管理',exact:true}), '添加模型与页标题左对齐');
@@ -54,14 +57,14 @@ test('merchant primary actions keep their left edge across list states, themes a
   await page.goto(origin+'/merchant#projects/'+randomUUID(),{waitUntil:'commit'});
   await main.getByRole('link',{name:'返回项目管理'}).click();
   await main.getByRole('heading',{name:'项目管理',exact:true}).waitFor();
-  assert.equal(await page.locator('#merchantPage').isVisible(),true);
+  assert.equal(await page.locator('#merchantNav').isVisible(),true);
   for (const [route, form] of [['projects','project'],['knowledge','new-base'],['members','invite'],['shops','shop-add']]) {
-    await page.locator('#merchantPage').selectOption(route);
+    await (await menuLink(page, 'merchant', route === 'members' ? 'settings' : 'records', route)).click();
     const shortcut=main.locator('[data-focus-form="'+form+'"]');
     await shortcut.click();
     assert.equal(await page.evaluate(name=>document.activeElement?.form?.dataset.form===name,form),true);
   }
-  await page.locator('#merchantPage').selectOption('projects');
+  await (await menuLink(page, 'merchant', 'records', 'projects')).click();
   await main.locator('[data-focus-form=project]').click();
   const project=main.locator('[data-form=project]');
   const name='布局回归项目';

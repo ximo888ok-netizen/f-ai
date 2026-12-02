@@ -1,3 +1,4 @@
+import { openSettings } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -76,7 +77,7 @@ test('member enters invited workspace, and an expired session preserves the same
   };
   await page.goto(origin + '/#chat/new');
   await login();
-  const selector = page.locator('.titlebar-right #workspace-selector');
+  const selector = page.locator('#account-menu #workspace-selector');
   const draft = page.locator('#main .agent-composer textarea');
   await draft.waitFor();
   t.diagnostic(JSON.stringify(await page.evaluate(() => window.studioAuditMetrics)));
@@ -92,6 +93,7 @@ test('member enters invited workspace, and an expired session preserves the same
   assert.equal(await page.getByRole('link', { name: '商家后台', exact: true }).count(), 0);
   await page.keyboard.press('Escape');
   await draft.fill('查看我的商品');
+  await openSettings(page);
   await selector.selectOption(member.workspaces[0].id);
   const switchDialog = page.getByRole('dialog', { name: '切换工作区' });
   await switchDialog.getByRole('button', { name: '留在当前页' }).click();
@@ -126,6 +128,7 @@ test('member enters invited workspace, and an expired session preserves the same
   const imagePhoto = quickImage.locator('[data-quick-upload=products] .quick-photos li');
   await quickImage.locator('[data-quick-upload=products] input[type=file]').setInputFiles(picture);
   await imagePhoto.waitFor();
+  await openSettings(page);
   await selector.selectOption(member.workspaces[0].id);
   await switchDialog.getByRole('button', { name: '留在当前页' }).click();
   assert.equal(await selector.inputValue(), owner.workspaces[0].id);
@@ -136,12 +139,14 @@ test('member enters invited workspace, and an expired session preserves the same
   const videoPhoto = quickVideo.locator('[data-video-quick-photos] li');
   await quickVideo.locator('[data-video-quick-file]').setInputFiles(picture);
   await videoPhoto.waitFor();
+  await openSettings(page);
   await selector.selectOption(member.workspaces[0].id);
   await switchDialog.getByRole('button', { name: '留在当前页' }).click();
   assert.equal(await selector.inputValue(), owner.workspaces[0].id);
   assert.equal(await videoPhoto.locator('button[aria-pressed=true]').getAttribute('aria-label'), '设为首帧：switch-draft.png');
   await videoPhoto.locator('[data-video-quick-remove]').click();
   await videoPhoto.waitFor({ state: 'detached' });
+  await openSettings(page);
   await selector.selectOption(member.workspaces[0].id);
   await page.waitForURL('**/#home');
   await page.waitForFunction(id => document.querySelector('#workspace-selector')?.value === id, member.workspaces[0].id);

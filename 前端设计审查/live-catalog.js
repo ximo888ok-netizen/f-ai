@@ -1,6 +1,6 @@
 import { workbenchLabels } from './studio-nav-labels.js';
 import { experts } from './live-experts.js';
-import { action, grid, h, heading, item, link, notice, panel, path } from './live-ui.js';
+import { action, dividedMenu, grid, h, heading, item, link, notice, panel, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 
 export const getCatalog = async ctx => {
@@ -43,7 +43,7 @@ export function capabilityList(plugin, ctx, localTools) {
   const links = capabilityLinks(plugin, ctx);
   return heading(plugin.name) + (localTools ? '<div class="live-row">' + localTools + '</div>' : '') +
     panel('制作功能', '<div class="live-catalog-grid">' + links.slice(0, 3).join('') + '</div>') +
-    (links.length > 3 ? catalogGroup('更多功能（' + (links.length - 3) + '）', links.slice(3).join('')) : '');
+    (links.length > 3 ? catalogGroup('更多功能（' + (links.length - 3) + '）', dividedMenu(links.slice(3))) : '');
 }
 
 export async function library(ctx) {
@@ -55,14 +55,14 @@ export async function library(ctx) {
     link('详情', capLink(capability)) + (editable ? action(favorites.has(capability.id) ? '取消收藏' : '收藏', 'favorite', capability.id) : ''));
   const savedItems = () => {
     const cards = plugins.flatMap(plugin => plugin.capabilities.filter(c => favorites.has(c.id)).map(c => tile(plugin, c, false)));
-    return cards.length ? '<div class="live-grid">' + cards.join('') + '</div>' : notice('暂无收藏。');
+    return cards.length ? '<div class="live-grid">' + dividedMenu(cards) + '</div>' : notice('暂无收藏。');
   };
   ctx.html(heading(workbenchLabels.library) + '<div class="live-row">'+link('技能运行','skills')+link('专家与专家团','library/experts')+
     link('平台文案校验','copy-review')+link('图片与视频处理','media')+'</div>' +
     panel('我的收藏', '<div data-live-favorites>' + savedItems() + '</div>') +
     plugins.map(plugin => '<details class="card live-panel live-fold"><summary>' + h(plugin.name) +
       '（' + plugin.capabilities.length + '）</summary><div class="live-grid">' +
-      plugin.capabilities.map(c => tile(plugin, c, true)).join('') + '</div></details>').join(''));
+      dividedMenu(plugin.capabilities.map(c => tile(plugin, c, true))) + '</div></details>').join(''));
   let pendingFavorite = false;
   ctx.click('favorite', async id => {
     if (pendingFavorite) return;

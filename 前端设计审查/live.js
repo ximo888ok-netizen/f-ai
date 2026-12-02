@@ -1,3 +1,4 @@
+import { bindPageActions } from './studio-page-actions.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { productionSection, workbenchRoute } from './studio-sections.js';
@@ -19,6 +20,7 @@ export * from './live-ui.js';
 
 const main = document.querySelector('#main');
 bindRecordSearch(main);
+bindPageActions(main);
 document.querySelector('[data-about]').onclick = () => document.querySelector('#studio-about').showModal();
 const loadPage = (read, name) => async ctx => {
   const module = await read();

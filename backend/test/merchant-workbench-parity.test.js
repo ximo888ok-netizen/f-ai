@@ -1,8 +1,9 @@
+import { menuLink } from '../test-support/studio-menu.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { workbenchAreas } from '../../前端设计审查/merchant-workbench.js';
-import { merchantGroups } from '../../前端设计审查/merchant-ui.js';
+import { merchantMenu, merchantPreferences } from '../../前端设计审查/studio-menus.js';
 import { studioRoutes, merchantRoutes } from '../test-support/studio-routes.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 import { seedStudioSession } from '../test-support/studio-browser-session.js';
@@ -16,7 +17,8 @@ test('the merchant directory covers every customer route with an existing manage
     for (const [path] of entries) mapped.add(path.split('/')[0]);
   }
   assert.deepEqual([...mapped].sort(),[...customer].sort());
-  assert.deepEqual(merchantGroups.flatMap(([,routes])=>routes).sort(),[...merchantRoutes].sort());
+  const menuRoutes = [...Object.values(merchantMenu), merchantPreferences].flat(2).map(([route]) => route);
+  assert.deepEqual(menuRoutes.sort(), [...merchantRoutes].sort());
 });
 
 test('separate workbench and merchant tabs share shops and explicitly delivered feedback', {
@@ -49,7 +51,7 @@ test('separate workbench and merchant tabs share shops and explicitly delivered 
   await page.getByRole('link',{name:'Agent 生图',exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'我的消息',exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
-  await page.locator('#merchantPage').selectOption('feedback');
+  await (await menuLink(page, 'merchant', 'settings', 'feedback')).click();
   const memberContext = await browser.newContext({reducedMotion:'reduce'});
   await seedStudioSession(memberContext, origin, member.token, workspace);
   const front = await memberContext.newPage();
