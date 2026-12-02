@@ -91,13 +91,13 @@ export function bindSettingsDrawer(panel) {
     if (!trigger.querySelector('.account-avatar')) trigger.insertAdjacentHTML('afterbegin', studioIcon('settings'));
   }
   panel.addEventListener('click', event => {
-    if (event.target.closest('a[href], [data-about], [data-theme-open], [data-sign-out], [data-account-logout], #merchantLogout')) {
-      panel.hidePopover();
-      const dialog = document.querySelector('dialog:modal');
-      if (dialog) dialog.addEventListener('close', () => {
-        document.querySelector('button.menu-settings[popovertarget="' + panel.id + '"]:not([hidden])')?.focus();
-      }, { once: true });
+    const action = event.target.closest('a[href], [data-about], [data-theme-open], [data-sign-out], [data-account-logout], #merchantLogout');
+    if (!action) return;
+    panel.hidePopover();
+    if (action.matches('[data-about], [data-theme-open]')) {
+      // Let the dialog remember a visible opener before its button calls showModal().
+      document.querySelector('button.menu-settings[popovertarget="' + panel.id + '"]:not([hidden])')?.focus({ preventScroll: true });
     }
-  });
+  }, { capture: true });
   return () => { if (panel.matches(':popover-open')) panel.hidePopover(); };
 }

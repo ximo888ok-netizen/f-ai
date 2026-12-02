@@ -24,7 +24,7 @@
 }
 .app-shell .titlebar { display: flex; justify-content: space-between; }
 .app-shell .titlebar-right { margin-inline-start: auto; }
-.menu-settings { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+button.menu-settings { display: inline-flex; flex: none; align-items: center; gap: 6px; white-space: nowrap; color: var(--text-primary, var(--ink)); }
 .menu-settings .studio-icon { width: 16px; height: 16px; }
 .menu-settings .account-avatar { inline-size: 26px; block-size: 26px; }
 .settings-drawer[popover] {

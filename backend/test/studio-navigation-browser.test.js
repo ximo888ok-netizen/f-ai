@@ -127,12 +127,12 @@ test('Chrome renders all registered business routes and key categories against t
         await page.evaluate(selector => {
           window.previousBusinessView = document.querySelector(selector)?.firstElementChild;
         }, main);
-        await page.goto(origin + locationUnderTest, { waitUntil: 'domcontentloaded' });
+        await page.goto(origin + locationUnderTest, { waitUntil: 'commit', timeout: 30000 });
         await page.waitForFunction(selector => {
           const area = document.querySelector(selector);
-          return area?.firstElementChild && area.firstElementChild !== window.previousBusinessView &&
+          return area?.firstElementChild && area.firstElementChild !== window.previousBusinessView && !area.hasAttribute('aria-busy') &&
             area.getBoundingClientRect().height > 0 && area.innerText.trim() &&
-            !/正在读取(工作区|工作台|后台数据)…/.test(area.innerText);
+            !/正在(?:读取(?:工作区|工作台|后台数据)|验证后台权限)…/.test(area.innerText);
         }, main, { timeout: 12000 });
         const area = page.locator(main);
         assert.equal(await area.locator('.live-error:visible, [data-retry]:visible, [data-form=auth]:visible').count(), 0,

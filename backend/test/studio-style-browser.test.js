@@ -322,14 +322,15 @@ test('glass typography stays readable on the workbench, chat, products, image ed
     }
     await settleAppearance(page);
     const typography = await page.evaluate(() => {
-      const active = document.querySelector('.switcher-btn[aria-current=page], a.navitem[aria-current=page]');
+      const active = document.querySelector('.section-menu a[aria-current=page]');
+      const activeTab = document.querySelector('.section-tabs a[aria-current=page]');
       const normal = active?.parentElement.querySelector('a:not([aria-current])');
       const button = document.querySelector('.agent-starters button, .adm-btn, button.primary');
       const kpi = document.querySelector('.adm-kpi-val');
       const weight = node => node && getComputedStyle(node).fontWeight;
       const hint = document.querySelector('#chatInput');
       const style = hint && getComputedStyle(hint, '::placeholder');
-      return { family: getComputedStyle(document.body).fontFamily, active: weight(active), normal: weight(normal),
+      return { family: getComputedStyle(document.body).fontFamily, active: weight(active), activeTab: weight(activeTab), normal: weight(normal),
         button: weight(button), kpi: weight(kpi), hint: style && [style.fontWeight, style.opacity] };
     });
     assert.match(typography.family, /Inter.*Microsoft YaHei UI.*Microsoft YaHei.*PingFang SC.*Noto Sans SC/, name);
@@ -357,7 +358,10 @@ test('glass typography stays readable on the workbench, chat, products, image ed
       assert.ok(fallback.fonts.some(font => font.isCustomFont && font.glyphCount && /Noto Sans SC/i.test(font.familyName)));
       await page.locator('[data-agent-heading-label]').evaluate(el => el.style.removeProperty('font-family'));
     }
-    if (name === 'chat' || name === 'merchant' || name === 'platform') assert.equal(typography.active, '600', name);
+    if (name === 'chat' || name === 'merchant' || name === 'platform') {
+      assert.equal(typography.active, '600', name + ' active section');
+      assert.equal(typography.activeTab, '600', name + ' active tab');
+    }
     if (typography.kpi) assert.equal(typography.kpi, '500', name);
     const matrix = shots && ['workbench', 'chat', 'products', 'image'].includes(name);
     const sizes = matrix ? [[1280,800,1],[1280,800,1.25],[390,844,1],[390,844,1.25],[1280,800,1.5]] : [[1280,800,1]];
@@ -379,7 +383,11 @@ test('glass typography stays readable on the workbench, chat, products, image ed
               const rect = selector => document.querySelector(selector).getBoundingClientRect();
               const intersects = (a, b) => a.width && b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
               const brand = rect('.brand-mark');
+              const label = document.createRange();
+              label.selectNodeContents(document.querySelector('#profile > span:last-child'));
+              const caption = label.getBoundingClientRect(), button = rect('#profile'), header = rect('.titlebar');
               return [...document.querySelector('.titlebar-right').children].some(el => intersects(brand, el.getBoundingClientRect())) ||
+                caption.left < Math.max(button.left, header.left) - 1 || caption.right > Math.min(button.right, header.right) + 1 ||
                 intersects(rect('.commerce-action'), rect('.commerce-metrics'));
             });
             assert.ok(!overlap, key + ' header controls and hero labels must not overlap');
@@ -389,7 +397,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
             assert.ok(Math.abs(png.readUInt32BE(16) - width) <= 1 && Math.abs(png.readUInt32BE(20) - height) <= 1,
               key + ' screenshot dimensions must match the window');
           }
-          const samples = await renderedContrast(page, textSelector + ', .switcher-btn span, .nav-section-label span, .navitem.active span, #connection, #topCreditText, .credit-unit');
+          const samples = await renderedContrast(page, textSelector + ', .section-menu a span, .section-tabs a, .menu-settings:not(:has(.account-avatar)), .menu-settings > span:not(.account-avatar), #connection, #topCreditText, .credit-unit');
           record(key, samples);
         }
       }
