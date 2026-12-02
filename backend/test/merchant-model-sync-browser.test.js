@@ -49,3 +49,23 @@ test('a foreground workbench discovers additions made outside its browser withou
   assert.equal(await form.locator('[name=modelId] option[value=photo-c]').count(),0);
   assert.equal(await form.locator('[name=prompt]').inputValue(),'读取期间新编辑的内容');
 });
+
+test('a change between the original model list and the initial refresh is applied, not just fingerprinted',{
+  skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:120000
+},async t=>{
+  const previous=process.env.FAI_MERCHANT_MODEL_KEY;
+  process.env.FAI_MERCHANT_MODEL_KEY=randomBytes(32).toString('base64');
+  t.after(()=>{if(previous===undefined)delete process.env.FAI_MERCHANT_MODEL_KEY;else process.env.FAI_MERCHANT_MODEL_KEY=previous;});
+  const {page,open,api}=await createStudioFixture(t);
+  const entered=Promise.withResolvers(), release=Promise.withResolvers();
+  await page.route('**/v1/models',async route=>{entered.resolve();await release.promise;await route.continue();},{times:1});
+  await open('desk/image/advanced','[data-image-mode=advanced]');
+  await entered.promise;
+  const select=page.locator('[data-image-mode=advanced] [name=modelId]');
+  assert.equal(await select.isDisabled(),true);
+  await api('POST','/v1/merchant/models',{id:'new-first-read',name:'初始化期间启用',model:'upstream-first',
+    protocol:'openai-images',baseUrl:'https://fixture.example.test/v1',apiKey:'local-test-key'});
+  release.resolve();
+  await select.locator('option[value=new-first-read]').waitFor({state:'attached'});
+  assert.equal(await select.isEnabled(),true);
+});

@@ -52,12 +52,6 @@ export function onModelAdded(ctx, apply, locked = () => false) {
     return true;
   };
   modelReaders.set(ctx.signal, reread);
-  // The initial render already loaded its model choices. Establish a comparison point
-  // so an unchanged focus/poll cannot generate an unnecessary reload prompt.
-  const initialVersion=version;
-  ctx.api('/v1/models').then(directory=>{
-    if(ctx.active() && version===initialVersion)fingerprint=JSON.stringify(directory.items);
-  }).catch(()=>{ /* A later authorized read can retry. */ });
   // Separate browsers do not share BroadcastChannel. Refresh on return and while a picker stays visible.
   let reading = false;
   const check = async () => {
@@ -68,6 +62,9 @@ export function onModelAdded(ctx, apply, locked = () => false) {
   };
   window.addEventListener('focus', check, {signal:ctx.signal});
   document.addEventListener('visibilitychange', check, {signal:ctx.signal});
+  // The fingerprint represents choices actually applied to this form. A model
+  // created between the page read and this initial read must still reach the UI.
+  void check();
   const timer = setInterval(check, 45000);
   ctx.signal.addEventListener('abort', () => clearInterval(timer), {once:true});
 }
