@@ -1,6 +1,6 @@
 export const studioRoutes = [
-  'home', 'chat', 'capabilities', 'data', 'desk', 'create', 'library', 'skills', 'copy-review',
-  'copy-drafts', 'models', 'media', 'rights', 'assets', 'psd', 'image-plans', 'cloud-assets', 'feishu',
+  'home', 'chat', 'capabilities', 'desk', 'create', 'library', 'skills', 'copy-review',
+  'copy-drafts', 'models', 'media', 'rights', 'assets', 'psd', 'cloud-assets', 'feishu',
   'tasks', 'commerce', 'drafts', 'products', 'roi', 'schedules', 'projects', 'team', 'resources',
   'customer', 'shops', 'manager', 'inbox', 'account', 'settings', 'admin',
 ];
@@ -8,7 +8,7 @@ export const merchantRoutes = ['overview','workbench','activity','schedules','mo
   'rights','shops','products','draft-reviews','commerce','roi','customer','feishu','members','projects','features','connections','feedback','audit'];
 export const categories = [
   'admin/users', 'admin/credits', 'admin/subscriptions', 'admin/models', 'admin/server',
-  'chat/new', 'capabilities/skills', 'capabilities/connections', 'data/files',
+  'chat/new', 'capabilities/skills', 'capabilities/connections', 'data', 'data/files', 'image-plans',
   'desk/image/advanced', 'desk/image/agent', 'desk/image/skills', 'desk/video', 'desk/video/quick',
   'desk/video/director', 'desk/video/skills', 'commerce/shops', 'customer/shops', 'customer/replies',
   'create/image', 'create/video', 'create/copywriting', 'create/operations', 'models/voice',
