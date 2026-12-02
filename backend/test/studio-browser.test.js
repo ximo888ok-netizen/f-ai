@@ -338,8 +338,16 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
       await open(page, origin, 'media/storyboards/new', form(page, 'storyboard-save'));
       await form(page, 'storyboard-save').locator('[name=assetId]').selectOption(asset.id);
       await save(page, 'storyboard-save', { title: '商品展示分镜' });
-      const [video] = await Promise.all([page.waitForEvent('download'),
-        page.getByRole('button', { name: '合成并下载 MP4' }).click()]);
+      const exportButton = page.getByRole('button', { name: '合成并下载 MP4' });
+      await exportButton.waitFor();
+      const renderTimeout = 120000;
+      const [video] = await Promise.all([
+        page.waitForEvent('download', { timeout: renderTimeout }),
+        page.waitForResponse(response => response.request().method() === 'POST'
+          && /^\/v1\/media\/storyboards\/[^/]+\/export$/.test(new URL(response.url()).pathname),
+          { timeout: renderTimeout }).then(response => assert.equal(response.status(), 200)),
+        exportButton.click(),
+      ]);
       assert.equal((await readFile(await video.path())).subarray(4, 8).toString(), 'ftyp');
       covered('通过真实 ffmpeg 合成与下载 MP4');
     }
