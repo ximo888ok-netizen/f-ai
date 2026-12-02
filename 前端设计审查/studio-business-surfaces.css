@@ -1,0 +1,98 @@
+/* Shared workbench and administration materials. The shell maintains its own optics. */
+#studio :is(#main, #merchantContent, #platformContent) :is(
+  .live-panel, .adm-panel, .adm-kpi-card, .adm-subcard, .platform-metrics > .card, .dual-workflow-panel,
+  .quick-image-form, .video-quick-stage, .video-composer, .video-side, .kb-center,
+  .lib-feature, .lib-record, .ai-work, .ai-works-empty, .media-skill-desk
+) {
+  background: var(--surface-card);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-card);
+  box-shadow: var(--elev-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#studio :is(#main, #merchantContent, #platformContent) :is(.live-panel, .adm-panel, .adm-kpi-card)::before {
+  content: none;
+}
+
+/* Images, first frames and delivered assets share one neutral viewing surface. */
+#studio #main :is(.quick-image-stage, .quick-result-image, .live-original, .video-quick-preview,
+  .video-quick-result:not([hidden]), .ai-work-preview, .skill-workspace [data-skill-delivery]) {
+  background: var(--surface-preview);
+  border-color: var(--line-1);
+  border-radius: var(--r-card);
+  box-shadow: none;
+  color: var(--ink-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#studio :is(#main, #merchantContent, #platformContent) :is(.live-form, .merchant-filter, .admin-shell,
+  .quick-image-form, .video-composer, .dual-workflow-panel, .lib-search, .media-skill-desk),
+:root[data-theme] :is(.ui-dialog, .admin-dialog, .kb-dialog, .scene-dialog, .media-skill-dialog) {
+  & :is(select, textarea, input:not([type]), input:is([type=text], [type=search], [type=email],
+    [type=password], [type=url], [type=number], [type=date], [type=datetime-local])) {
+    background: var(--surface-sunken);
+    color: var(--ink-1);
+    border: 1px solid var(--line-1);
+    border-radius: var(--r-control);
+    box-shadow: none;
+  }
+  & :is(input, textarea, select):focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+#studio :is(#main, #merchantContent, #platformContent) table th {
+  background: var(--surface-sunken);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+#studio :is(#main, #merchantContent, #platformContent) table td {
+  border-color: var(--line-soft);
+}
+#studio :is(#main, #merchantContent, #platformContent) :is(.adm-kpi-val, .platform-metrics dd, .platform-usage-summary dd) {
+  color: var(--ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+#studio :is(#main, #merchantContent, #platformContent) :is(.primary, .start):not(.danger, :disabled),
+:root[data-theme] :is(.ui-dialog, .admin-dialog, .kb-dialog) .primary:not(.danger, :disabled) {
+  background: var(--action-strong);
+  color: var(--on-action-strong);
+  border-color: transparent;
+  border-radius: var(--r-control);
+  box-shadow: none;
+}
+#studio :is(#main, #merchantContent, #platformContent) :is(.primary, .start):not(.danger, :disabled):hover,
+:root[data-theme] :is(.ui-dialog, .admin-dialog, .kb-dialog) .primary:not(.danger, :disabled):hover {
+  background: var(--action-hover);
+}
+/* Step navigation stays secondary to the generation action. */
+#studio #main .dual-step-actions button[data-dual-next]:not(:disabled) {
+  color: var(--brand);
+  background: var(--surface-card);
+  border: 1px solid var(--line-2);
+}
+
+#studio #main :is([data-tool-cost], [data-quick-wallet], [data-quick-cost], [data-video-cost], [data-video-quick-cost]) {
+  color: var(--warm-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme] :is(.kb-dialog, .kb-menu, .lib-menu, .video-popover, .media-skill-dialog, .scene-dialog,
+  .admin-dialog, .ui-dialog) {
+  background: var(--surface-float);
+  color: var(--ink-1);
+  border-color: var(--line-1);
+  box-shadow: var(--elev-3);
+}
+
+#studio :is(#main, #merchantContent, #platformContent) :is(.live-panel, .adm-panel, .quick-image-stage,
+  .ai-work, .video-quick-stage) .live-muted,
+#studio :is(.adm-muted, .platform-id, .platform-operator small) {
+  color: var(--ink-3);
+}

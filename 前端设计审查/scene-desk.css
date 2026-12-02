@@ -1,30 +1,20 @@
 /* Work surfaces inside the native studio shell. */
 #studio .scene-desk {
-  --tone: #2f4f6f; --tint: #b6c4d4;
-  --surface: linear-gradient(135deg, rgb(var(--glass-rgb) / clamp(0.20, var(--frost-opacity, .50), 0.78)), rgb(var(--glass-rgb) / clamp(0.12, calc(var(--frost-opacity, .50) - 0.14), 0.68)));
-  --pane: rgb(var(--glass-rgb) / clamp(0.22, calc(var(--frost-opacity, .50) - 0.08), 0.72));
-  --hair: color-mix(in srgb,var(--studio-secondary) 22%,transparent);
-  --soft: color-mix(in srgb,var(--tint) 10%,rgb(var(--glass-rgb) / clamp(0.20, calc(var(--frost-opacity, .50) - 0.10), 0.65)));
-  --on-tone:white;
+  --tone: var(--brand);
+  --surface: var(--surface-card);
+  --pane: var(--surface-card);
+  --hair: var(--line-1);
+  --soft: var(--surface-sunken);
+  --on-tone:var(--on-brand);
   position:relative; isolation:isolate;
-  color:var(--ink); border-radius:22px; background:var(--surface); overflow:clip;
-  border:1px solid var(--edge); box-shadow:var(--studio-panel-shadow);
-  -webkit-backdrop-filter:var(--studio-panel-filter); backdrop-filter:var(--studio-panel-filter);
-}
-#studio .scene-desk::after {
-  content:""; position:absolute; inset:0; border-radius:inherit;
-  background-image:var(--frost-grain); background-size:140px 140px;
-  opacity:var(--grain-opacity, .024); pointer-events:none; z-index:0;
+  color:var(--ink-1); border-radius:var(--r-card); background:var(--surface); overflow:clip;
+  border:1px solid var(--line-1); box-shadow:var(--elev-1);
 }
 #studio .scene-desk > * { position:relative; z-index:1; }
-#studio [data-scene-kind=operations] {--tone:#226251;--tint:#a7d9c8}
-#studio [data-scene-kind=copywriting] {--tone:#644583;--tint:#d5bde7}
-#studio[data-scheme=dark] .scene-desk {--tone:#c4d0dd;--on-tone:#14212e}
-#studio[data-scheme=dark] [data-scene-kind=operations] {--tone:#a2d8c8}
-#studio[data-scheme=dark] [data-scene-kind=copywriting] {--tone:#dec3f4}
+#studio [data-scene-kind=operations] .scene-crumb .studio-icon {color:var(--cat-product)}
+#studio [data-scene-kind=copywriting] .scene-crumb .studio-icon {color:var(--cat-copy)}
 #studio :is(#main,#merchantContent) .scene-header {position:relative;isolation:isolate;display:flex;align-items:center;min-height:94px;padding:13px clamp(18px,2.3vw,34px);overflow:hidden;
-  background:radial-gradient(ellipse at 87% 8%,color-mix(in srgb,var(--tint) 30%,transparent),transparent 53%),linear-gradient(112deg,transparent 24%,var(--soft) 72%);}
-.scene-header::after {content:"";position:absolute;width:49%;inset:0 0 0 auto;background-image:radial-gradient(var(--tone) .65px,transparent .9px);background-size:11px 11px;opacity:.22;mask-image:linear-gradient(90deg,transparent,#000);pointer-events:none}
+  background:var(--surface-card);}
 .scene-heading {position:relative;z-index:2;max-width:70%}
 #studio :is(#main,#merchantContent) .scene-crumb {display:inline-flex;align-items:center;gap:6px;color:var(--sub);font-size:12px;font-weight:550;text-decoration:none}
 .scene-crumb .studio-icon {width:14px;height:14px}
@@ -44,7 +34,7 @@
 .scene-tab-count {border-radius:6px;padding:1px 5px;background:var(--soft);font:600 11px/1.45 var(--font)}
 #studio :is(#main,#merchantContent) .scene-page {padding:17px;background:transparent;min-width:0}
 #studio :is(#main,#merchantContent) .scene-page[hidden],#studio :is(#main,#merchantContent) .scene-desk dialog:not([open]) {display:none}
-#studio :is(#main,#merchantContent) .scene-desk :is(.scene-sheet,.scene-work,[data-engine],.scene-page .live-panel,.inbox-layout) {padding:0;border:1px solid var(--hair);border-radius:16px;background:var(--pane);box-shadow:0 5px 18px -14px #11263965;backdrop-filter:none;min-width:0}
+#studio :is(#main,#merchantContent) .scene-desk :is(.scene-sheet,.scene-work,[data-engine],.scene-page .live-panel,.inbox-layout) {padding:0;border:1px solid var(--hair);border-radius:var(--r-card);background:var(--pane);box-shadow:var(--elev-1);backdrop-filter:none;min-width:0}
 #studio :is(#main,#merchantContent) .scene-desk :is(.scene-sheet,.scene-page .live-panel:not([data-engine])) {padding:20px}
 #studio :is(#main,#merchantContent) .scene-desk :is(h2,h3,legend,p,details,dd) {overflow-wrap:anywhere}
 #studio :is(#main,#merchantContent) .scene-desk h2 {font-size:17px;line-height:1.4;letter-spacing:-.025em;margin:0;color:var(--ink);font-weight:650}
@@ -53,7 +43,7 @@
 .scene-split,.shop-layout,.native-pane {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
 .shop-layout,.native-pane {gap:14px}
 .scene-editor,.scene-output {min-width:0;padding:clamp(15px,1.65vw,25px)}
-#studio :is(#main,#merchantContent) .scene-output {border-inline-start:1px solid var(--hair);background:linear-gradient(135deg,var(--soft),var(--pane));border-radius:0 16px 16px 0}
+#studio :is(#main,#merchantContent) .scene-output {border-inline-start:1px solid var(--hair);background:var(--surface-sunken);border-radius:0 var(--r-card) var(--r-card) 0}
 #studio :is(#main,#merchantContent) .scene-panel-title {position:static;display:flex;align-items:center;justify-content:flex-start;gap:9px;margin:0 0 14px;padding:0;height:auto;min-height:28px;border:0;box-shadow:none;background:transparent}
 .scene-panel-title small {margin-left:auto;color:var(--sub);font-size:12px}
 .scene-tile-icon {display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--soft);color:var(--tone);flex-shrink:0}

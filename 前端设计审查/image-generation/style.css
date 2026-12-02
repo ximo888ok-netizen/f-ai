@@ -123,12 +123,12 @@
 :root[data-theme] .quick-model-row select { min-width: 0; margin: 0; text-overflow: ellipsis; }
 .quick-submit-summary { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-block-start: 6px; }
 .quick-submit-summary p { margin: 0; overflow-wrap: anywhere; }
-.quick-image-footer [data-quick-cost] { font-variant-numeric: tabular-nums; }
+.quick-image-footer :is([data-quick-wallet], [data-quick-cost]) { color: var(--warm-ink); font-variant-numeric: tabular-nums; }
 .quick-image-footer > button { width: 100%; margin-block-start: 8px; }
 
 .quick-image-stage { min-block-size: min(500px, 52vh); min-width: 0; padding: var(--panel-padding); }
 :root[data-theme] body .work .quick-image-stage.card {
-  background: color-mix(in srgb, var(--studio-inset, var(--paper)) 46%, var(--studio-sheet, var(--paper)));
+  background: var(--surface-preview);
 }
 .quick-image-stage:has(.quick-image-empty:not([hidden])) { display: flex; flex-direction: column; }
 .quick-image-empty { display: grid; align-content: center; text-align: center; min-height: min(430px, 44vh); }

@@ -1,6 +1,6 @@
 import { cardTitle, platforms } from './live-task-fields.js';
 import { getCatalog } from './live-catalog.js';
-import { action, date, heading, item, link, list, notice, panel, path } from './live-ui.js';
+import { action, date, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
 import { platformLabel } from './desk-shops.js';
 import { workbenchLabels } from './studio-nav-labels.js';
 
@@ -9,6 +9,8 @@ export const states = { queued:'排队中', running:'执行中', succeeded:'成�
 export const pending = v => v.state === 'queued' || v.state === 'running';
 const getManagersShops = async ctx => ctx.manager ? (await ctx.api('/v1/shops')).items : [];
 const taskRoute = id => 'tasks/' + id;
+const stateLine = (state, details) => '<p class="live-muted"><span class="task-state-dot" data-state="' +
+  h(state) + '">' + h(states[state] ?? state) + '</span> · ' + h(details) + '</p>';
 
 export async function tasks(ctx) {
   const [id, filter, pageNumber] = ctx.args;
@@ -33,7 +35,7 @@ export async function tasks(ctx) {
     (page < 25000 && result.items.length > pageSize ? link('下一页', pageRoute + (page + 1)) : '') + '</div>';
   const names = new Map(plugins.flatMap(plugin => plugin.capabilities.map(capability => [capability.id, cardTitle(capability)])));
   ctx.html(heading(workbenchLabels.tasks) + choices + panel('当前工作区任务', list(items, task => item(names.get(task.capabilityId) ?? task.capabilityId,
-    states[task.state] + ' · ' + date(task.createdAt), link('查看任务', taskRoute(task.id)))) + pagination));
+    '', stateLine(task.state, date(task.createdAt)) + link('查看任务', taskRoute(task.id)))) + pagination));
   const snapshot = data => data.items.map(task => task.id + task.state).join(',');
   if (items.some(pending)) watch(ctx, endpoint, snapshot, snapshot(result));
 }
@@ -56,7 +58,7 @@ export function watch(ctx, endpoint, snapshot, original, onUpdate) {
 export async function schedules(ctx) {
   const records = await ctx.all('/v1/schedules');
   ctx.html(heading('定时任务', '在创作表单选择定时运行时间即可创建计划。') + panel('执行计划', list(records, schedule =>
-    item(schedule.request.capabilityId, states[schedule.state] + ' · ' + date(schedule.runAt) + (schedule.errorCode ? ' · ' + schedule.errorCode : ''),
+    item(schedule.request.capabilityId, '', stateLine(schedule.state, date(schedule.runAt) + (schedule.errorCode ? ' · ' + schedule.errorCode : '')) +
       (schedule.state === 'pending' ? action('取消计划', 'cancel-schedule', schedule.id) : '') +
       (schedule.taskId ? link('查看任务', taskRoute(schedule.taskId)) : '')))) + link('创建定时任务', 'create'));
   ctx.click('cancel-schedule', async id => { await ctx.api('/v1/schedules/' + path(id) + '/cancel', { method: 'POST' }); ctx.reload(); });

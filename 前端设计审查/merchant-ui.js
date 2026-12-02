@@ -22,7 +22,7 @@ const statusText = {
 export const badge = status => '<span class="tag" data-tone="' + (statusTone[status] ?? 'neutral') + '">' + h(statusText[status] ?? status) + '</span>';
 export const rowActions = (...items) => '<div class="merchant-actions">' + items.join('') + '</div>';
 export const formShortcut = (label, formName) =>
-  '<button type="button" class="primary" data-focus-form="' + h(formName) + '">' + h(label) + '</button>';
+  '<button type="button" class="smallbtn" data-focus-form="' + h(formName) + '">' + h(label) + '</button>';
 
 export function bindFormShortcuts(main) {
   main.addEventListener('click', event => {

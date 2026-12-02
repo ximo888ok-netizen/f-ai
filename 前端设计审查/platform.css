@@ -16,7 +16,7 @@
 #platformContent { min-width: 0; }
 #platformContent h1 { overflow-wrap: anywhere; }
 
-#studio .platform-menu, #studio #platformContent .card {
+#studio .platform-menu {
   background: var(--frost-surface);
   border: 1px solid var(--edge);
   border-radius: var(--panel-radius);

@@ -90,23 +90,13 @@ a.navitem,a.brandline{text-decoration:none}
   min-width: min(100%, 9rem);
   max-width: 13rem;
   padding: 11px 14px;
-  border: 1px solid var(--line);
-  border-top-color: var(--lit-edge);
-  border-radius: var(--control-radius);
-  background: radial-gradient(ellipse at 12% 115%, color-mix(in srgb, var(--bloom) 21%, transparent), transparent 72%), var(--surface);
-  box-shadow: var(--fine);
-}
-.task-trace-nodes li::after {
-  content: "";
-  position: absolute;
-  left: 10px; bottom: 100%; width: 30px; height: 4px;
-  border-top-left-radius: 4px;
-  clip-path: polygon(0 0, 79% 0, 100% 100%, 0 100%);
-  background: color-mix(in srgb, var(--sheen) 32%, var(--front-face));
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-control);
+  background: var(--surface-sunken);
 }
 .task-trace-nodes li:last-child {
-  border-color: color-mix(in srgb, var(--bloom) 45%, var(--line));
-  background: radial-gradient(ellipse at 10% 126%, color-mix(in srgb, var(--bloom) 47%, transparent), transparent 80%), var(--surface);
+  border-color: var(--line-2);
+  background: var(--surface-card);
 }
 .task-trace-nodes li + li::before {
   content: "";
@@ -123,10 +113,12 @@ a.navitem,a.brandline{text-decoration:none}
   background: var(--status-color, var(--muted));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-color, var(--muted)) 12%, transparent);
 }
-.task-state-dot[data-state="succeeded"] { --status-color: var(--ui-success); }
-.task-state-dot[data-state="running"] { --status-color: var(--ui-progress); }
-.task-state-dot[data-state="failed"] { --status-color: var(--ui-error); }
-.task-trace-nodes time, .task-trace-nodes small { display: block; color: var(--muted); font-size: var(--text-label); }
+.task-state-dot { --status-color: var(--ink-3); color: var(--status-color); }
+.task-state-dot[data-state="succeeded"] { --status-color: var(--ok); }
+.task-state-dot:is([data-state="running"], [data-state="submitted"]) { --status-color: var(--info); }
+.task-state-dot[data-state="failed"] { --status-color: var(--danger); }
+.task-state-dot:is([data-state="queued"], [data-state="pending"]) { --status-color: var(--warn); }
+.task-trace-nodes time, .task-trace-nodes small { display: block; color: var(--ink-3); font-size: var(--text-label); }
 .task-trace-nodes time { font-variant-numeric: tabular-nums; }
 @container (max-width: 680px) {
   .task-trace-nodes { flex-direction: column; gap: 10px; }

@@ -16,7 +16,7 @@
 #studio .live-desk-stage > .live-panel:has(.quick-image-layout,.video-prompt) { padding: 0; background: transparent; box-shadow: none; border: 0; backdrop-filter: none; }
 #studio .quick-image-config { scroll-padding: 12px; scrollbar-width: thin; }
 #studio .quick-choices input:checked + span { color: var(--accent); border-color: var(--accent); }
-#studio #main .quick-image-stage { background: radial-gradient(var(--line) .8px,transparent 1px) 0 0 / 17px 17px,var(--frost-surface); }
+#studio #main .quick-image-stage { background: var(--surface-preview); }
 #studio .directory-toolbar nav,.data-shortcuts,#studio .data-rail nav { display: flex; flex-wrap: wrap; gap: 6px; }
 #studio .work .directory-card { display: flex; flex-direction: column; gap: 5px; min-height: 145px; padding: 18px; }
 .directory-card-head,.directory-card-detail,.data-list-heading { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; }
@@ -25,7 +25,11 @@
 #studio .studio-data .data-rail { position: static; height: auto; min-height: 0; display: flex; flex-flow: row wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 15px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .data-list-heading { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }.data-list-heading :is(h2,p) { margin: 0; }
 .data-empty { display: grid; justify-items: center; align-content: center; min-height: 165px; color: var(--sub); }.data-empty .live-item { border: 0; }
-@media(min-width:881px) { #studio .quick-image-form { max-height: clamp(300px,calc(100dvh - 290px),860px); } }
+/* Keep the submit footer in view below the workflow. The configuration pane scrolls independently. */
+@media(min-width:881px) {
+  #studio .quick-image-form { max-height: clamp(270px, calc(100dvh - 390px), 860px); }
+  #studio .video-quick-form { max-height: clamp(255px, calc(100dvh - 480px), 800px); }
+}
 @media(max-width:650px) {
   #studio .agent-home.in-chat { height: calc(100dvh - 112px); }
 }

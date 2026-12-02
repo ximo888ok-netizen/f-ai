@@ -24,14 +24,14 @@
   box-shadow: none;
 }
 
-:root[data-style="pro"] :is(.primary, .start):not(:disabled):is(*, #pro-boost#pro-boost#pro-boost) {
+:root[data-style="pro"] :is(.primary, .start):not(:disabled, .danger, [data-dual-next]):is(*, #pro-boost#pro-boost#pro-boost) {
   background: var(--pro-primary);
   color: var(--pro-on-primary);
   border-color: transparent;
   box-shadow: none;
 }
 
-:root[data-style="pro"] :is(.primary, .start, .btn-primary, .btn-ink, .send-circle):not(:disabled):is(*, #pro-boost#pro-boost#pro-boost):hover {
+:root[data-style="pro"] :is(.primary, .start, .btn-primary, .btn-ink, .send-circle):not(:disabled, .danger, [data-dual-next]):is(*, #pro-boost#pro-boost#pro-boost):hover {
   background: var(--pro-primary-hover);
 }
 
@@ -144,8 +144,3 @@
 }
 
 :root[data-style="pro"] .inbox-stream { background: none; }
-
-/* 插件目录的分类色块统一为深灰 */
-:root[data-style="pro"] :is(.lib-tone-commerce, .lib-tone-content, .lib-tone-dialogue, .lib-tone-teamwork) {
-  --scene-color: #2A2A2B;
-}

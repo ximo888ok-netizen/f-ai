@@ -17,7 +17,7 @@ function workCard(work) {
       : studioIcon(work.kind) + '<span>供应商' + type + '</span>';
   const external = !file && /^https:\/\//i.test(work.url ?? '') ?
     '<a class="smallbtn" href="' + h(work.url) + '" target="_blank" rel="noopener noreferrer">打开供应商成品</a>' : '';
-  return '<article class="card ai-work" data-ai-work><div class="ai-work-preview">' + preview + '</div>' +
+  return '<article class="card ai-work" data-ai-work="' + h(work.kind) + '"><div class="ai-work-preview">' + preview + '</div>' +
     '<div class="ai-work-info"><h2>' + h(work.title) + '</h2><p class="live-muted">' + type + ' · ' + h(work.source) +
     ' · ' + h(date(work.createdAt)) + '</p>' + (!file ? '<p class="live-muted">供应商链接可能到期。</p>' : '') +
     '<div class="live-row">' + (file ? link('文件详情','assets/'+id) + action('下载文件','download-work',file) : external) +

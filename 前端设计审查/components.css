@@ -401,16 +401,16 @@
   white-space: nowrap;
 }
 
-[data-tone="success"] { --status-color: var(--ui-success); }
-[data-tone="progress"] { --status-color: var(--ui-progress); }
-[data-tone="error"] { --status-color: var(--ui-error); }
-[data-tone="warning"] { --status-color: var(--ui-warning); }
-[data-tone="neutral"] { --status-color: var(--sub); }
+[data-tone="success"] { --status-color: var(--ok); --status-surface: var(--ok-soft); }
+[data-tone="progress"] { --status-color: var(--info); --status-surface: var(--info-soft); }
+[data-tone="error"] { --status-color: var(--danger); --status-surface: var(--danger-soft); }
+[data-tone="warning"] { --status-color: var(--warn); --status-surface: var(--warn-soft); }
+[data-tone="neutral"] { --status-color: var(--ink-2); --status-surface: var(--surface-sunken); }
 
 :root[data-theme] :is(.tag, .notice)[data-tone] {
   color: var(--status-color);
   border: 1px solid color-mix(in srgb, var(--status-color) 35%, var(--line));
-  background: color-mix(in srgb, var(--status-color) 10%, var(--paper));
+  background: var(--status-surface);
 }
 
 .tag[data-tone]::before {

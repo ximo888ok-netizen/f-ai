@@ -10,7 +10,8 @@
 #studio #main .skill-workspace [data-skill-list] {max-height:460px;overflow:auto;scrollbar-width:thin}
 #studio #main .skill-workspace [data-select] {width:100%;display:grid;gap:2px;justify-items:start;text-align:left;padding:8px;border-radius:8px;background:transparent;border:1px solid transparent;color:var(--ink);box-shadow:none;font:550 13px/1.5 var(--font)}
 #studio #main .skill-workspace [data-select][aria-pressed=true] {border-color:var(--line);background:var(--studio-selection);color:var(--accent)}
-#studio #main .skill-workspace :is([data-skill-editor],[data-skill-delivery]) {min-width:0;padding:15px;background:var(--studio-sheet);border:1px solid var(--line);border-radius:13px}
+#studio #main .skill-workspace :is([data-skill-editor],[data-skill-delivery]) {min-width:0;padding:15px;background:var(--surface-card);border:1px solid var(--line-1);border-radius:var(--r-card)}
+#studio #main .skill-workspace [data-skill-delivery] {background:var(--surface-preview)}
 #studio #main .skill-workspace label {display:grid;gap:4px;margin:0 0 8px;color:var(--ink);font-size:13px;font-weight:550}
 .skill-workspace :is(input,select,textarea) {max-width:100%;min-width:0;width:100%;box-sizing:border-box}
 .skill-workspace .skill-assets {min-width:0;margin:0;padding:10px;border:1px solid var(--line);border-radius:9px}
