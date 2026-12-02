@@ -6,7 +6,7 @@ import { onboarding, bindOnboarding } from './live-onboarding.js';
 import { date, generationModeTabs, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 import { capabilityLinks } from './live-catalog.js';
-import { bindImageGeneration, imageGenerationForm, imageGenerationTabs } from './image-generation/index.js';
+import { bindImageGeneration, imageGenerationForm } from './image-generation/index.js';
 import { mainImageCapabilityId } from './image-generation/options.js';
 import { agentImagePlannerId } from './image-generation/agent.js';
 import { assetPreview } from './live-asset-preview.js';
@@ -15,13 +15,13 @@ import { storyboards } from './live-storyboards.js';
 import { videoPromptPage } from './live-video-prompt.js';
 import { videoQuickPage } from './live-video-quick.js';
 import { videoDirectorPage } from './live-video-director.js';
+import { mediaSkillButton } from './media-skill-call.js';
 
 const taskStates = { queued:'排队中', running:'执行中', succeeded:'已完成', failed:'失败', cancelled:'已取消' };
 const videoModes = [
   ['prompt', 'desk/video', '提示词成片'],
   ['quick', 'desk/video/quick', '智能快创'],
   ['director', 'desk/video/director', '智能导演'],
-  ['skills','desk/video/skills','视频制作技能'],
 ];
 
 function recentDrafts(drafts) {
@@ -41,13 +41,14 @@ function recentDrafts(drafts) {
 function videoDesk(ctx, plugin, wallet, render, planning, tasks) {
   const [mode, route] = videoModes.find(([id]) => id === ctx.args[1]) ?? videoModes[0];
   const tabs = generationModeTabs('视频生成模式', videoModes, mode);
-  const showWorkflow = mode !== 'skills' && !(mode === 'director' && ctx.args[2]);
+  const showWorkflow = !(mode === 'director' && ctx.args[2]);
   const embedded = { ...ctx, html: body => {
-    render('<div class="live-video-generation">' + tabs + (showWorkflow ? dualModePanel('video') : '') +
+    const modes = showWorkflow ? '<div class="video-mode-actions">' + tabs + mediaSkillButton('video') +
+      '<a hidden data-video-skill-receipt>查看技能任务</a></div>' : tabs;
+    render('<div class="live-video-generation">' + modes + (showWorkflow ? dualModePanel('video') : '') +
       '<div class="live-video-workflow">' + body + '</div></div>');
     if (showWorkflow) bindDualModePanel(document.querySelector('#main'), 'video');
   } };
-  if(mode==='skills')return import('./media-skill-desk.js').then(m=>m.mediaSkillDesk(embedded,plugin,wallet,ctx.args[2]));
   if (mode === 'director') {
     const id = ctx.args[2];
     if (!id) return videoDirectorPage(embedded, plugin, wallet, planning, tasks, route + '/storyboards');
@@ -68,7 +69,7 @@ export async function dashboard(ctx) {
     generation ? null : ctx.api('/v1/notifications?limit=1'),
     operations ? ctx.api('/v1/studio/pinduoduo-drafts?limit=3') : null,
     operations ? ctx.api('/v1/settings') : null,
-    current === 'image' && ctx.args[1] !== 'skills' ? ctx.api('/v1/models?capabilityId=' + mainImageCapabilityId) : null,
+    current === 'image' ? ctx.api('/v1/models?capabilityId=' + mainImageCapabilityId) : null,
   ]);
   if (!ctx.active()) return;
   const plugin = catalog.items.find(entry => entry.id === current);
@@ -76,17 +77,10 @@ export async function dashboard(ctx) {
   const stage = content => '<div class="live-desk-stage">' + content + '</div>';
   const render = content => ctx.html(stage(heading(section.label) + content));
   if (current === 'video') return videoDesk(ctx, plugin, wallet, render, planning, tasks.items);
-  const tools = plugin?.capabilities.length ? '<div class="live-catalog-grid">' + capabilityLinks(plugin, ctx).join('') + '</div>'
+  const toolGroup = current === 'image' && plugin ? {...plugin,capabilities:plugin.capabilities.filter(c => !c.id.startsWith('image.skill-'))} : plugin;
+  const tools = toolGroup?.capabilities.length ? '<div class="live-catalog-grid">' + capabilityLinks(toolGroup, ctx).join('') + '</div>'
     : notice('当前分类暂无已登记的能力。');
   if (current === 'image') {
-    if(ctx.args[1]==='skills'){
-      const nav = imageGenerationTabs('skills');
-      const {mediaSkillDesk}=await import('./media-skill-desk.js');
-      return mediaSkillDesk({...ctx,html:body=>{
-        render(nav + dualModePanel('image') + body);
-        bindDualModePanel(document.querySelector('#main'), 'image');
-      }},plugin,wallet,ctx.args[2]);
-    }
     const mainImage = plugin?.capabilities.find(entry => entry.id === mainImageCapabilityId);
     const mode = ['advanced', 'agent'].includes(ctx.args[1]) ? ctx.args[1] : 'quick';
     render(dualModePanel('image') + imageGenerationForm(wallet, mainImage, mode, planning, imageDirectory.items) +

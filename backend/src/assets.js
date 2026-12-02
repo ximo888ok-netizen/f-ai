@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { assetDownload } from './contracts.js';
 import { checkImageInputs, needsImageReview } from './image-preflight.js';
+import { registerGeneratedAssets } from './generated-assets.js';
 import { ApiError, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 
 const tags = ['Assets'];
@@ -59,6 +60,7 @@ export async function taskAssets(db, context, identifiers, capability) {
 }
 
 export function registerAssets(app, db) {
+  registerGeneratedAssets(app, db);
   route(app, 'POST', '/v1/assets', {
     tags, accountRateLimit: 30, summary: 'Explicitly upload media for a server-side task',
     body: object({

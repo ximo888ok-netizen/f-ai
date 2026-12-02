@@ -11,7 +11,7 @@ import { auditPage, connectionsPage, featuresPage } from './merchant-settings.js
 import { bindFormShortcuts, labelScrollableTables, merchantGroups, merchantIcons, roleNames, sectionTitle, showFormError } from './merchant-ui.js';
 import { bindRecordSearch } from './live-record-tools.js';
 import { workbenchAreas, workbenchPage, shopsPage } from './merchant-workbench.js';
-import { merchantLabels } from './studio-nav-labels.js';
+import { merchantLabels, platformNavItems } from './studio-nav-labels.js';
 
 const main = document.querySelector('#merchantContent');
 bindRecordSearch(main);
@@ -19,6 +19,7 @@ bindFormShortcuts(main);
 const menu = document.querySelector('.merchant-menu');
 const nav = document.querySelector('#nav');
 const workspaceSelect = document.querySelector('#merchantWorkspace');
+const scopeLabel = document.querySelector('#merchantScopeLabel');
 const message = document.querySelector('#merchantNotice');
 const pageSelect = document.querySelector('#merchantPage');
 const pages = {
@@ -43,10 +44,12 @@ const pages = {
   members: [merchantLabels.members, membersPage], projects: ['项目管理', projectsPage], features: [merchantLabels.features, featuresPage],
   connections: ['项目接入', connectionsPage], audit: ['操作记录', auditPage],
 };
+const platformRoutes = new Map(platformNavItems.map(([route, label, icon]) => ['platform/' + route, {label, icon}]));
 let searchContext;
+let searchPages = [];
 const closeSearch = bindNavigationSearch(nav, {
   current: () => searchContext,
-  pages: () => Object.entries(pages).map(([route, [label]]) => ['#' + route, label]),
+  pages: () => searchPages,
 });
 
 // Shared business forms use the same hash routes in both shells. Personal tools open in the workbench.
@@ -89,6 +92,8 @@ const freshState = () => ({
 let state = freshState();
 let workspaceId = sessionStorage.getItem(workspaceKey);
 let currentAccountId;
+let platformAccess;
+let platformDirectory = 'customers';
 let activeRender;
 let renderedLocation;
 let messageTimer;
@@ -117,6 +122,8 @@ function report(error) {
 function resetSessionView() {
   connectAppearance(null);
   currentAccountId = undefined;
+  platformAccess = undefined;
+  platformDirectory = 'customers';
   state = freshState();
   renderedLocation = undefined;
 }
@@ -193,39 +200,101 @@ function login(ctx) {
   });
 }
 
-function updateMenu(workspaces, workspace, page) {
+function updateMenu(workspaces, workspace, page, canUsePlatform, platform = false) {
+  const groups = [...(canUsePlatform ? [['平台管理', [...platformRoutes.keys()]]] : []), ...(workspace ? merchantGroups : [])];
+  const name = id => platformRoutes.get(id)?.label ?? pages[id][0];
+  searchPages = groups.flatMap(([, ids]) => ids.map(id => ['#' + id, name(id)]));
+  scopeLabel.textContent = platform ? '作用范围' : '企业工作区';
   const temporary = document.createElement('div');
-  temporary.innerHTML = select('workspace', workspaces.map(item => [item.id, item.name]), workspace.id);
+  temporary.innerHTML = select('workspace', platform ? [['', '平台范围']] : workspaces.map(item => [item.id, item.name]), workspace?.id);
   workspaceSelect.replaceChildren(...temporary.firstElementChild.children);
-  workspaceSelect.value = workspace.id;
-  document.querySelector('#merchantRole').textContent = roleNames[workspace.role];
-  nav.innerHTML = merchantGroups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
+  workspaceSelect.disabled = platform || !workspace;
+  workspaceSelect.value = platform ? '' : workspace?.id ?? '';
+  document.querySelector('#merchantRole').textContent = platform ? '平台操作者' : roleNames[workspace?.role] ?? '';
+  nav.innerHTML = groups.map(([label, ids]) => '<div class="merchant-nav-group" role="group" aria-label="' + h(label) +
     '"><span aria-hidden="true">' + h(label) + '</span>' + ids.map(id =>
     '<a class="navitem' + (id === page ? ' active' : '') + '" href="#' + id + '"' +
-    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(merchantIcons[id] ?? id) + '<span>' + h(pages[id][0]) + '</span></a>').join('') + '</div>').join('') + findNavigation;
-  pageSelect.replaceChildren(...merchantGroups.map(([label, ids]) => {
+    (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(platformRoutes.get(id)?.icon ?? merchantIcons[id] ?? id) + '<span>' + h(name(id)) + '</span></a>').join('') + '</div>').join('') + findNavigation;
+  pageSelect.replaceChildren(...groups.map(([label, ids]) => {
     const group = document.createElement('optgroup');
     group.label = label;
-    group.append(...ids.map(id => new Option(pages[id][0], id, false, id === page)));
+    group.append(...ids.map(id => new Option(name(id), id, false, id === page)));
     return group;
   }));
-  menu.hidden = false;
+  if (groups.length && !searchPages.some(([href]) => href === '#' + page)) {
+    const prompt = new Option('选择后台页面', '', true, true);
+    prompt.disabled = true;
+    pageSelect.prepend(prompt);
+    pageSelect.value = '';
+  }
+  menu.hidden = !groups.length;
+}
+
+async function checkPlatformAccess(accountId, signal, required) {
+  if (!required && platformAccess !== undefined) return platformAccess;
+  try {
+    const context = await request('/v1/platform/context', {accountId, signal});
+    if (!signal.aborted) return platformAccess = context?.role === 'platform_operator' && context.account?.id === accountId;
+  } catch (error) {
+    if (signal.aborted || error.status === 401) throw error;
+    if (error.code === 'PLATFORM_OPERATOR_REQUIRED') return platformAccess = false;
+    if (required) throw error;
+  }
+  return false;
+}
+
+async function showPlatform(ctx, fragment, workspaces, workspace) {
+  const {mountPlatformPage, platformErrorMessage, platformLocation} = await import('./platform-views.js');
+  if (!ctx.active()) return;
+  const target = platformLocation(fragment);
+  if (target.directoryRoute) platformDirectory = target.directoryRoute;
+  updateMenu(workspaces, workspace, 'platform/' + target.page, true, true);
+  ctx.html('<section id="platformContent" aria-label="平台管理"><p role="status">正在读取平台数据…</p></section>');
+  const surface = main.querySelector('#platformContent');
+  try {
+    await mountPlatformPage({target, main:surface, signal:ctx.signal, accountId:ctx.account.id, prefix:'platform/',
+      directoryRoute:platformDirectory, navigate:route => ctx.go('platform/' + route), notify:flash,
+      html(content) { surface.innerHTML = content; globalThis.StudioGlass?.schedule(); },
+      accessLost(error) {
+        if (![401,403].includes(error.status)) return false;
+        ctx.reload();
+        return true;
+      },
+    });
+  } catch (error) {
+    if (!ctx.active()) return;
+    if ([401,403].includes(error.status)) throw error;
+    surface.innerHTML = sectionTitle(error.status === 404 ? '记录不可用' : '读取失败', platformErrorMessage(error),
+      (target.workspaceId ? '<a class="smallbtn" href="#platform/' + h(platformDirectory) + '">返回客户目录</a> ' : '') +
+      '<button class="smallbtn" type="button" data-retry>重新读取</button>');
+  }
+  if (ctx.active()) ctx.click('retry', ctx.reload);
+}
+
+function deniedPlatform(ctx, workspaces, workspace) {
+  updateMenu(workspaces, workspace, '', false);
+  ctx.html(sectionTitle('当前账号没有平台权限', '请切换至已授权的平台操作者账号。',
+    '<button class="primary" type="button" data-sign-out>切换账号</button>'));
+  ctx.click('sign-out', logout);
 }
 
 async function render() {
   closeSearch();
   searchContext = null;
+  searchPages = [];
   activeRender?.abort();
   const controller = new AbortController();
   activeRender = controller;
   const [route, ...args] = location.hash.slice(1).split('/');
   const page = Object.hasOwn(pages, route) ? route : 'members';
+  let platform = route.split('?')[0] === 'platform';
   sharedLinks.disconnect();
   if (['products','commerce','customer','copy-review','rights','feishu'].includes(page)) sharedLinks.observe(main,{childList:true,subtree:true});
   const anonymous = makeContext(controller, null, args);
   main.setAttribute('aria-busy', 'true');
   main.innerHTML = '<p role="status">正在读取后台数据…</p>';
   let authorized = false;
+  let eligible = [], workspace;
   try {
     const { workspaces, account } = await request('/v1/auth/me', { signal: controller.signal, accountId: currentAccountId });
     if (!anonymous.active()) return;
@@ -233,27 +302,44 @@ async function render() {
       resetSessionView();
       currentAccountId = account.id;
     }
-    const eligible = workspaces.filter(canManage);
-    const workspace = eligible.find(item => item.id === workspaceId) ?? eligible[0];
-    if (!workspace) {
+    eligible = workspaces.filter(canManage);
+    workspace = eligible.find(item => item.id === workspaceId) ?? eligible[0];
+    const canUsePlatform = await checkPlatformAccess(account.id, controller.signal, platform || (!workspace && !location.hash));
+    if (!anonymous.active()) return;
+    if (platform && !canUsePlatform) {
+      connectAppearance(workspace?.id, account.id);
+      deniedPlatform(anonymous, eligible, workspace);
+      return;
+    }
+    if (!workspace && canUsePlatform && !location.hash) {
+      history.replaceState(null, '', '#platform/overview');
+      platform = true;
+    }
+    const ctx = makeContext(controller, workspace, args, account);
+    if (platform) {
+      const appearance = workspace ?? workspaces.find(item => item.kind === 'personal' && item.role === 'owner') ??
+        workspaces.find(item => item.role === 'owner');
+      connectAppearance(appearance?.id, account.id);
+      await showPlatform(ctx, location.hash.slice(1).split('/').slice(1).join('/'), eligible, workspace);
+    } else if (!workspace) {
       connectAppearance(null);
-      menu.hidden = true;
+      updateMenu(eligible, workspace, '', canUsePlatform, canUsePlatform);
       anonymous.html(sectionTitle('当前账号没有管理权限', '请用企业所有者或管理员账号打开后台。') +
         '<a class="plain" href="/">返回普通工作台</a> <button class="smallbtn" data-sign-out>切换账号</button>');
       anonymous.click('sign-out', logout);
       return;
+    } else {
+      await ctx.api('/v1/merchant/context');
+      if (!ctx.active()) return;
+      authorized = true;
+      searchContext = ctx;
+      workspaceId = workspace.id;
+      sessionStorage.setItem(workspaceKey, workspace.id);
+      connectAppearance(workspace.id, account.id);
+      updateMenu(eligible, workspace, page, canUsePlatform);
+      listenWorkspaceUpdates(ctx, true);
+      await pages[page][1](ctx);
     }
-    const ctx = makeContext(controller, workspace, args, account);
-    await ctx.api('/v1/merchant/context');
-    if (!ctx.active()) return;
-    authorized = true;
-    searchContext = ctx;
-    workspaceId = workspace.id;
-    sessionStorage.setItem(workspaceKey, workspace.id);
-    connectAppearance(workspace.id, account.id);
-    updateMenu(eligible, workspace, page);
-    listenWorkspaceUpdates(ctx, true);
-    await pages[page][1](ctx);
     if (!ctx.active()) return;
     if (renderedLocation && renderedLocation !== location.hash) {
       window.scrollTo({top:0, behavior:'instant'});
@@ -270,6 +356,11 @@ async function render() {
       resetSessionView();
       login(anonymous);
       if (error.code === 'STUDIO_ACCOUNT_CHANGED') flash(report(error));
+      return;
+    }
+    if (platform && error.code === 'PLATFORM_OPERATOR_REQUIRED') {
+      platformAccess = false;
+      deniedPlatform(anonymous, eligible, workspace);
       return;
     }
     if (!authorized) menu.hidden = true;
@@ -297,6 +388,7 @@ async function logout() {
 }
 
 workspaceSelect.addEventListener('change', () => {
+  if (workspaceSelect.disabled) return;
   connectAppearance(null);
   workspaceId = workspaceSelect.value;
   sessionStorage.setItem(workspaceKey, workspaceId);

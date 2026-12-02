@@ -65,7 +65,7 @@ export async function assetDetails(ctx,id) {
   const review = kind ? await sourceReview(ctx, kind, id) : null;
   const pairs=[['类型',asset.mediaType],['大小',asset.sizeBytes+' 字节'],['来源',asset.source],['用途',asset.purpose],
     ['上传时间',date(asset.createdAt)],['授权凭证',asset.consentReference||'未登记'],['授权期限',date(asset.consentExpiresAt)],['SHA-256',asset.sha256]];
-  ctx.html(heading(asset.name)+link('返回素材库','assets')+panel('文件与授权',
+  ctx.html(heading(asset.name)+link('返回工作区素材','assets')+panel('文件与授权',
     '<dl class="live-facts">'+pairs.map(([k,v])=>'<dt>'+h(k)+'</dt><dd>'+h(v)+'</dd>').join('')+'</dl>'+
     action('下载原文件','asset-file')+action('校验原文件','asset-verify')+'<p data-check-file role="status"></p>')+
     (isImage ? link('以这张图开始处理','media/images/new/'+path(id)) +

@@ -1,7 +1,7 @@
 import { workbenchLabels } from './studio-nav-labels.js';
 import { auditActions } from './admin-workspace.js';
 import { cardTitle } from './live-task-fields.js';
-import { date, field, h, input, link, notice, panel, select } from './live-ui.js';
+import { date, field, h, input, notice, panel, select } from './live-ui.js';
 import { table } from './merchant-ui.js';
 
 const states = { queued: '排队中', running: '执行中', succeeded: '成功', failed: '失败', cancelled: '已取消',
@@ -48,7 +48,7 @@ function activityFilter(ctx, plugins, baseRoute) {
     field('模型标识', control('modelId', 'maxlength="256"')) + field('成员姓名', control('member', 'maxlength="100"')) +
     field('提交日期起', control('start', 'type="date"')) + field('提交日期止', control('end', 'type="date"')) +
     '<div class="merchant-filter-actions"><button class="primary" type="submit">筛选</button>' +
-    (applied ? link('清除筛选', baseRoute + '/activity') : '') + '</div></form>';
+    (applied ? ctx.link('清除筛选', baseRoute + '/activity') : '') + '</div></form>';
 }
 
 export async function activityPanel(ctx, endpoint, _data, baseRoute) {
@@ -95,7 +95,7 @@ export async function ledgerPanel(ctx, endpoint, _data, baseRoute) {
   const list = table('积分流水', ['时间与编号', '账号编号', '操作', '积分', '流水后余额', '业务参考'], page.items, entry => [
     h(date(entry.createdAt)) + code(entry.id), code(entry.accountId), h(operations[entry.operation] ?? entry.operation),
     h(entry.amount), h(entry.balance), code(entry.reference) + (taskId.test(entry.reference) && ['reserve', 'settle', 'release'].includes(entry.operation)
-      ? link('查看任务', baseRoute + '/activity?taskId=' + entry.reference) : ''),
+      ? ctx.link('查看任务', baseRoute + '/activity?taskId=' + entry.reference) : ''),
   ], '该工作区暂无积分流水。');
   return { body: panel('积分流水', list + ctx.paging(page)) };
 }
@@ -118,8 +118,8 @@ export async function auditPanel(ctx, endpoint, _data, baseRoute) {
   ], '该工作区暂无操作审计记录。');
   const route = baseRoute + '/audit';
   const last = items.at(-1);
-  const first = beforeAt && beforeId ? link('返回最新', route) : '';
-  const next = hasMore && last ? link('下一页', route + '?' + new URLSearchParams({ beforeAt: last.occurredAt, beforeId: last.id })) : '';
+  const first = beforeAt && beforeId ? ctx.link('返回最新', route) : '';
+  const next = hasMore && last ? ctx.link('下一页', route + '?' + new URLSearchParams({ beforeAt: last.occurredAt, beforeId: last.id })) : '';
   const pagination = first || next ? '<nav class="merchant-page-nav" aria-label="审计记录分页">' + first + next + '</nav>' : '';
   return { body: panel('操作审计', entries + pagination) };
 }

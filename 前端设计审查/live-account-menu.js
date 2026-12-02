@@ -8,13 +8,27 @@ export function bindAccountMenu(onError) {
   const scope = panel.querySelector('[data-account-scope]');
   const balance = panel.querySelector('[data-account-balance]');
   const logout = panel.querySelector('[data-account-logout]');
-  let merchant;
+  let merchant, platform;
   let current;
+  let platformCheck = 0;
 
   bindPopover(trigger, panel);
   panel.addEventListener('toggle', async event => {
     const ctx = current;
+    const check = ++platformCheck;
+    platform?.remove();
+    platform = undefined;
     if (event.newState !== 'open' || !ctx?.account) return;
+    if (!merchant) {
+      void ctx.api('/v1/platform/context', {tenant:false}).then(result => {
+        if (check !== platformCheck || current !== ctx || !panel.matches(':popover-open') ||
+          result?.role !== 'platform_operator' || result.account?.id !== ctx.account.id) return;
+        platform = document.createElement('a');
+        platform.href = '/merchant#platform/overview';
+        platform.textContent = '平台管理';
+        logout.before(platform);
+      }).catch(() => { /* A platform link requires a fresh, authorized response. */ });
+    }
     balance.textContent = '正在读取余额…';
     try {
       const wallet = await ctx.api('/v1/credits/wallet');
@@ -41,6 +55,8 @@ export function bindAccountMenu(onError) {
   return (ctx, role) => {
     current = ctx;
     if (panel.matches(':popover-open')) panel.hidePopover();
+    platform?.remove();
+    platform = undefined;
     trigger.hidden = !ctx.account;
     trigger.dataset.initial = Array.from(ctx.account?.displayName ?? '')[0] ?? '';
     name.textContent = ctx.account?.displayName ?? '';

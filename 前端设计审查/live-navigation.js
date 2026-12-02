@@ -4,7 +4,7 @@ import { studioIcon } from './studio-icons.js';
 import { h, path } from './live-ui.js';
 import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
 
-const panels = { desk: 'workbench', chat: 'chat', library: 'plugins', data: 'knowledge', resources: 'knowledge',
+const panels = { desk: 'workbench', chat: 'chat', library: 'plugins', assets: 'plugins', resources: 'knowledge',
   capabilities: 'experts', skills: 'experts', customer: 'ai-service', commerce: 'ai-ops', 'copy-review': 'copywriting' };
 const scenePanels = { image: 'image-studio', video: 'video-studio', operations: 'ai-ops', 'customer-service': 'ai-service', copywriting: 'copywriting' };
 
@@ -21,7 +21,7 @@ export function workspaceNavigation(pages) {
   const closeSearch = bindNavigationSearch(nav, {
     current: () => current,
     pages: ctx => [
-      ...Object.entries(pages).filter(([route]) => route !== 'admin' && (ctx?.manager || !managerOnly.has(route)))
+      ...Object.entries(pages).filter(([route]) => !['admin','image-plans'].includes(route) && (ctx?.manager || !managerOnly.has(route)))
         .map(([route, [label]]) => ['#' + route, label]),
       ['#settings/appearance','界面风格与材质'], ['#settings/feedback','意见反馈'],
       ['#settings/diagnostics','服务诊断'],
@@ -80,7 +80,7 @@ export function workspaceNavigation(pages) {
     const imageTool = route === 'create' && ctx.args[0] === 'image';
     document.querySelector('#sidebarImageMode').classList.toggle('active', imageTool);
     document.querySelector('#sidebarMainMode').classList.toggle('active', !imageTool);
-    const navState = route === 'library' && ctx.args[0] === 'experts' ? 'experts' : selected || ({ library:'plugins', data:'knowledge', resources:'knowledge', capabilities:'experts', skills:'experts' })[route];
+    const navState = route === 'library' && ctx.args[0] === 'experts' ? 'experts' : selected || ({ library:'plugins', assets:'plugins', resources:'knowledge', capabilities:'experts', skills:'experts' })[route];
     for (const item of nav.querySelectorAll('[data-nav]')) {
       if (item.dataset.nav === 'workbench') item.href = '#home';
       const current = (item.dataset.nav === 'workbench' ? 'desk' : item.dataset.nav) === navState;

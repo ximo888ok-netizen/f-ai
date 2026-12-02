@@ -6,6 +6,7 @@ import { videoLimits, videoPlanSettings, videoTaskInput, videoTemplates } from '
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
 import { bindVideoQuickMedia } from './live-video-quick-media.js';
 import { videoQuickView } from './live-video-quick-view.js';
+import { bindVideoSkillCalls } from './media-skill-call.js';
 import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
   videoTaskLink as taskLink, videoTaskPending as pending, videoTaskNeedsVerification as outcomeUnknown } from './live-video-workflow.js';
 
@@ -156,6 +157,10 @@ export async function videoQuickPage(ctx, plugin, wallet, planner, tasks) {
     return pending(run.video.task) ? '视频仍在生成，可继续查看同一任务。' : '';
   }
 
+  bindVideoSkillCalls(ctx,root,wallet,() => {
+    const input = draft();
+    return media.skillDraft(current(input)?.script ?? fields.notes.value, input.ratio);
+  },() => busy,refresh);
   form.addEventListener('input', refresh);
   form.addEventListener('change', refresh);
   editor.addEventListener('input', () => {

@@ -79,7 +79,7 @@ export function bindQuickFiles(ctx, form, onChange, onError, onSelect) {
   }
 
   document.addEventListener('paste', event => {
-    if (!ctx.active() || event.target.closest?.('textarea,input:not([type="file"]),[contenteditable]')) return;
+    if (!ctx.active() || event.target.closest?.('dialog,textarea,input:not([type="file"]),[contenteditable]')) return;
     const images = [...event.clipboardData.files].filter(file => file.type.startsWith('image/')).map(file => {
       if (/\.(png|jpe?g)$/i.test(file.name) || !['image/png','image/jpeg'].includes(file.type)) return file;
       return new File([file], '粘贴的参考图.' + (file.type === 'image/png' ? 'png' : 'jpg'), {type:file.type});
@@ -94,6 +94,7 @@ export function bindQuickFiles(ctx, form, onChange, onError, onSelect) {
 
   return {
     count: kind => entries[kind].length,
+    selected: useReference => useReference ? [...entries.products, ...entries.reference] : [...entries.products],
     firstPreview: () => (entries.products[0] ?? entries.reference[0])?.url,
     async useAsset(id) {
       const target = '/v1/assets/' + path(id);

@@ -30,3 +30,9 @@
 .media-skill-desk pre {max-height:360px;overflow:auto;white-space:pre-wrap}
 @media(max-width:1150px){.skill-workspace{grid-template-columns:minmax(150px,.65fr) minmax(0,1.4fr)}.skill-workspace [data-skill-delivery]{grid-column:2}}
 @media(max-width:700px){.skill-workspace{grid-template-columns:minmax(0,1fr);gap:10px}.skill-workspace [data-skill-delivery]{grid-column:auto}#studio #main .skill-workspace [data-skill-list]{max-height:135px}.skill-workspace :is(input,select,textarea){font-size:16px}}
+#studio #main .media-skill-dialog {width:min(1000px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:88dvh;color:var(--ink);background:var(--studio-solid);padding:0}
+#studio #main .media-skill-dialog[open] {display:flex;flex-direction:column}
+#studio #main .media-skill-dialog .ui-dialog-body {min-height:0;overflow:auto;overscroll-behavior:contain;padding:0}
+#studio #main .media-skill-dialog .media-skill-desk {margin:0;border:0;border-radius:0;box-shadow:none}
+#studio #main .media-skill-dialog .ui-dialog-header {flex:none}
+.media-skill-call {white-space:nowrap}

@@ -158,6 +158,8 @@ export const contracts = new Map([
   ['/v1/knowledge/bases/:id/documents/:documentId', { GET: { 200: shape({ ...document.properties, content: string }) }, PATCH: { 200: document }, DELETE: { 204: none } }],
   ['/v1/knowledge/search', { POST: { 200: collection(shape({ baseId: uuid, baseName: string, documentId: uuid, name: string, category: string, ordinal: count, snippet: string })) } }],
   ['/v1/assets', { GET: { 200: collection(asset) }, POST: { 201: asset } }],
+  ['/v1/assets/generated', { GET: { 200: collection(shape({assetId:nullable(uuid),taskId:nullable(uuid),
+    kind:enumOf(['image','video']),name:nullable(string),title:string,source:string,createdAt:date,url:nullable(string)})) } }],
   ['/v1/assets/:id', { GET: { 200: shape({ ...asset.properties, sha256: {type:'string',pattern:'^[a-f0-9]{64}$'} }) }, DELETE: { 204: none } }],
   ['/v1/models', { GET: { 200: collection(modelInfo) } }],
   ['/v1/plugins', { GET: { 200: shape({ items: items(plugin), models: plugin }) } }],

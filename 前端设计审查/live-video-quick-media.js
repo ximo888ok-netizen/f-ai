@@ -85,7 +85,7 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
   drop.addEventListener('dragover', event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault(); });
   drop.addEventListener('drop', event => { event.preventDefault(); addFiles([...event.dataTransfer.files]); });
   document.addEventListener('paste', event => {
-    if (event.target.closest?.('textarea,input,[contenteditable]')) return;
+    if (event.target.closest?.('dialog,textarea,input,[contenteditable]')) return;
     const files = [...(event.clipboardData?.files ?? [])].filter(file => mime.has(file.type));
     if (files.length) { event.preventDefault(); addFiles(files); }
   }, { signal: ctx.signal });
@@ -106,8 +106,33 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
     if (chooseButton) list.querySelector('[aria-pressed="true"]')?.focus();
   });
   ctx.signal.addEventListener('abort', () => selected.forEach(entry => { if (entry.url) URL.revokeObjectURL(entry.url); }), { once: true });
+  async function uploadFrame(entry) {
+    if (!entry.id) {
+      const body = new FormData();
+      body.set('file', entry.file);
+      body.set('source', source + ' · 本地上传');
+      body.set('purpose', '商品视频首帧');
+      entry.id = (await uploadMedia(ctx, body)).id;
+    }
+    return { id:entry.id };
+  }
   return {
     frame: () => cover,
+    uploadFrame,
+    skillDraft(prompt, ratio) {
+      const frames = cover ? [cover,...selected.filter(entry => entry !== cover)] : [];
+      const needsUpload = frames.some(entry => !entry.id);
+      return {initial:{prompt, ratio, assetIds:needsUpload ? [] : frames.map(entry => entry.id)},
+        importCount:needsUpload ? frames.length : 0,
+        async importReferences() {
+          const assets = [];
+          for (const frame of frames) {
+            const {id} = await uploadFrame(frame);
+            assets.push(await ctx.api('/v1/assets/' + path(id)));
+          }
+          return assets;
+        }};
+    },
     async useFirstFrame(id) {
       const revision = selectionRevision;
       const current = () => ctx.active() && revision === selectionRevision && !locked();
@@ -135,16 +160,6 @@ export function bindVideoQuickMedia(ctx, root, assets, recentIds, { change, repo
       } finally {
         if (url) URL.revokeObjectURL(url);
       }
-    },
-    async uploadFrame(entry) {
-      if (!entry.id) {
-        const body = new FormData();
-        body.set('file', entry.file);
-        body.set('source', source + ' · 本地上传');
-        body.set('purpose', '商品视频首帧');
-        entry.id = (await uploadMedia(ctx, body)).id;
-      }
-      return { id: entry.id };
     },
   };
 }

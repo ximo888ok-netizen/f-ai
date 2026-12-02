@@ -2,6 +2,9 @@ import { h } from './live-ui.js';
 import { studioIcon as icon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
 import { collections, directoryRecords, matchingRecords } from './library-collections.js';
+import { mediaSkillRoute, mediaSkillTypes } from './studio-sections.js';
+import { skillStateLabel } from './media-skill-desk.js';
+import { describeError } from './studio-errors.js';
 
 const sections = { experts:['专家','members'], skills:['技能','capabilities'], connections:['连接器','connections'] };
 const sorts = [['default','综合'], ['links','最多关联'], ['recent','最新']];
@@ -34,7 +37,7 @@ function catalogCard(entry) {
 
 function actions(ctx, skills) {
   const label = skills ? '技能' : '专家';
-  const links = [link('library','工具库')];
+  const links = [link('capabilities/favorites','我的收藏')];
   if (skills) links.unshift(link('copy-review','平台文案校验'));
   if (ctx.manager) {
     if (skills) links.unshift(link('skills/new','新增技能'));
@@ -46,16 +49,30 @@ function actions(ctx, skills) {
 }
 
 export async function libraryDirectory(ctx, tab, initialQuery = '') {
-  const records = directoryRecords(await ctx.all('/v1/library'));
-  if (!ctx.active()) return;
   const skills = tab === 'skills', label = skills ? '技能' : '专家';
+  const types = skills ? Object.entries(mediaSkillTypes) : [];
+  const directories = types.map(([kind]) => ctx.api('/v1/media-skills/' + kind));
+  const [entries, catalogs] = await Promise.all([ctx.all('/v1/library'), Promise.allSettled(directories)]);
+  const records = directoryRecords(entries);
+  const notices = [];
+  for (const [i, catalog] of catalogs.entries()) {
+    const [kind, name] = types[i];
+    if (catalog.status === 'rejected') { notices.push('商品' + name + '技能：' + describeError(catalog.reason)); continue; }
+    for (const skill of catalog.value.items) records.push({
+      id:skill.id, name:skill.title, kind:'skill', builtin:true, enabled:skill.models.length > 0,
+      groups:new Set(['content',kind]), tags:['商品'+name,skill.group], description:skill.channels.join(' · '),
+      detail:skill.cost + ' 积分 / 次', connections:0,
+      status:skill.models.length ? '可运行' : skillStateLabel(skill), route:mediaSkillRoute(kind,skill.id),
+    });
+  }
+  if (!ctx.active()) return;
   const featured = records.filter(entry => skills ? entry.kind === 'skill' : entry.kind !== 'skill');
   const scope = ctx.account.id + '/' + ctx.workspace.id + '/' + tab;
   const saved = history.state?.libraryDirectory;
   const state = saved?.scope === scope ? {...saved} :
     { scope, kind:skills ? 'skill' : 'expert', group:'all', sort:'default', query:initialQuery };
   const kinds = skills ? [['skill','技能'],['custom','自建技能']] : [['expert','专家'],['team','专家团']];
-  const filters = [['all','全部'], ...collections.map(g => [g.id,g.label]), ...(skills ? [] : [['custom','工作区自建']])];
+  const filters = [['all','全部'], ...types.map(([kind,name]) => [kind,'商品'+name]), ...collections.map(g => [g.id,g.label]), ...(skills ? [] : [['custom','工作区自建']])];
   ctx.html('<section class="lib-directory" aria-label="专家库与技能库"><h1 class="lib-sr">能力中心</h1>' +
     '<div class="lib-top">' + libraryTabs(tab) + '<div class="lib-tools"><label class="lib-search">' + icon('search') +
     '<input type="search" maxlength="100" aria-label="搜索' + label + '" placeholder="搜索' + label + '" value="' +
@@ -65,7 +82,8 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
     kinds.map(([id,title]) => choice('kind',id,title)).join('') + '</div><div class="lib-sorts" role="group" aria-label="排序">' +
     sorts.map(([id,title]) => choice('sort',id,title)).join('') + '</div></div>' +
     '<div class="lib-filters" role="group" aria-label="分类筛选">' + filters.map(([id,title]) => choice('group',id,title)).join('') +
-    '</div><div class="lib-records"></div><div class="lib-empty" hidden><p role="status">没有符合条件的条目。</p>' +
+    '</div>' + notices.map(message => '<p role="status">'+h(message)+'</p>').join('') +
+    '<div class="lib-records"></div><div class="lib-empty" hidden><p role="status">没有符合条件的条目。</p>' +
     '<button type="button" class="smallbtn" data-lib-reset>重置筛选</button></div></section>');
   const root = document.querySelector('.lib-directory');
   const grid = root.querySelector('.lib-records');

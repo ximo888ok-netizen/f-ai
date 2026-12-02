@@ -129,7 +129,7 @@ async function assets(ctx) {
   const pagination = '<div class="live-row">' +
     (page ? link('上一页', pageRoute(page - 1)) : '') +
     (page < 25000 && result.items.length > pageSize ? link('下一页', pageRoute(page + 1)) : '') + '</div>';
-  ctx.html(heading('素材库') + '<div class="live-row">'+link('图片与视频处理','media')+
+  ctx.html(heading('工作区素材') + '<div class="live-row">'+link('返回AI资产','library')+link('图片与视频处理','media')+
     link('网盘备份','cloud-assets')+'</div>' + grid(panel('上传素材', form('upload',
     field('文件', input('file', 'type="file" required accept=".png,.jpg,.jpeg,.mp3,.mp4,.m4a,.webm,.psd"')) +
     field('素材来源', input('source', 'required maxlength="200"')) + field('使用用途', input('purpose', 'required maxlength="200"')) +

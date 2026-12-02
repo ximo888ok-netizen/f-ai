@@ -32,6 +32,8 @@
     inline-size: min(100%, 24rem);
     margin-block-end: var(--space-4);
   }
+  .video-mode-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block-end:var(--space-4)}
+  .video-mode-actions > .quick-mode-switch {inline-size:min(100%,24rem);margin:0}
 
   .live-video-workflow > .live-form { max-inline-size: 44rem; }
 

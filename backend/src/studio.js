@@ -7,7 +7,7 @@ const styles = ['studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-she
 const scripts = ['live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
   'studio-nav-labels.js', 'live-nav-index.js', 'live-task-create.js', 'live-task-details.js', 'live-task-records.js',
   ...['palette', 'matrix', 'audio', 'instance', 'interaction', 'shader', 'track', 'thumb', 'leds', 'mount'].map(name => 'dot-matrix/' + name + '.js'), 'studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'admin-forms.js', 'admin-layout.js', 'admin-data.js', 'studio-login-scene.js', 'library-directory.js', 'library-collections.js', 'knowledge-center.js', 'knowledge-forms.js', 'live-agent-integrations.js', 'live-commerce-sdk.js', 'studio-icons.js', 'studio-entry.js', 'studio-auth.js', 'studio-auth-challenges.js', 'studio-workflows.js', 'live-spatial.js', 'live-navigation.js', 'live-home.js', 'live-agent-home.js', 'live-agent-dialogue.js', 'live-agent-tools.js', 'live-agent-model.js', 'live-asset-preview.js', 'live-task-fields.js', 'live-catalog.js', 'studio-session.js', 'studio-appearance.js', 'studio-errors.js', 'live-ui.js', 'merchant.js', 'merchant-ui.js', 'merchant-team.js', 'merchant-projects.js', 'merchant-settings.js', 'themes.js', 'glass.js', 'theme-motion.js', 'live.js', 'live-workspace.js', 'live-tasks.js', 'live-customer.js', 'live-products.js', 'live-drafts.js', 'live-operations.js', 'operations-file.js', 'live-psd.js', 'live-connectors.js',
-  'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-data-center.js', 'live-agent-controls.js',
+  'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-agent-controls.js',
   'live-agent-sources.js', 'live-agent-picker.js',
   'live-agent-stream.js', 'live-agent-markdown.js', 'live-agent-thinking.js', 'vendor-thinking-orbs.js',
   'live-agent-media.js', 'live-agent-media-picker.js',
@@ -27,13 +27,13 @@ const types = new Map([
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
   ...[...styles, 'scene-desk.css','media-skills.css'].map(name => [name, 'text/css; charset=utf-8']),
-  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
+  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','live-ai-assets.js','media-skill-call.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
 ]);
 const workbenchPage = 'ai.html';
 const merchantPage = '商家管理后台.html';
 const platformPage = 'platform.html';
 types.set('platform.css', 'text/css; charset=utf-8');
-for (const script of ['platform-console.js','platform-customers.js','platform-activity.js','platform-accounts.js']) {
+for (const script of ['platform-console.js','platform-views.js','platform-customers.js','platform-activity.js','platform-accounts.js']) {
   types.set(script, 'text/javascript; charset=utf-8');
 }
 const artwork = ['login-cup-raw-large.webp','login-cup-refined-large.webp','login-cup-raw-compact.webp','login-cup-refined-compact.webp', 'library-scenes.webp', 'optic-wave.webp', 'leather.webp', 'citrus.webp', 'audio.webp'];

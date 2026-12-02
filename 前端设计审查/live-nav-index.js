@@ -1,6 +1,7 @@
 import { path } from './live-ui.js';
 import { availableGuidance } from './library-collections.js';
 import { cardTitle } from './live-task-fields.js';
+import { mediaSkillRoute } from './studio-sections.js';
 
 const pinyin = new Intl.Collator('zh-u-co-pinyin');
 const initials = 'abcdefghjklmnopqrstwxyz';
@@ -38,7 +39,8 @@ const aliases = {
   account:['余额', '额度', '充值', '积分流水'], credits:['余额', '额度', '充值', '积分流水'],
   'copy-review':['违禁词', '敏感词', '广告法', '禁用词', '标题校验'],
   customer:['退货', '退款', '售后', '会话'], commerce:['退货', '退款', '售后', '店铺订单'],
-  library:['插件', '市场', '工具'], capabilities:['专家', '技能'], knowledge:['资料'], data:['资料'],
+  library:['AI资产','我的作品','生成记录','成品'], capabilities:['专家', '技能','工具','工具库','插件'],
+  knowledge:['资料'], resources:['资料','知识库中心'], assets:['素材库','上传素材','参考图'],
 };
 
 const imageAliases = [
@@ -49,7 +51,7 @@ const imageAliases = [
 function workbenchToolRoute(tool) {
   if (tool.endpoint) return '#customer';
   if (tool.id === 'image.main-image') return '#desk/image';
-  if (tool.id.startsWith(tool.pluginId + '.skill-')) return '#desk/' + path(tool.pluginId) + '/skills/' + path(tool.id);
+  if (tool.id.startsWith(tool.pluginId + '.skill-')) return '#' + mediaSkillRoute(tool.pluginId,tool.id);
   return '#create/' + path(tool.pluginId) + '/' + path(tool.id);
 }
 

@@ -59,7 +59,7 @@
 }
 .platform-tools, .platform-tabs { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-start; align-items: center; }
 .platform-breadcrumb, .platform-tabs { margin-bottom: 16px; }
-.platform-app .primary[href], .platform-app .smallbtn[href] { display: inline-flex; align-items: center; text-decoration: none; }
+#platformContent .primary[href], #platformContent .smallbtn[href] { display: inline-flex; align-items: center; text-decoration: none; }
 #studio #platformContent .primary:not(:disabled) {
   background: var(--studio-action);
   color: var(--studio-on-action);
@@ -125,7 +125,7 @@
   .platform-operator { border: 0; padding: 0; }
   #platformNav { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(3,minmax(0,1fr)); }
   #studio #platformNav a { justify-content: center; padding: 6px 4px; }
-  .platform-app :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),
+  #platformContent :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),
   .platform-menu > button, .platform-policy-dialog .ui-dialog-footer button { min-height: 42px; }
   .platform-tabs a { flex: 0 1 auto; }
 }

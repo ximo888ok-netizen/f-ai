@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { createCanvas } from '@napi-rs/canvas';
 import { createStudioFixture } from '../test-support/ui-actions.js';
+import { registrationPayload } from '../test-support/identity-fixture.js';
 import { GeneratedFile } from '../src/model-file.js';
 import { ProviderError } from '../src/providers.js';
 import { MediaOutputs } from '../src/media-skill-files.js';
@@ -210,6 +211,121 @@ test('media actions test quick image input, advanced prompt favorites and Agent 
   assert.equal((await child.json()).parentId, generation.id);
 });
 
+test('AI assets show owned finished images, every skill output and external video records without including uploads', options, async t => {
+  const {page,api,read,open,db,app,workspace}=await createStudioFixture(t,{configureProviders(providers){
+    fixtureProviders(providers);
+    providers.get('model:media-browser-video').run=async()=>({type:'video',url:'https://media.example.test/result.mp4'});
+  }});
+  await open('library');
+  const nav=page.locator('#nav a[href="#library"]');
+  assert.equal((await nav.innerText()).trim(),'AI资产');
+  await page.getByRole('heading',{name:'AI资产',exact:true}).waitFor();
+  await page.getByText('还没有生成的图片或视频。',{exact:true}).waitFor();
+  const refs=await Promise.all(['参考一.png','参考二.png'].map(name=>api('POST','/v1/assets',{
+    name,source:'AI 生成',purpose:'image.main-image',mediaType:'image/png',dataBase64:png().toString('base64'),
+  })));
+  const run=async(capabilityId,modelId,parameters)=>{
+    let task=await api('POST',taskRoot,{capabilityId,modelId,mode:'workflow',idempotencyKey:capabilityId,parameters});
+    for(let i=0;i<80 && ['queued','running'].includes(task.state);i++){await delay(200);task=await read(taskRoot+'/'+task.id);}
+    assert.equal(task.state,'succeeded',JSON.stringify(task));return task;
+  };
+  const img=await run('image.main-image','media-browser-image',{prompt:'陶瓷釉面'});
+  const spec=(await read('/v1/media-skills/image')).items.find(s=>s.id==='image.skill-stitch');
+  const multi=await run(spec.id,'image-stitch',{prompt:'拼接图',platform:spec.channels[0],assetIds:refs.map(a=>a.id)});
+  const video=await run('video.compose','media-browser-video',{prompt:'杯口特写'});
+  await page.reload();
+  const works=page.locator('[data-ai-work]');
+  await works.nth(3).waitFor();
+  const listed=(await read('/v1/assets/generated')).items;
+  assert.deepEqual(listed.map(x=>x.assetId).filter(Boolean).sort(),[img.result.assetId,...multi.result.files.map(f=>f.assetId)].sort());
+  assert.equal(listed.find(x=>x.taskId===video.id).url,video.result.url);
+  const email='asset-reader@example.test';
+  const account=await app.inject({method:'POST',url:'/v1/auth/register',payload:await registrationPayload(app,{
+    email,type:'personal',displayName:'同工作区测试成员',password:'synthetic-asset-reader',
+  })});
+  assert.equal(account.statusCode,201,account.body);
+  const headers={authorization:'Bearer '+account.json().token};
+  const invite=await api('POST','/v1/invitations',{email,role:'member'});
+  const accepted=await app.inject({method:'POST',url:'/v1/invitations/accept',headers,payload:{token:invite.token}});
+  assert.equal(accepted.statusCode,200,accepted.body);
+  const other=await app.inject({method:'GET',url:'/v1/assets/generated',headers:{...headers,'x-workspace-id':workspace}});
+  assert.equal(other.statusCode,200,other.body);
+  assert.deepEqual(other.json().items,[]);
+  const first=(await read('/v1/assets/generated?kind=image&limit=1')).items;
+  const second=(await read('/v1/assets/generated?kind=image&limit=1&offset=1')).items;
+  assert.notEqual(first[0].assetId,second[0].assetId);
+  await page.getByRole('link',{name:'仅视频',exact:true}).click();
+  await page.locator('nav[aria-label="作品类型"] [aria-label="仅视频"][aria-current="page"]').waitFor();
+  await page.locator('[data-ai-work] a[href="#tasks/'+video.id+'"]').waitFor();
+  assert.equal(await works.count(),1);
+  await page.getByRole('link',{name:'打开供应商成品'}).waitFor();
+  await page.getByRole('link',{name:'仅图片',exact:true}).click();
+  await page.locator('nav[aria-label="作品类型"] [aria-label="仅图片"][aria-current="page"]').waitFor();
+  await page.locator('[data-ai-work] a[href="#assets/'+img.result.assetId+'"]').waitFor();
+  assert.equal(await works.count(),3);
+  await works.locator('img').first().waitFor();
+  assert.deepEqual(await download(page,()=>page.locator('[data-download-work="'+img.result.assetId+'"]').click()),png());
+  await db.query('UPDATE assets SET rights_restricted=true WHERE id=$1',[img.result.assetId]);
+  assert.equal((await read('/v1/assets/generated')).items.some(x=>x.assetId===img.result.assetId),false);
+});
+
+test('video skills open in all three modes and the chat, keeping the native draft and explicit task confirmation', options, async t => {
+  const { page, api, read, open, act } = await createStudioFixture(t, { configureProviders:fixtureProviders });
+  const directory = (await read('/v1/media-skills/video')).items;
+  const story = 'video.skill-product-storyboard';
+  const dialog = page.getByRole('dialog',{name:'调用视频技能'});
+  const call = page.getByRole('button',{name:'调用视频技能',exact:true});
+  const before = await read('/v1/credits/wallet');
+  for (const [route, selector] of [['desk/video','[data-video-prompt]'], ['desk/video/quick','[data-video-quick]'], ['desk/video/director','[data-video-director]']]) {
+    const root=page.locator(selector);
+    await open(route,root);
+    assert.deepEqual(await page.getByRole('navigation',{name:'视频生成模式'}).getByRole('link').allTextContents(), ['提示词成片','智能快创','智能导演']);
+    const notes=root.locator('textarea[name=notes], textarea[name=prompt]');
+    await notes.fill('保留脚本 '+route);
+    if (route==='desk/video/quick') await root.locator('[data-video-quick-file]').setInputFiles({
+      name:'本地参考图.png',mimeType:'image/png',buffer:png(),
+    });
+    await call.click();
+    await dialog.locator('[data-select="'+story+'"]').click();
+    assert.equal(await dialog.locator('textarea[name=prompt]').inputValue(),await notes.inputValue());
+    if (route==='desk/video/quick') {
+      await dialog.getByRole('button',{name:/带入.*参考图/}).click();
+      await dialog.locator('[data-asset-order]').getByText('本地参考图.png').waitFor();
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(new URL(page.url()).hash,'#'+route);
+    assert.equal(await notes.inputValue(),'保留脚本 '+route);
+    if(route==='desk/video/quick') assert.equal(await root.locator('[data-video-quick-cover][aria-pressed=true]').count(),1);
+  }
+  assert.deepEqual(await read('/v1/credits/wallet'),before);
+  const asset=await api('POST','/v1/assets',{name:'对话首帧.png',source:'测试',purpose:'测试',mediaType:'image/png',dataBase64:png().toString('base64')});
+  await open('capabilities/skills','.lib-records');
+  await page.getByRole('button',{name:'商品视频',exact:true}).click();
+  assert.equal(await page.locator('.lib-records a').count(),directory.length);
+  await page.locator('.lib-records a[href="#capabilities/skills/video/'+story+'"]').click();
+  await page.getByRole('link',{name:'在首页对话中使用'}).click();
+  await dialog.locator('[data-select="'+story+'"][aria-pressed=true]').waitFor();
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.locator('.agent-home textarea').first().fill('展示陶瓷杯釉面');
+  await call.click();
+  await dialog.locator('[data-select="'+story+'"]').click();
+  const skill=dialog.locator('[data-skill-run]');
+  assert.equal(await skill.locator('[name=prompt]').inputValue(),'展示陶瓷杯釉面');
+  await skill.locator('[name=library]').selectOption(asset.id);
+  const task=await (await act('video.skill.chat.submit',skill.getByRole('button',{name:'运行技能'}),post(taskRoot))).json();
+  await dialog.getByRole('button',{name:'编辑分镜并带入 Seedance 成片'}).click();
+  await dialog.locator('[data-select="video.skill-seedance-film"][aria-pressed=true]').waitFor();
+  assert.match(await skill.locator('[name=prompt]').inputValue(),/合成分镜/);
+  assert.equal(new URL(page.url()).hash,'#chat');
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.locator('.agent-log a[href="#tasks/'+task.id+'"]').waitFor();
+  assert.equal(await page.locator('.agent-home textarea').first().inputValue(),'展示陶瓷杯釉面');
+  await open('desk/video/skills/'+story,'[data-skill-list]');
+  assert.equal(new URL(page.url()).hash,'#capabilities/skills/video/'+story);
+  await page.locator('[data-select="'+story+'"][aria-pressed=true]').waitFor();
+});
+
 test('media video actions exercise prompt popovers and each staged video submission', options, async t => {
   const { page, read, api, open, act } = await createStudioFixture(t, { configureProviders: fixtureProviders });
   const source = await api('POST', '/v1/assets', { name: '合成首帧.png', source: '合成素材', purpose: '视频控件回归', mediaType: 'image/png', dataBase64: png().toString('base64') });
@@ -335,6 +451,12 @@ test('media video actions exercise prompt popovers and each staged video submiss
   const script = await act('media.video.quick.script', quick.locator('button[type=submit]'), post(taskRoot));
   assert.match(script.request().postDataJSON().parameters.messages[1].content, /原有轮廓/);
   await quick.locator('[data-video-quick-script-text]').fill('保留测试商品的镜头。');
+  await quick.getByRole('button',{name:'Seedance 商品展示片',exact:true}).click();
+  const quickSkill=page.getByRole('dialog',{name:'调用视频技能'});
+  await quickSkill.locator('[data-select="video.skill-seedance-film"][aria-pressed=true]').waitFor();
+  assert.equal(await quickSkill.locator('[name=prompt]').inputValue(),'保留测试商品的镜头。');
+  assert.equal(await quickSkill.locator('[data-asset-order] li span').innerText(),source.name);
+  await quickSkill.getByRole('button',{name:'关闭'}).click();
   const quickVideo = await act('media.video.quick.confirm', quick.locator('button[type=submit]'), post(taskRoot));
   assert.deepEqual(quickVideo.request().postDataJSON().parameters.assetIds, [source.id]);
   assert.equal(quickVideo.request().postDataJSON().parameters.prompt, '保留测试商品的镜头。');
@@ -378,10 +500,12 @@ test('media video actions exercise prompt popovers and each staged video submiss
   assert.deepEqual(result.request().postDataJSON().parameters.assetIds, [source.id]);
 
   const skillDesk = page.locator('.media-skill-desk');
-  await act('media.video.director.storyboard-skill', director.getByRole('link', { name: '商品分镜技能', exact: true }), get('/v1/media-skills/video'));
+  await act('media.video.director.storyboard-skill', director.getByRole('button', { name: '商品分镜技能', exact: true }), get('/v1/media-skills/video'));
   const skillForm = skillDesk.locator('[data-skill-run]');
+  await skillForm.waitFor();
+  assert.equal(await field(skillForm,'prompt').inputValue(),'本地验证：先拍整个陶瓷杯。');
+  assert.equal(await skillForm.locator('[data-asset-order] li span').innerText(),source.name);
   await field(skillForm, 'prompt').fill('准备合成商品分镜。');
-  await field(skillForm, 'library').selectOption(source.id);
   const storyboard = await (await act('media.video.skill.storyboard-run', skillForm.locator('[type=submit]'), post(taskRoot))).json();
   const handoff = skillDesk.getByRole('button', { name: '编辑分镜并带入 Seedance 成片', exact: true });
   await act('media.video.skill.storyboard-handoff', handoff, get(taskRoot + '/' + storyboard.id + '/inputs'));
@@ -392,6 +516,83 @@ test('media video actions exercise prompt popovers and each staged video submiss
   assert.equal(videoSkill.request().postDataJSON().capabilityId, 'video.skill-seedance-film');
   assert.equal(videoSkill.request().postDataJSON().parameters.frameMode, 'references');
   assert.deepEqual(videoSkill.request().postDataJSON().parameters.assetIds, [source.id]);
+  assert.equal(new URL(page.url()).hash,'#desk/video/director');
+  await page.getByRole('dialog',{name:'调用视频技能'}).getByRole('button',{name:'关闭'}).click();
+  await page.locator('[data-video-skill-receipt][href="#tasks/'+(await videoSkill.json()).id+'"]').waitFor();
+});
+
+test('image skill calls share the capability directory, keep each native draft and deliver a chat task receipt', options, async t => {
+  const { page, read, api, open, act } = await createStudioFixture(t, { configureProviders: fixtureProviders });
+  const directory = (await read('/v1/media-skills/image')).items;
+  const dialog = page.getByRole('dialog', { name: '调用图片技能' });
+  const call = page.getByRole('button', { name: '调用图片技能', exact: true });
+  const suite = 'image.skill-ecommerce-listing-suite';
+  const before = await read('/v1/credits/wallet');
+  for (const mode of ['quick', 'advanced', 'agent']) {
+    const route = 'desk/image' + (mode === 'quick' ? '' : '/' + mode);
+    const form = page.locator('[data-image-mode="' + mode + '"]');
+    await open(route, form);
+    assert.deepEqual(await form.getByRole('navigation', { name: '图片生成模式' }).getByRole('link').allTextContents(),
+      ['快速模式', '高级模式', 'Agent 生图']);
+    const input = form.locator('textarea[name=notes],textarea[name=prompt]');
+    await input.fill(mode + ' 商品拍摄要求');
+    if (mode === 'quick') await form.locator('[data-quick-upload=products] input').setInputFiles({
+      name:'合成参考.png', mimeType:'image/png', buffer:png(),
+    });
+    await call.click();
+    if (mode === 'advanced') {
+      await page.setViewportSize({width:390,height:844});
+      const box = await dialog.boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 391);
+      await dialog.getByRole('searchbox').fill('找不到的测试技能');
+      await dialog.getByText('没有匹配的技能。',{exact:true}).waitFor();
+      assert.equal(await dialog.locator('[data-skill-run]').isVisible(),false);
+      await dialog.getByRole('searchbox').fill('');
+      await page.setViewportSize({width:1280,height:850});
+    }
+    await dialog.locator('[data-select="' + suite + '"]').click();
+    assert.equal(await dialog.locator('textarea[name=prompt]').inputValue(), await input.inputValue());
+    assert.equal(new URL(page.url()).hash, '#' + route);
+    if (mode === 'quick') {
+      await dialog.getByRole('button', {name:/带入.*参考图/}).click();
+      await dialog.locator('[data-asset-order]').getByText('合成参考.png').waitFor();
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state:'detached' });
+    assert.equal(await input.inputValue(), mode + ' 商品拍摄要求');
+    if (mode === 'quick') assert.equal(await form.locator('.quick-photos li').count(), 1);
+  }
+  assert.deepEqual(await read('/v1/credits/wallet'), before);
+  const sources = await Promise.all(['一.png','二.png'].map(name => api('POST','/v1/assets',{
+    name,source:'测试',purpose:'测试',mediaType:'image/png',dataBase64:png().toString('base64'),
+  })));
+  await call.click();
+  await dialog.locator('[data-select="image.skill-stitch"]').click();
+  for (const asset of sources) await dialog.locator('[name=library]').selectOption(asset.id);
+  const nativeTask = await (await act('image.skill.agent.submit',dialog.getByRole('button',{name:'运行技能'}),post(taskRoot))).json();
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.locator('[data-skill-receipt][href="#tasks/' + nativeTask.id + '"]').waitFor();
+  assert.equal(await page.locator('[data-image-mode=agent] textarea[name=notes]').inputValue(),'agent 商品拍摄要求');
+  await open('capabilities/skills', '.lib-records');
+  const cards = page.locator('.lib-records a[href^="#capabilities/skills/image/"]');
+  assert.equal(await cards.count(), directory.length);
+  await page.getByRole('searchbox', {name:'搜索技能'}).fill('拼接');
+  await cards.filter({has:page.getByRole('heading',{name:directory.find(s=>s.id==='image.skill-stitch').title})}).click();
+  await page.getByRole('link', {name:'在首页对话中使用'}).click();
+  await dialog.locator('[data-select="image.skill-stitch"][aria-pressed=true]').waitFor();
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.locator('.agent-home textarea').first().fill('保留这条对话草稿');
+  await call.click();
+  await dialog.locator('[data-select="' + suite + '"]').click();
+  assert.equal(await dialog.locator('textarea[name=prompt]').inputValue(),'保留这条对话草稿');
+  await dialog.locator('[data-select="image.skill-stitch"]').click();
+  const skill = dialog.locator('[data-skill-run]');
+  for (const asset of sources) await skill.locator('[name=library]').selectOption(asset.id);
+  const task = await (await act('image.skill.chat.submit',skill.getByRole('button',{name:'运行技能'}),post(taskRoot))).json();
+  await dialog.getByText('任务已完成',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'关闭'}).click();
+  await page.locator('.agent-log a[href="#tasks/' + task.id + '"]').waitFor();
+  assert.equal(await page.locator('.agent-home textarea').first().inputValue(),'保留这条对话草稿');
 });
 
 test('media task actions recover trace errors, query and filter real events, re-run a task and show every skill output', options, async t => {
@@ -399,7 +600,7 @@ test('media task actions recover trace errors, query and filter real events, re-
   const createAsset = name => api('POST', '/v1/assets', { name, source: '合成数据', purpose: '任务回归', mediaType: 'image/png', dataBase64: png().toString('base64') });
   const sources = await Promise.all([createAsset('详情一.png'), createAsset('详情二.png')]);
   await open('desk/image/skills', '.media-skill-desk');
-  await page.getByRole('link', { name: '商品组图方案', exact: true }).waitFor();
+  assert.equal(new URL(page.url()).hash, '#capabilities/skills/image');
   const team = await read('/v1/media-skills/image');
   assert.equal(team.items.find(item => item.id === 'image.skill-linkpix-image-translate').alias, 'image-linkpix-image-translate');
   const unavailable = team.items.find(item => item.id === 'image.skill-kling-generate');
@@ -518,7 +719,8 @@ test('media plan actions verify revision guards, run a single failed-image retry
   const planRoot = '/v1/media/images/product-plans';
   const create = form(page, 'image-plan-create');
   await open('desk/image', '[data-image-mode=quick]');
-  await act('media.plan.open', page.getByRole('link', { name: '商品组图方案', exact: true }), get(planRoot));
+  assert.equal(await page.getByRole('link', { name:'商品组图方案',exact:true }).count(),0);
+  await open('image-plans',create);
   await field(create, 'productName').fill('浏览器合成商品');
   await field(create, 'requirements').fill('展示杯口和侧面。');
   await field(create, 'assetId').selectOption(source.id);

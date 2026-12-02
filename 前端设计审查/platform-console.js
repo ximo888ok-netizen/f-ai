@@ -4,22 +4,13 @@ import { bindStudioAppearance } from './studio-appearance.js';
 import { mountStudioAuth } from './studio-auth.js';
 import { studioIcon } from './studio-icons.js';
 import { requestStudio } from './studio-session.js';
-import { customersPage, customerPage } from './platform-customers.js';
-import { accountsPage } from './platform-accounts.js';
+import { mountPlatformPage, platformErrorMessage as errorMessage, platformLocation } from './platform-views.js';
+import { platformNavItems } from './studio-nav-labels.js';
 
 const main = document.querySelector('#platformContent');
 const menu = document.querySelector('.platform-menu');
 const nav = document.querySelector('#platformNav');
 const notice = document.querySelector('#platformNotice');
-const navItems = [['overview', '平台总览', 'operations'], ['customers', '客户目录', 'products'], ['accounts', '平台账号', 'members']];
-const pageSize = 25;
-const errors = {
-  PLATFORM_OPERATOR_REQUIRED: '当前账号没有平台操作者权限。',
-  PLATFORM_POLICY_CHANGED: '平台管控状态已更新，请重新核对后再提交。',
-  STUDIO_ACCOUNT_CHANGED: '浏览器的登录账号已切换，请重新确认平台操作者身份。',
-  NOT_FOUND: '找不到这条记录。',
-  RATE_LIMITED: '请求过于频繁，请稍后重试。',
-};
 let accountId;
 let appearanceWorkspaceId;
 let currentRender;
@@ -52,10 +43,6 @@ function rememberAccount({ account, workspaces }) {
   appearanceWorkspaceId = (owned.find(workspace => workspace.kind === 'personal') ?? owned[0])?.id;
 }
 
-function errorMessage(error, fallback = '平台数据暂时无法读取，请重试。') {
-  return (errors[error.code] ?? fallback) + (error.requestId ? '（请求 ' + error.requestId + '）' : '');
-}
-
 function accountChanged(error) {
   if (error.code !== 'STUDIO_ACCOUNT_CHANGED') return false;
   history.replaceState(null, '', location.pathname + location.search);
@@ -66,7 +53,7 @@ function accountChanged(error) {
 
 function updateMenu(account, page) {
   document.querySelector('#platformOperator').textContent = account.displayName;
-  nav.innerHTML = navItems.map(([id, label, icon]) => '<a class="navitem' + (id === page ? ' active' : '') +
+  nav.innerHTML = platformNavItems.map(([id, label, icon]) => '<a class="navitem' + (id === page ? ' active' : '') +
     '" href="#' + id + '"' + (id === page ? ' aria-current="page"' : '') + '>' + studioIcon(icon) +
     '<span>' + h(label) + '</span></a>').join('');
   menu.hidden = false;
@@ -75,57 +62,6 @@ function updateMenu(account, page) {
 function show(content) {
   main.innerHTML = content;
   globalThis.StudioGlass?.schedule();
-}
-
-function context(signal, route, search, operator) {
-  const value = Number(search.get('offset'));
-  const offset = Number.isSafeInteger(value) && value >= 0 && value <= 1000000 ? value : 0;
-  const api = (endpoint, options) => requestStudio('/v1/platform' + endpoint, { ...options, accountId: operator.id, signal });
-  const go = (params = new URLSearchParams()) => {
-    const hash = '#' + route + (params.size ? '?' + params : '');
-    if (hash === location.hash) void render({ focusHeading: true });
-    else location.hash = hash;
-  };
-  return {
-    api, signal, main, route, search, directoryRoute, pageSize, offset, notify, errorMessage,
-    html: content => { if (!signal.aborted) show(content); },
-    go,
-    filters(form) {
-      const pairs = [...new FormData(form)].map(([key, value]) => [key, value.trim()]).filter(([, value]) => value);
-      go(new URLSearchParams(pairs));
-    },
-    paging({ items, hasMore }) {
-      const page = (title, value) => {
-        const params = new URLSearchParams(search);
-        params.delete('offset');
-        if (value) params.set('offset', value);
-        return link(title, route + (params.size ? '?' + params : ''));
-      };
-      if (!offset && !hasMore) return '';
-      return '<nav class="merchant-page-nav" aria-label="结果分页">' +
-        (offset ? page('上一页', Math.max(0, offset - pageSize)) : '') +
-        (hasMore ? page('下一页', offset + pageSize) : '') +
-        (items.length ? '<small>第 ' + (offset + 1) + '–' + (offset + items.length) + ' 条</small>' : '') + '</nav>';
-    },
-    accessLost(error) {
-      if (signal.aborted) return true;
-      if (![401, 403].includes(error.status)) return false;
-      accountChanged(error);
-      void render();
-      return true;
-    },
-  };
-}
-
-async function overviewPage(ctx) {
-  const data = await ctx.api('/overview');
-  const metrics = [['客户工作区', 'workspaces', 'customers'], ['平台账号', 'accounts', 'accounts'], ['企业工作区', 'enterprises'],
-    ['个人工作区', 'personal'], ['代理工作区', 'agents'], ['独立库工作区', 'dedicated']];
-  ctx.html(sectionTitle('平台总览', '查看平台账号、客户工作区和独立数据库的分布。',
-    '<a class="primary" href="#customers">查看客户目录</a>') +
-    '<dl class="platform-metrics" aria-label="平台统计">' + metrics.map(([name, key, route]) =>
-      '<div class="card"><dt>' + (route ? '<a href="#' + route + '">' + h(name) + '</a>' : h(name)) +
-      '</dt><dd>' + h(data[key]) + '</dd></div>').join('') + '</dl>');
 }
 
 function login(signal) {
@@ -151,10 +87,7 @@ async function render({ focusHeading = false } = {}) {
   currentRender?.abort();
   currentRender = new AbortController();
   const { signal } = currentRender;
-  const [hashRoute, rawSearch] = location.hash.slice(1).split('?');
-  const search = new URLSearchParams(rawSearch);
-  const [page, workspaceId, section] = hashRoute.split('/');
-  const route = page === 'customers' ? hashRoute : page === 'accounts' ? 'accounts' : 'overview';
+  const target = platformLocation(location.hash.slice(1));
   const requestedLocation = location.hash;
   const moveFocus = focusHeading || (previousRoute !== undefined && previousRoute !== requestedLocation);
   main.setAttribute('aria-busy', 'true');
@@ -170,15 +103,21 @@ async function render({ focusHeading = false } = {}) {
     if (signal.aborted) return;
     authorized = true;
     connectAppearance(appearanceWorkspaceId, account.id);
-    updateMenu(account, page === 'customers' ? 'customers' : route);
-    const ctx = context(signal, route, search, account);
-    if (route === 'overview') await overviewPage(ctx);
-    else if (route === 'accounts') await accountsPage(ctx);
-    else if (workspaceId) await customerPage(ctx, workspaceId, section);
-    else {
-      directoryRoute = 'customers' + (search.size ? '?' + search : '');
-      await customersPage(ctx);
-    }
+    updateMenu(account, target.page);
+    if (target.directoryRoute) directoryRoute = target.directoryRoute;
+    await mountPlatformPage({target, signal, main, accountId: account.id, directoryRoute, html: show, notify,
+      navigate(fragment) {
+        if (location.hash === '#' + fragment) void render({ focusHeading: true });
+        else location.hash = fragment;
+      },
+      accessLost(error) {
+        if (signal.aborted) return true;
+        if (![401, 403].includes(error.status)) return false;
+        accountChanged(error);
+        void render();
+        return true;
+      },
+    });
   } catch (error) {
     if (signal.aborted) return;
     if (accountChanged(error)) { void render(); return; }
@@ -198,7 +137,7 @@ async function render({ focusHeading = false } = {}) {
     show(heading(error.status === 404 ? '记录不可用' : '读取失败') +
       '<p class="live-error" role="alert">' + h(errorMessage(error)) + '</p><div class="platform-tools">' +
       '<button class="smallbtn" type="button" data-retry>重新读取</button>' +
-      (workspaceId && authorized ? link('返回客户目录', directoryRoute) : '') + '</div>');
+      (target.workspaceId && authorized ? link('返回客户目录', directoryRoute) : '') + '</div>');
   } finally {
     if (!signal.aborted) {
       previousRoute = requestedLocation;

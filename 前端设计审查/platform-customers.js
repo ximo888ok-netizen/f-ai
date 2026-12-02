@@ -1,5 +1,5 @@
 import { workbenchLabels } from './studio-nav-labels.js';
-import { date, field, h, input, link, panel, path, select, textarea } from './live-ui.js';
+import { date, field, h, input, panel, path, select, textarea } from './live-ui.js';
 import { sectionTitle, table } from './merchant-ui.js';
 import { activityPanel, auditPanel, ledgerPanel } from './platform-activity.js';
 
@@ -29,11 +29,11 @@ export async function customersPage(ctx) {
     field('工作区名称或编号', input('query', 'type="search" maxlength="120" value="' + h(query) + '"')) +
     field('工作区类型', select('kind', [['', '全部类型'], ...Object.entries(kinds)], kind)) +
     '<div class="merchant-filter-actions"><button class="primary" type="submit">搜索客户</button>' +
-    (query || kind ? link('清除筛选', 'customers') : '') + '</div></form>';
+    (query || kind ? ctx.link('清除筛选', 'customers') : '') + '</div></form>';
   const rows = table('客户目录', ['工作区', '类型', '数据库', '创建时间', '操作'], page.items, workspace => [
     '<strong>' + h(workspace.name) + '</strong>' + code(workspace.id), h(kinds[workspace.kind] ?? workspace.kind),
     h(storage[workspace.storage] ?? workspace.storage), h(date(workspace.createdAt)),
-    '<a class="smallbtn" href="#customers/' + path(workspace.id) + '" aria-label="查看详情：' + h(workspace.name) + '">查看详情</a>',
+    '<a class="smallbtn" href="' + ctx.href('customers/' + path(workspace.id)) + '" aria-label="查看详情：' + h(workspace.name) + '">查看详情</a>',
   ], query || kind ? '当前筛选条件下没有客户工作区。' : '暂无客户工作区。');
   ctx.html(sectionTitle('客户目录', '按工作区定位客户的前台功能、模型、任务和积分记录。') +
     panel('客户工作区', filters + rows + ctx.paging(page)));
@@ -50,9 +50,9 @@ export async function customerPage(ctx, id, requestedSection) {
   const { workspace } = data;
   const baseRoute = 'customers/' + path(workspace.id);
   const tabs = '<nav class="platform-tabs" aria-label="客户工作区页面">' + Object.entries(sections).map(([key, [label]]) =>
-    '<a class="smallbtn" href="#' + baseRoute + (key === 'detail' ? '' : '/' + key) + '"' +
+    '<a class="smallbtn" href="' + ctx.href(baseRoute + (key === 'detail' ? '' : '/' + key)) + '"' +
     (key === section ? ' aria-current="page"' : '') + '>' + h(label) + '</a>').join('') + '</nav>';
-  const intro = '<div class="platform-breadcrumb">' + link('返回客户目录', ctx.directoryRoute) + '</div>' +
+  const intro = '<div class="platform-breadcrumb">' + ctx.link('返回客户目录', ctx.directoryRoute) + '</div>' +
     sectionTitle(workspace.name, (kinds[workspace.kind] ?? workspace.kind) + '工作区', code(workspace.id)) + tabs;
   try {
     const { body, bind } = await sections[section][1](ctx, endpoint, data, baseRoute);

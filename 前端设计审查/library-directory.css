@@ -90,3 +90,16 @@
   .lib-sorts button { padding-inline:5px; }
   .lib-filters { gap:3px; }
 }
+.ai-assets-toolbar {margin-block:8px 16px;flex-wrap:wrap}
+.ai-assets-toolbar .quick-mode-switch {width:auto}
+.ai-works-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:16px}
+.ai-work {overflow:hidden;min-width:0;padding:0}
+.ai-work-preview {aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;gap:8px;background:var(--studio-sheet);color:var(--sub)}
+.ai-work-preview :is(video,[data-image-preview]) {width:100%;height:100%;min-height:0}
+.ai-work-preview [data-image-preview] {display:grid;place-items:center;overflow:hidden}
+#studio #main .ai-work-preview :is(img,video) {display:block;width:100%;height:100%;max-height:none;object-fit:contain}
+.ai-work-info,.ai-works-empty {padding:16px}
+.ai-work-info h2 {font-size:16px;overflow-wrap:anywhere;margin:0}
+.ai-work-info p {margin:8px 0}
+.ai-works-empty p {margin:0 0 12px}
+.ai-works-pages:not(:empty) {margin-top:16px}

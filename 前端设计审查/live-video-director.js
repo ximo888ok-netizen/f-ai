@@ -5,6 +5,7 @@ import { uid } from './live-ui.js';
 import { videoLimits, videoTaskInput } from './live-video-prompt-options.js';
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
 import { bindVideoQuickMedia } from './live-video-quick-media.js';
+import { bindVideoSkillCalls } from './media-skill-call.js';
 import { directorDirections, directorFacts, directorPlanInput } from './live-video-director-plan.js';
 import { directorStage, directorSteps, videoDirectorView } from './live-video-director-view.js';
 import { bindVideoResult, frameVideoCapabilityId, loadFrameVideo, bindFrameModelAdditions, updateVideoProgress,
@@ -167,6 +168,13 @@ export async function videoDirectorPage(ctx, plugin, wallet, planner, tasks, sto
     }
   }
 
+  bindVideoSkillCalls(ctx,root,wallet,() => {
+    const direction = run?.directions?.[run.selectedDirection];
+    const brief = run?.script ?? [fields.notes.value,
+      ...(run?.facts ?? []).filter((_,i) => run.selectedFacts.has(i)).map(fact => fact.value),
+      direction?.title, direction?.detail].filter(Boolean).join('\n');
+    return media.skillDraft(brief,readVideoSettings(fields).ratio);
+  },() => busy,sync);
   form.addEventListener('input', sync);
   form.addEventListener('change', sync);
   form.addEventListener('submit', event => { event.preventDefault(); if (!submit.disabled) void advance(); });

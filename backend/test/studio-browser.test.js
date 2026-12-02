@@ -226,10 +226,11 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await homeRead;
     await page.getByRole('heading', { name: '工作台', exact: true }).waitFor();
     covered('从顶部导航进入电商工作台并读取插件目录');
-    const workbenchRead = responseFor(page, 'GET', '/v1/tasks');
+    const workbenchRead = responseFor(page, 'GET', '/v1/models');
     await stages.getByRole('link', { name: '图片生成', exact: true }).click();
     await workbenchRead;
-    await page.getByRole('link', { name: '商品组图方案', exact: true }).click();
+    await page.getByRole('button', { name:'调用图片技能' }).waitFor();
+    await open(page,origin,'image-plans',form(page,'image-plan-create'));
     await form(page, 'image-plan-create').locator('[name=assetId]').selectOption(asset.id);
     await save(page, 'image-plan-create', { productName: '陶瓷杯组图', requirements: '保留浅色陶瓷杯外观。', detailCount: '1' });
     await form(page, 'image-plan-edit').waitFor();

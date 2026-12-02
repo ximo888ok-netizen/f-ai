@@ -1,6 +1,7 @@
-import { h, notice } from './live-ui.js';
+import { h, link, notice } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
 import { libraryDirectory, libraryTabs } from './library-directory.js';
+import { mediaSkillTypes } from './studio-sections.js';
 
 async function connectedEntries(ctx) {
   const [cloud, feishu] = await Promise.all([
@@ -15,6 +16,16 @@ async function connectedEntries(ctx) {
 
 export async function capabilityCenter(ctx) {
   const tab = ctx.args[0] ?? 'experts';
+  if (tab === 'favorites') {
+    const {capabilityFavorites} = await import('./live-catalog.js');
+    return capabilityFavorites(ctx);
+  }
+  if (tab === 'skills' && Object.hasOwn(mediaSkillTypes,ctx.args[1])) {
+    const { showMediaSkills } = await import('./media-skill-call.js');
+    const header = '<div class="lib-top">' + libraryTabs('skills') + link('返回技能目录','capabilities/skills') + '</div>';
+    return showMediaSkills({...ctx, html:body => ctx.html('<section class="lib-directory" aria-label="能力中心">' +
+      header + body + '</section>')},ctx.args[1],ctx.args[2]);
+  }
   if (tab !== 'connections') return libraryDirectory(ctx, tab === 'skills' ? 'skills' : 'experts');
   const entries = await connectedEntries(ctx);
   if (!ctx.active()) return;

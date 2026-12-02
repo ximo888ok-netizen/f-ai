@@ -98,7 +98,7 @@ test('Studio entry only serves real app code and current theme components', asyn
     assert.equal(asset.headers['content-type'], contentType);
   }
   for (const file of ['live.js', 'live-tasks.js', 'live-workspace.js', 'live-products.js', 'live-drafts.js',
-    'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-data-center.js', 'live-agent-controls.js',
+    'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'knowledge-center.js', 'live-agent-controls.js',
     'live-operations.js', 'operations-file.js', 'live-customer.js', 'live-skills.js', 'live-copy-review.js',
     'live-rights.js', 'live-files.js', 'live-media.js', 'live-media-controls.js', 'live-image-studio.js',
     'image-generation/files.js', 'image-generation/options.js', 'image-generation/results.js',

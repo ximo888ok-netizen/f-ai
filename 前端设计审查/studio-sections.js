@@ -26,12 +26,18 @@ const workspaceAliases = { workbench: 'home', 'home/new': 'chat/new', welcome: '
   'desk-replace': 'create/video/video.replace-product', 'desk-speech': 'create/models/model.speech',
   'desk-roi': 'roi', 'desk-cloud': 'shops', 'desk-publish': 'create/operations/operations.publish',
   'desk-products': 'products', 'desk-categories': 'products/categories', 'desk-imports': 'products/transfers',
-  'desk-exports': 'products/transfers', 'desk-saved': 'library', 'desk-history': 'tasks' };
+  'desk-exports': 'products/transfers', 'desk-saved': 'capabilities/favorites', 'desk-history': 'tasks' };
 const embedded = { customer: 'customer-service', commerce: 'operations', 'copy-review': 'copywriting' };
+export const mediaSkillTypes = {image:'图片', video:'视频'};
+export const mediaSkillRoute = (kind,id) => 'capabilities/skills/' + kind + (id ? '/' + encodeURIComponent(id) : '');
 export function workbenchRoute(fragment) {
   const target = Object.hasOwn(workspaceAliases, fragment) ? workspaceAliases[fragment] : fragment;
   if (!target) return 'chat/new';
   if (target === 'desk') return 'desk/image';
   const [entry, ...tail] = target.split('/');
+  if (entry === 'data') return tail[0] === 'files' ? 'assets' : 'resources';
+  if (entry === 'desk' && Object.hasOwn(mediaSkillTypes,tail[0]) && tail[1] === 'skills') {
+    return [mediaSkillRoute(tail[0]),...tail.slice(2)].join('/');
+  }
   return Object.hasOwn(embedded, entry) ? ['desk', embedded[entry], ...tail].join('/') : target;
 }

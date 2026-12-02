@@ -295,6 +295,12 @@ test('media video export switches format controls, rejects out-of-range frames a
   assert.notDeepEqual(labeled, sampleBytes);
   await act('media.video.export.task-adjust', page.getByRole('link', { name: '调整画幅或导出音轨', exact: true }), get('/v1/video-export/status', 200));
   assert.equal(await control(editor, 'assetId').inputValue(), finished.result.assetId);
+  await open('library/video','[data-ai-work]');
+  assert.equal(await page.locator('[data-ai-work]').count(),1);
+  await page.getByRole('button',{name:'播放视频'}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-ai-work] video')?.videoWidth===720);
+  const archivedVideo=await download(page,()=>page.getByRole('button',{name:'下载文件'}).click());
+  assert.deepEqual(archivedVideo,sampleBytes);
 });
 
 test('media PSD actions persist layer geometry, preview, download and confirm deletion', options, async t => {

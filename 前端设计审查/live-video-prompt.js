@@ -5,6 +5,7 @@ import { onModelAdded } from './workspace-updates.js';
 import { describeError } from './studio-errors.js';
 import { link, path, retryKey } from './live-ui.js';
 import { bindVideoMedia } from './live-video-prompt-media.js';
+import { bindVideoSkillCalls } from './media-skill-call.js';
 import { videoInputs, videoLimits, videoPlanInput, videoSkills, videoTaskInput, videoTemplates } from './live-video-prompt-options.js';
 import { videoModelOptions, videoPromptView } from './live-video-prompt-view.js';
 import { readVideoSettings, updateVideoSettings } from './live-video-settings.js';
@@ -116,6 +117,11 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
     }, report, locked: () => busy,
   });
 
+  bindVideoSkillCalls(ctx,root,wallet,() => {
+    const input = draft();
+    return {initial:{prompt:prepared(input) ? planText.value : prompt.value, ratio:input.ratio,
+      assetIds:input.asset ? [input.asset.id] : []}};
+  },() => busy || media.uploading(),refresh);
   for (const trigger of root.querySelectorAll('[popovertarget]')) {
     bindPopover(trigger, document.getElementById(trigger.getAttribute('popovertarget')), { signal: ctx.signal });
   }

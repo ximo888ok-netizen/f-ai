@@ -75,7 +75,7 @@ test('six onboarding confirmations persist individually and reset; image and vid
     await act('上新清单步骤 '+next,control,{method:'PATCH',path:'/v1/settings'});
     assert.equal((await read('/v1/settings')).preferences.onboardingStep,next);
   }
-  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/image/skills','desk/video','desk/video/quick','desk/video/director']) {
+  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/video','desk/video/quick','desk/video/director']) {
     const panel=page.locator('[data-dual-workflow]');
     await open(route,panel);
     await panel.locator('[data-dual-mode=chat]').click();

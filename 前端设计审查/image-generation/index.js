@@ -6,6 +6,7 @@ import { advancedRecipes, imageStyles, imageTypes, languages, platforms, quickCh
 import { describeError } from '../studio-errors.js';
 import { field, generationModeTabs, h, modelLabel, path, select } from '../live-ui.js';
 import { onModelAdded } from '../workspace-updates.js';
+import { mediaSkillButton, openMediaSkillCall } from '../media-skill-call.js';
 
 const options = values => values.map(value => [value, value]);
 const group = (label, contents) => '<fieldset><legend>' + h(label) + '</legend>' + contents + '</fieldset>';
@@ -30,8 +31,7 @@ function quickStyles(agent) {
 export function imageGenerationTabs(mode) {
   return generationModeTabs('图片生成模式', [
     ['quick', 'desk/image', '快速模式'], ['advanced', 'desk/image/advanced', '高级模式'],
-    ['agent', 'desk/image/agent', 'Agent 生图'], ['plans', 'image-plans', '商品组图方案'],
-    ['skills', 'desk/image/skills', '平台图片技能'],
+    ['agent', 'desk/image/agent', 'Agent 生图'],
   ], mode);
 }
 
@@ -63,6 +63,7 @@ export function imageGenerationForm(wallet, capability, mode, planning, models) 
   return '<div class="quick-image-layout"><form class="card quick-image-form" data-image-mode="' + h(mode) +
     '" aria-label="' + (agent ? 'Agent 生图' : advanced ? '高级模式' : '快速生成主图') + '">' +
     '<div class="quick-image-config">' + group('生成模式', modes) +
+    '<div class="live-row image-skill-actions">' + mediaSkillButton('image') + '<a data-skill-receipt hidden>查看技能任务</a></div>' +
     (advanced ? advancedPromptField() : notes) + references + (advanced ? '' : quickTargets()) +
     group('图片尺寸', quickChoices('size', sizePresets) + custom) +
     group('生图质量', quality) + group('生成数量', quickChoices('quantity', quantities)) + (advanced ? '' : quickStyles(agent)) + '</div>' +
@@ -139,6 +140,26 @@ export function bindImageGeneration(ctx, capability, wallet, planning, models) {
 
   const hasProduct = () => files.count('products') > 0;
   const usesStyleReference = () => form.elements.useReference?.checked === true && files.count('reference') > 0;
+  const skillButton = form.querySelector('[data-image-skill-call]');
+  skillButton.onclick = () => {
+    const useStyle = usesStyleReference();
+    const refs = files.selected(useStyle);
+    void openMediaSkillCall(ctx, skillButton, 'image', {
+      initial:{prompt:(advanced ? form.elements.prompt : form.elements.notes).value,
+        assetIds:refs.filter(ref => ref.id).map(ref => ref.id), channel:form.elements.platform?.value},
+      importCount:refs.some(ref => !ref.id) ? refs.length : 0,
+      async importReferences() {
+        const ids = await files.upload(useStyle);
+        return Promise.all(ids.map(id => ctx.api('/v1/assets/' + path(id))));
+      },
+      onSubmitted(task) {
+        const receipt = form.querySelector('[data-skill-receipt]');
+        receipt.href = '#tasks/' + path(task.id);
+        receipt.hidden = false;
+        return updateWallet();
+      },
+    });
+  };
 
   async function updateWallet() {
     try {
@@ -161,6 +182,7 @@ export function bindImageGeneration(ctx, capability, wallet, planning, models) {
   });
 
   function sync() {
+    skillButton.disabled = busy || loadingSource;
     modelSelect.disabled = busy || !capability?.available || !models.length;
     const values = Object.fromEntries(new FormData(form));
     const show = (name, visible) => { form.querySelector('[data-quick-' + name + ']').hidden = !visible; };

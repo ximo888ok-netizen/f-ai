@@ -9,23 +9,21 @@ test('catalog favorites cover each capability; personal workspace plugin switche
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 340000,
 },async t=>{
   const {page,app,origin,open,act,api,read}=await createStudioFixture(t);
-  await open('library','[data-live-favorites]');
-  const sections=page.locator('#main details').filter({has:page.locator('[data-favorite]')});
-  let count=0;
-  for(const section of await sections.all()){
-    await section.locator('summary').click();
-    for(const favorite of await section.locator('[data-favorite]').all()){
-      const id=await favorite.getAttribute('data-favorite');
-      const add=await act('收藏 '+id,favorite,{method:'PATCH',path:'/v1/settings'});
-      assert.ok((await add.json()).preferences.favoriteCapabilities.includes(id));
-      await page.waitForFunction(id=>document.querySelector('[data-favorite="'+id+'"]').textContent==='取消收藏',id);
-      const remove=await act('取消收藏 '+id,favorite,{method:'PATCH',path:'/v1/settings'});
-      assert.ok(!(await remove.json()).preferences.favoriteCapabilities.includes(id));
-      count++;
-    }
-  }
+  await open('capabilities/favorites','[data-live-favorites]');
   const catalog=await read('/v1/plugins');
-  assert.equal(count,[...catalog.items,catalog.models].reduce((total,plugin)=>total+plugin.capabilities.length,0));
+  const picker=page.locator('[data-form=add-favorite] select');
+  const plugins=[...catalog.items,catalog.models];
+  assert.deepEqual(await picker.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean).sort()),
+    plugins.flatMap(p=>p.capabilities.map(c=>c.id)).sort());
+  for(const plugin of plugins){
+    const {id}=plugin.capabilities[0];
+    await picker.selectOption(id);
+    const add=await act('收藏 '+id,page.locator('[data-form=add-favorite] button'),{method:'PATCH',path:'/v1/settings'});
+    assert.ok((await add.json()).preferences.favoriteCapabilities.includes(id));
+    const remove=await act('取消收藏 '+id,page.locator('[data-favorite="'+id+'"]'),{method:'PATCH',path:'/v1/settings'});
+    assert.ok(!(await remove.json()).preferences.favoriteCapabilities.includes(id));
+    await page.locator('[data-favorite="'+id+'"]').waitFor({state:'detached'});
+  }
   assert.deepEqual((await read('/v1/settings')).preferences.favoriteCapabilities,[]);
 
   const id=randomUUID(), url='/v1/copywriting/drafts/'+id;

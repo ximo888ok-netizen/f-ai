@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createCanvas } from '@napi-rs/canvas';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 import { studioRoutes, merchantRoutes, categories } from '../test-support/studio-routes.js';
 
@@ -86,6 +87,40 @@ test('follow every distinct local navigation destination and switch each scene t
   t.diagnostic('Navigation clicks verified: '+checked.size+' destinations, '+tabsChecked.size+' scene tabs');
 });
 
+test('knowledge opens directly and workspace materials are accessible from AI assets and old bookmarks', {
+  skip: !enabled, timeout: 120000,
+}, async t => {
+  const {page,open,act,read}=await createStudioFixture(t);
+  const nav=page.locator('#nav');
+  await open('home',nav);
+  const knowledge=nav.getByRole('link',{name:'知识库',exact:true});
+  assert.equal(await knowledge.getAttribute('href'),'#resources');
+  await knowledge.click();
+  await page.locator('.kb-center').getByRole('heading',{name:'知识库中心'}).waitFor();
+  assert.equal(await page.locator('#main').getByText('工作区素材',{exact:true}).count(),0);
+  for(const bookmark of ['data','data/knowledge']){
+    await open(bookmark,'.kb-center');
+    assert.equal(new URL(page.url()).hash,'#resources');
+  }
+  await nav.getByRole('link',{name:'AI资产',exact:true}).click();
+  await page.getByRole('link',{name:'工作区素材',exact:true}).click();
+  const upload=page.locator('[data-form="upload"]');
+  await upload.waitFor();
+  assert.equal(await nav.getByRole('link',{name:'AI资产',exact:true}).getAttribute('aria-current'),'page');
+  await upload.locator('[name=file]').setInputFiles({name:'参考商品.png',mimeType:'image/png',buffer:createCanvas(48,48).toBuffer('image/png')});
+  await upload.locator('[name=source]').fill('商品实拍');
+  await upload.locator('[name=purpose]').fill('首帧参考');
+  const file=await (await act('上传工作区素材',upload.getByRole('button',{name:'上传至工作区'}),{method:'POST',path:'/v1/assets',status:201})).json();
+  await page.locator('a[href="#assets/'+file.id+'"]').click();
+  await page.getByRole('link',{name:'作为首帧制作视频'}).click();
+  await page.locator('[data-video-quick-cover="'+file.id+'"][aria-pressed=true]').waitFor();
+  await open('data/files',upload);
+  assert.equal(new URL(page.url()).hash,'#assets');
+  await page.getByRole('link',{name:'返回AI资产'}).click();
+  await page.getByRole('heading',{name:'AI资产',exact:true}).waitFor();
+  assert.equal((await read('/v1/assets/generated')).items.length,0);
+});
+
 test('sidebar opens capabilities and knowledge through the API and both skip links focus the current content', {
   skip: !enabled, timeout: 90000,
 }, async t => {
@@ -93,12 +128,12 @@ test('sidebar opens capabilities and knowledge through the API and both skip lin
   await open('home', page.locator('[data-switch-scene]').first());
   for (const [route, path, title] of [
     ['capabilities', '/v1/library', '能力中心'],
-    ['data', '/v1/knowledge/bases', '知识库'],
+    ['resources', '/v1/knowledge/bases', '知识库中心'],
   ]) {
     await act('侧栏打开' + title, page.locator('#nav a[href="#' + route + '"]'), {method: 'GET', path});
     await page.locator('#main').getByRole('heading', {name: title, exact: true, level: 1}).waitFor();
   }
-  for (const [id, heading] of [['main', '知识库'], ['merchantContent', '管理操作记录']]) {
+  for (const [id, heading] of [['main', '知识库中心'], ['merchantContent', '管理操作记录']]) {
     if (id === 'merchantContent') await open('/merchant#audit', '#merchantContent h1');
     const link = page.locator('a.skip[href="#' + id + '"]');
     await link.focus();

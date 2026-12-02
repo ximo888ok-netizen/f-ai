@@ -16,6 +16,7 @@ import { mediaImageArgs, mediaRequestKind, openMediaVideo } from './live-agent-m
 import { mountMediaPicker } from './live-agent-media-picker.js';
 import { readAgentFile } from './live-agent-file.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
+import { openMediaSkillCall } from './media-skill-call.js';
 
 const starters=[
   ['生成图片', '我想生成图片', 'image'], ['生成视频', '我想生成视频', 'video'],
@@ -470,5 +471,29 @@ export async function agentHome(ctx) {
     finally{if(ctx.active()){busy=false;sync();refreshActions();}}
   });
   loadThread();
+  function callSkill(kind,preferred) {
+    const target=thread;
+    const trigger=view.querySelector('[data-'+kind+'-skill-call]');
+    return openMediaSkillCall(ctx,trigger,kind,{preferred,
+      initial:{prompt:input.value,assetIds:target.references.filter(ref=>ref.kind==='image').map(ref=>ref.id)},
+      async onSubmitted(task,skill) {
+        try {
+          const receipt=await store.append(target,'tool',{text:'已提交「'+skill.title+'」。',
+            items:[{title:'查看技能任务',route:'tasks/'+task.id}]},task.id);
+          if(ctx.active()&&thread===target){
+            if(!shown.has(receipt.requestId))renderMessage(target,receipt);
+            sync();
+            await refreshHistory();
+          }
+        } catch(error){if(ctx.active())status.textContent='技能任务已提交，对话记录保存失败。'+describeError(error);}
+      }});
+  }
+  for(const kind of ['image','video']){
+    view.querySelector('[data-'+kind+'-skill-call]').onclick=()=>void callSkill(kind);
+    if(ctx.args[0]===kind+'-skill' && ctx.args[1]) {
+      history.replaceState(history.state,'','#chat');
+      void callSkill(kind,ctx.args[1]);
+    }
+  }
   void refreshHistory().catch(error=>{if(ctx.active())status.textContent=describeError(error);});
 }
