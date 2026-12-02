@@ -1,0 +1,215 @@
+{
+  "credential-pg-final.log": {
+    "counts": [
+      {
+        "tests": "4",
+        "pass": "4",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "15422.4076"
+      },
+      {
+        "tests": "3",
+        "pass": "3",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "21065.275"
+      }
+    ]
+  },
+  "credential-pglite-final.log": {
+    "counts": [
+      {
+        "tests": "7",
+        "pass": "7",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "50422.9539"
+      }
+    ]
+  },
+  "merchant-concurrency-pg.log": {
+    "counts": [
+      {
+        "tests": "4",
+        "pass": "4",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "15058.6616"
+      }
+    ]
+  },
+  "merchant-concurrency-pglite.tap": {
+    "counts": [
+      {
+        "tests": "4",
+        "pass": "4",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "45410.6181"
+      }
+    ]
+  },
+  "merchant-ci-postgres.log": {
+    "counts": [
+      {
+        "tests": "4",
+        "pass": "4",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "29144.8502"
+      },
+      {
+        "tests": "3",
+        "pass": "3",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "13021.0519"
+      },
+      {
+        "tests": "2",
+        "pass": "2",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "8655.9046"
+      }
+    ]
+  },
+  "merchant-resource-audit-postgres.txt": {
+    "counts": [
+      {
+        "tests": "2",
+        "pass": "2",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "6819.9064"
+      }
+    ]
+  },
+  "merchant-resource-audit-pglite.log": {
+    "counts": [
+      {
+        "tests": "5",
+        "pass": "5",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "25856.6032"
+      }
+    ]
+  },
+  "merchant-resources-and-updates-browser.log": {
+    "counts": [
+      {
+        "tests": "8",
+        "pass": "8",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "165649.117"
+      }
+    ]
+  },
+  "merchant-revoked-tenant.log": {
+    "counts": [
+      {
+        "tests": "1",
+        "pass": "1",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "34823.1278"
+      }
+    ]
+  },
+  "merchant-navigation-shared-regression.log": {
+    "counts": [
+      {
+        "tests": "2",
+        "pass": "2",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "106348.2418"
+      }
+    ]
+  },
+  "guard-and-admin-final.log": {
+    "counts": [
+      {
+        "tests": "3",
+        "pass": "3",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "84035.3938"
+      }
+    ]
+  },
+  "specified.log": {
+    "counts": [
+      {
+        "tests": "12",
+        "pass": "12",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "328681.1619"
+      }
+    ]
+  },
+  "merchant-navigation-combined.log": {
+    "counts": [
+      {
+        "tests": "8",
+        "pass": "8",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "171253.3941"
+      }
+    ]
+  },
+  "frontend-shell-rerun.log": {
+    "counts": [
+      {
+        "tests": "3",
+        "pass": "2",
+        "fail": "1",
+        "skipped": "0",
+        "duration_ms": "342745.0838"
+      }
+    ]
+  },
+  "credential-ui.log": {
+    "counts": [
+      {
+        "tests": "5",
+        "pass": "5",
+        "fail": "0",
+        "skipped": "0",
+        "duration_ms": "243589.059"
+      }
+    ]
+  },
+  "final/full-suite.log": {
+    "counts": [
+      {
+        "tests": "405",
+        "pass": "275",
+        "fail": "0",
+        "skipped": "130",
+        "duration_ms": "268779.4716"
+      }
+    ]
+  },
+  "notes": {
+    "frontend-shell-rerun.log": "中间记录保留一次失败。商家入口旧文案断言已按真实入口修正，最终 guard-and-admin-final.log 三项通过。",
+    "final/full-suite.log": "应用提交 08b8f0e 的本地默认环境，未显式配置浏览器及部分外部夹具。"
+  },
+  "handoff/full-suite.log": {
+    "sourceCommit": "a5cbb74403b8f6f9531fdfb6ea626c078c208d6e",
+    "counts": [
+      {
+        "tests": "405",
+        "pass": "275",
+        "fail": "0",
+        "skipped": "130",
+        "duration_ms": "263862.5869"
+      }
+    ]
+  }
+}

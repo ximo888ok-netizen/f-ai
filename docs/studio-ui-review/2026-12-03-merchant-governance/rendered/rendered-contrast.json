@@ -1,0 +1,185 @@
+{
+  "metrics": [
+    {
+      "key": "glass-white-1366",
+      "count": 20,
+      "minimum": 4.562534710026629,
+      "lowest": "操作",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 6.2750160166172595,
+        "icon": 15.007876757544551
+      }
+    },
+    {
+      "key": "glass-white-1536",
+      "count": 20,
+      "minimum": 4.562534710026629,
+      "lowest": "操作"
+    },
+    {
+      "key": "glass-white-1920",
+      "count": 20,
+      "minimum": 4.562534710026629,
+      "lowest": "操作"
+    },
+    {
+      "key": "glass-white-390",
+      "count": 10,
+      "minimum": 4.562534710026629,
+      "lowest": "状态"
+    },
+    {
+      "key": "glass-gray-1366",
+      "count": 20,
+      "minimum": 5.20873782779772,
+      "lowest": "暂无邀请记录。",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 6.062170964966496,
+        "icon": 11.739077116229653
+      }
+    },
+    {
+      "key": "glass-gray-1536",
+      "count": 20,
+      "minimum": 5.20873782779772,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "glass-gray-1920",
+      "count": 20,
+      "minimum": 5.20873782779772,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "glass-gray-390",
+      "count": 10,
+      "minimum": 5.20873782779772,
+      "lowest": "15d79e9a-6cb6-41cf-a85e-32c1dc486f25"
+    },
+    {
+      "key": "glass-dark-1366",
+      "count": 20,
+      "minimum": 6.473951341805905,
+      "lowest": "暂无邀请记录。",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 6.988709417830165,
+        "icon": 16.272314320600742
+      }
+    },
+    {
+      "key": "glass-dark-1536",
+      "count": 20,
+      "minimum": 6.473951341805905,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "glass-dark-1920",
+      "count": 20,
+      "minimum": 6.473951341805905,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "glass-dark-390",
+      "count": 10,
+      "minimum": 6.473951341805905,
+      "lowest": "15d79e9a-6cb6-41cf-a85e-32c1dc486f25"
+    },
+    {
+      "key": "pro-white-1366",
+      "count": 20,
+      "minimum": 4.83569248039729,
+      "lowest": "操作",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 5.506022829181476,
+        "icon": 17.599353456065124
+      }
+    },
+    {
+      "key": "pro-white-1536",
+      "count": 20,
+      "minimum": 4.83569248039729,
+      "lowest": "操作"
+    },
+    {
+      "key": "pro-white-1920",
+      "count": 20,
+      "minimum": 4.83569248039729,
+      "lowest": "操作"
+    },
+    {
+      "key": "pro-white-390",
+      "count": 10,
+      "minimum": 4.83569248039729,
+      "lowest": "状态"
+    },
+    {
+      "key": "pro-gray-1366",
+      "count": 20,
+      "minimum": 5.282559365781191,
+      "lowest": "暂无邀请记录。",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 5.278868527402929,
+        "icon": 11.539146952636466
+      }
+    },
+    {
+      "key": "pro-gray-1536",
+      "count": 20,
+      "minimum": 5.282559365781191,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "pro-gray-1920",
+      "count": 20,
+      "minimum": 5.282559365781191,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "pro-gray-390",
+      "count": 10,
+      "minimum": 5.282559365781191,
+      "lowest": "15d79e9a-6cb6-41cf-a85e-32c1dc486f25"
+    },
+    {
+      "key": "pro-dark-1366",
+      "count": 20,
+      "minimum": 6.756004336223895,
+      "lowest": "暂无邀请记录。",
+      "controls": {
+        "ringWidth": 2,
+        "ringStyle": "solid",
+        "ring": 6.264023403413023,
+        "icon": 15.631611037444465
+      }
+    },
+    {
+      "key": "pro-dark-1536",
+      "count": 20,
+      "minimum": 6.756004336223895,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "pro-dark-1920",
+      "count": 20,
+      "minimum": 6.756004336223895,
+      "lowest": "暂无邀请记录。"
+    },
+    {
+      "key": "pro-dark-390",
+      "count": 10,
+      "minimum": 6.756004336223895,
+      "lowest": "15d79e9a-6cb6-41cf-a85e-32c1dc486f25"
+    }
+  ],
+  "failures": []
+}

@@ -1,0 +1,16 @@
+{
+  "mode": "extracted-installer",
+  "checks": [
+    "installer contents match the full staged payload and expected clean commit",
+    "isolated random-port service, readiness, desktop login and owner/platform separation",
+    "graceful stop and restart retain the workspace and project",
+    "member, admin and operator authorizations; owner-only disabled-model rotation, replay conflict, secret-free audit readback",
+    "front workbench sidebar, preferences and search keep administration separate",
+    "feature directory links to the exact merchant policy and preserves personal memory boundaries",
+    "merchant member, project, model, audit and operator-only customer views render without external requests or page errors"
+  ],
+  "sourceCommit": "a5cbb74403b8f6f9531fdfb6ea626c078c208d6e",
+  "version": "0.3.5",
+  "comparedFiles": 9124,
+  "passed": true
+}

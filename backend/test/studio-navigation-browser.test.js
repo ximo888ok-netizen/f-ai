@@ -211,6 +211,11 @@ test('workbench members and platform operators can follow every section tab and 
     }
     await page.setViewportSize({ width: 320, height: 740 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), url);
+    if (main === '#main') {
+      // The viewport changes before the media-query listener closes the desktop rail.
+      await page.locator('#appSidebar[inert]').waitFor({ state:'attached' });
+      assert.equal(await page.locator('#studioMenu').getAttribute('aria-expanded'), 'false');
+    }
     const drawer = await openSettings(page);
     await drawer.getByRole('heading', { name:'系统偏好', exact:true }).waitFor();
     assert.ok(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth + 1), url);

@@ -1,0 +1,23 @@
+{
+  "deployedRevision": "a7917f98a7a8eaeadda0ab78587d89f7fa8a0e9e",
+  "pgVersion": "postgres (PostgreSQL) 17.12",
+  "cutover": "passed",
+  "credentialChecks": {
+    "credentialRotation": "passed",
+    "oldRoleLogin": "28P01",
+    "newRoleLogin": "passed",
+    "wrappingKeyRotated": true,
+    "rejectedWriteStatus": [
+      503,
+      503
+    ],
+    "rejectedControlRows": 0,
+    "rejectedTenantRows": 0,
+    "recoveredControlRows": 0,
+    "recoveredTenantRows": 1,
+    "logSecretMatches": 0
+  },
+  "restoration": "passed",
+  "packagedAppRevision": "a5cbb74403b8f6f9531fdfb6ea626c078c208d6e",
+  "comparedPackageFiles": 9124
+}

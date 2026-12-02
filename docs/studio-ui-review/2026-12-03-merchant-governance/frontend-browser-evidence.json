@@ -1,0 +1,186 @@
+{
+  "scope": "Chrome / PGlite / 本地测试供应商，真实 FFmpeg。已修复的失败和超时按具体测试的通过记录关联到最终日志。",
+  "passed": 26,
+  "tests": [
+    {
+      "name": "the served workbench completes tasks, merchant settings, drafts, ledger, service and media workflows in a browser",
+      "status": "passed",
+      "log": "frontend-flows.log",
+      "durationMs": 216439.3548
+    },
+    {
+      "name": "Ctrl+K finds workspace tools, aliases and settings in the browser",
+      "status": "passed",
+      "log": "frontend-routes-final.log",
+      "durationMs": 10691.1473
+    },
+    {
+      "name": "workbench members and platform operators can follow every section tab and retain real routes on mobile",
+      "status": "passed",
+      "log": "frontend-routes-final.log",
+      "durationMs": 121411.7275
+    },
+    {
+      "name": "platform navigation, filtering, pagination and customer controls work with saved data",
+      "status": "passed",
+      "log": "platform-console-final.log",
+      "durationMs": 84174.6538
+    },
+    {
+      "name": "follow every distinct local navigation destination and switch each scene tab in the served directory",
+      "status": "passed",
+      "log": "frontend-nav.log",
+      "durationMs": 850851.7731
+    },
+    {
+      "name": "knowledge opens directly and workspace materials are accessible from AI assets and old bookmarks",
+      "status": "passed",
+      "log": "frontend-nav.log",
+      "durationMs": 22387.1883
+    },
+    {
+      "name": "sidebar opens capabilities and knowledge through the API and both skip links focus the current content",
+      "status": "passed",
+      "log": "frontend-nav.log",
+      "durationMs": 26497.2883
+    },
+    {
+      "name": "directory feature switches, cancellation, shell search, theme, motion, about and mobile navigation",
+      "status": "passed",
+      "log": "frontend-nav.log",
+      "durationMs": 138069.6121
+    },
+    {
+      "name": "home remains readable across three desktop sizes and all six actual appearance combinations",
+      "status": "passed",
+      "log": "frontend-matrix.log",
+      "durationMs": 169922.3642
+    },
+    {
+      "name": "the current rail entry and the account stay recognizable in each material and style",
+      "status": "passed",
+      "log": "frontend-matrix.log",
+      "durationMs": 58639.8459
+    },
+    {
+      "name": "home aligns the hero, category starters and suggested routes with the composer",
+      "status": "passed",
+      "log": "frontend-matrix.log",
+      "durationMs": 25925.0783
+    },
+    {
+      "name": "home respects reduced transparency and increased contrast on shell and content surfaces",
+      "status": "passed",
+      "log": "frontend-matrix.log",
+      "durationMs": 74491.5726
+    },
+    {
+      "name": "glass and business appearances leave the main thread idle after controls settle",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 108006.6237
+    },
+    {
+      "name": "the settings API saves an allowed appearance style and rejects an unknown style",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 103021.1483
+    },
+    {
+      "name": "Chrome keeps the selected workbench style after reload and in the merchant settings",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 45713.9842
+    },
+    {
+      "name": "rendered Studio descriptions pass contrast and font size checks on glass and business surfaces",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 33030.4448
+    },
+    {
+      "name": "glass typography stays readable on the workbench, chat, products, image editor and both consoles",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 177757.8194
+    },
+    {
+      "name": "workspace administration updates the actual wallet, permissions, models and audit trail",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 152327.7665
+    },
+    {
+      "name": "workbench glass follows all three materials and the sidebar fits narrow screens",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 87314.4187
+    },
+    {
+      "name": "blocked local storage and unprivileged accounts have separate administrative outcomes",
+      "status": "passed",
+      "log": "frontend-style.log",
+      "durationMs": 40522.9292
+    },
+    {
+      "name": "platform login, access denial, navigation recovery and appearance controls work",
+      "status": "passed",
+      "log": "platform-console-final.log",
+      "durationMs": 98496.3682
+    },
+    {
+      "name": "the composer exposes a keyboard focus ring and its send and message colors follow the theme",
+      "status": "passed",
+      "log": "frontend-shell-rerun.log",
+      "durationMs": 30309.4683
+    },
+    {
+      "name": "workbench entry has no inline stylesheet and an initial JS graph of at most 25 modules",
+      "status": "passed",
+      "log": "frontend-session-rerun.log",
+      "durationMs": 21.7801
+    },
+    {
+      "name": "member enters invited workspace, and an expired session preserves the same account’s input",
+      "status": "passed",
+      "log": "frontend-session-rerun.log",
+      "durationMs": 44484.8583
+    },
+    {
+      "name": "enterprise owners keep their workspace across independent merchant and customer entry points",
+      "status": "passed",
+      "log": "frontend-session-rerun.log",
+      "durationMs": 133120.104
+    },
+    {
+      "name": "Chrome renders all registered business routes and key categories against the served APIs",
+      "status": "passed",
+      "log": "frontend-routes-final.log",
+      "durationMs": 62949.9955
+    }
+  ],
+  "workbench": {
+    "appearances": [
+      "glass",
+      "pro"
+    ],
+    "materials": [
+      "white",
+      "gray",
+      "dark"
+    ],
+    "widths": [
+      1366,
+      1536,
+      1920
+    ],
+    "samples": 126,
+    "frames": 18,
+    "minimumMeasuredContrast": 5.21,
+    "report": "workbench-matrix/measurements.json"
+  },
+  "platformViews": [
+    "platform-views/平台总览-桌面.png",
+    "platform-views/平台账号-手机.png"
+  ]
+}
