@@ -16,12 +16,10 @@ export function libraryTabs(current) {
     '<a href="#capabilities/' + id + '"' + (id === current ? ' aria-current="page"' : '') + '>' + icon(glyph) + label + '</a>').join('') + '</nav>';
 }
 
-function featureCard(group, records) {
-  const picks = records.filter(item => item.enabled && item.groups.has(group.id)).slice(0,3);
+function featureCard(group) {
   return '<section class="card lib-feature"><button class="lib-banner lib-tone-' + group.id +
-    '" type="button" data-lib-collection="' + group.id + '" aria-label="浏览' + group.label + '"><strong>' + group.label +
-    '</strong></button><div class="lib-picks">' + (picks.map(item => '<a href="#' + h(item.route) + '">' +
-      '<span>' + h(item.name) + '</span><i aria-hidden="true">›</i></a>').join('') || '<span class="lib-none">暂无已启用条目</span>') + '</div></section>';
+    '" type="button" data-lib-group="' + group.id + '" aria-label="浏览' + group.label + '"><strong>' + group.label +
+    '</strong></button></section>';
 }
 
 function catalogCard(entry) {
@@ -66,18 +64,17 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
     });
   }
   if (!ctx.active()) return;
-  const featured = records.filter(entry => skills ? entry.kind === 'skill' : entry.kind !== 'skill');
   const scope = ctx.account.id + '/' + ctx.workspace.id + '/' + tab;
   const saved = history.state?.libraryDirectory;
   const state = saved?.scope === scope ? {...saved} :
     { scope, kind:skills ? 'skill' : 'expert', group:'all', sort:'default', query:initialQuery };
   const kinds = skills ? [['skill','技能'],['custom','自建技能']] : [['expert','专家'],['team','专家团']];
-  const filters = [['all','全部'], ...types.map(([kind,name]) => [kind,'商品'+name]), ...collections.map(g => [g.id,g.label]), ...(skills ? [] : [['custom','工作区自建']])];
+  const filters = [['all','全部'], ...types.map(([kind,name]) => [kind,'商品'+name]), ...(skills ? [] : [['custom','工作区自建']])];
   ctx.html('<section class="lib-directory" aria-label="专家库与技能库"><h1 class="lib-sr">能力中心</h1>' +
     '<div class="lib-top">' + libraryTabs(tab) + '<div class="lib-tools"><label class="lib-search">' + icon('search') +
     '<input type="search" maxlength="100" aria-label="搜索' + label + '" placeholder="搜索' + label + '" value="' +
     h(state.query) + '"></label>' + actions(ctx,skills) + '</div></div>' +
-    '<div class="lib-features">' + collections.map(group => featureCard(group,featured)).join('') + '</div>' +
+    '<div class="lib-features" role="group" aria-label="主题分类">' + collections.map(featureCard).join('') + '</div>' +
     '<div class="lib-catalog-top"><div class="lib-kinds" role="group" aria-label="条目类型">' +
     kinds.map(([id,title]) => choice('kind',id,title)).join('') + '</div><div class="lib-sorts" role="group" aria-label="排序">' +
     sorts.map(([id,title]) => choice('sort',id,title)).join('') + '</div></div>' +
@@ -102,12 +99,6 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
     history.replaceState({...history.state, libraryDirectory:state},'');
   }
   for (const key of ['kind','sort','group']) ctx.click('lib-' + key, value => { state[key] = value; update(); });
-  ctx.click('lib-collection',value => {
-    state.group = value;
-    state.query = search.value = '';
-    update();
-    root.querySelector('[data-lib-group="' + value + '"]').focus();
-  });
   ctx.click('lib-reset',() => {
     state.query = search.value = '';
     state.group = 'all';

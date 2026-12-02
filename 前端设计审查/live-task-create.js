@@ -64,7 +64,8 @@ export async function create(ctx, args = ctx.args) {
     ctx.html(title + notice('当前工作区没有已绑定且获准执行此操作的店铺。') + link('查看店铺', 'shops'));
     return;
   }
-  let fields = field('执行方式', select('mode', capability.modes.map(mode => [mode, mode === 'chat' ? '对话' : '分步工作流']), chat ? 'chat' : 'workflow', 'required'));
+  const modeNames=chat ? {chat:'对话',workflow:'工作流'} : {chat:'逐项填写',workflow:'完整表单'};
+  let fields = field(chat ? '执行方式' : '填写方式', select('mode', capability.modes.map(mode => [mode,modeNames[mode]]), chat ? 'chat' : 'workflow', 'required'));
   fields += taskModelFields(models.items,chat);
   if (projects.length) fields += field('关联项目', select('projectId', [['', '未关联'], ...projects.map(project => [project.id, project.name])]));
   if (products.length) fields += field('从商品档案带入信息', select('productRecord',

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { installModels } from '../src/models.js';
 import { createStudioFixture } from '../test-support/ui-actions.js';
 
-test('video steps use configured controls and submit the selected options through the task API', {
+test('native video controls submit the selected options through the task API', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 150000,
 }, async t => {
   const spec = { ratios: ['21:9'], resolutions: ['720p', '1080p'], durations: [5, 12, 24], audio: true };
@@ -15,16 +15,13 @@ test('video steps use configured controls and submit the selected options throug
       reference: { ...spec, durations: [4, 8] } } };
   const { page, open, read, headers, app, act } = await createStudioFixture(t, { configureProviders: p => installModels(p, [definition]) });
   t.mock.method(globalThis, 'fetch', async () => Response.json({ url: 'https://media.example.test/unit.mp4' }));
-  const form = page.locator('[data-form=video-prompt]'), steps = page.locator('[data-dual-workflow=video]');
+  const form = page.locator('[data-form=video-prompt]');
   await open('desk/video', form);
   assert.deepEqual((await read('/v1/models')).items.find(m => m.id === definition.id).videoOptions, definition.videoOptions);
-  const step = i => steps.locator('[data-dual-step="' + i + '"]').click();
-  const action = name => steps.getByRole('button', { name, exact: true }).click();
   const escape = () => page.keyboard.press('Escape');
   const pop = key => form.locator('[popovertarget=video-' + key + ']').click();
   const check = (name, value) => form.locator('[name=' + name + '][value="' + value + '"]').check();
-  await step(1);
-  await action('选择生成方式');
+  await pop('input');
   await check('inputType', 'reference');
   await escape();
   await pop('length');
@@ -33,19 +30,16 @@ test('video steps use configured controls and submit the selected options throug
   await pop('input');
   await check('inputType', 'text');
   await escape();
-  await step(2);
-  await action('编辑创作要求');
   await form.locator('[name=prompt]').fill('摄影机缓慢推进。');
-  await step(3);
-  await action('画幅与清晰度');
+  await pop('ratio');
   await check('ratio', '21:9');
   await check('resolution', '1080p');
   await escape();
-  await action('视频时长');
+  await pop('length');
   await form.locator('[name=defaultDuration]').uncheck();
   await form.locator('[name=durationChoice]').selectOption('24');
   await escape();
-  await action('声音');
+  await pop('audio');
   await check('generateAudio', 'false');
   await escape();
   const rejected = await app.inject({ method: 'POST', url: '/v1/tasks', headers, payload: {
@@ -53,8 +47,7 @@ test('video steps use configured controls and submit the selected options throug
     idempotencyKey: crypto.randomUUID(),
   } });
   assert.equal(rejected.statusCode, 400);
-  await step(4);
-  const response = await act('确认视频设置后提交', steps.locator('[data-dual-next]'), { method: 'POST', path: '/v1/tasks', status: 202 });
+  const response = await act('确认视频设置后提交', form.getByRole('button',{name:'生成视频',exact:true}), { method: 'POST', path: '/v1/tasks', status: 202 });
   assert.deepEqual(response.request().postDataJSON().parameters, { prompt: '摄影机缓慢推进。', ratio: '21:9',
     options: { durationSeconds: 24, resolution: '1080p', generateAudio: false } });
   const task = await response.json();

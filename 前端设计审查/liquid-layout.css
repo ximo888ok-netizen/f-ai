@@ -97,7 +97,7 @@
 
   .agent-composer .agent-bar { flex-wrap: wrap; }
 
-  :root[data-theme] #main .agent-composer .agent-bar :is(.agent-send, .agent-attach:not([data-attached])) {
+  :root[data-theme] #main .agent-composer .agent-bar .agent-send {
     display: inline-grid;
     place-items: center;
     inline-size: 44px;
@@ -105,7 +105,6 @@
     padding: 0;
   }
 
-  .agent-composer .agent-attach:not([data-attached]) { font-size: 0; }
   .agent-composer .agent-send svg { width: 30px; height: 30px; }
 
   .agent-home.in-chat .agent-composer {

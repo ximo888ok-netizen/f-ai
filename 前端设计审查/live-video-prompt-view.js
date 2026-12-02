@@ -1,6 +1,7 @@
 import { date, h, link, notice, path } from './live-ui.js';
 import { videoInputs, videoSkills, videoTemplates } from './live-video-prompt-options.js';
 import { videoSettingsMarkup } from './live-video-settings.js';
+import { productionGuide } from './production-guide.js';
 
 function popover(id, label, body, attrs = '') {
   return '<button type="button" class="smallbtn video-control" popovertarget="video-' + id + '" ' + attrs + '>' + h(label) +
@@ -15,7 +16,7 @@ function option(group, value, label, description = '') {
 function toolbar() {
   const settings = videoSettingsMarkup();
   return '<div class="video-toolbar" aria-label="视频设置">' +
-    popover('skill', '编导技能', videoSkills.map(([id, name, description]) => option('skill', id, name, description)).join(''), 'hidden') +
+    popover('skill', '编导策略', videoSkills.map(([id, name, description]) => option('skill', id, name, description)).join(''), 'hidden') +
     popover('media', '添加素材', '<button type="button" class="plain" data-video-upload>本地上传</button>' +
       '<div data-video-library></div>' + link('打开素材库', 'assets')) +
     popover('input', '文字生成视频', Object.entries(videoInputs).map(([id, item]) => option('inputType', id, item.label)).join('') +
@@ -23,7 +24,7 @@ function toolbar() {
     popover('model', '视频模型', '<div data-video-models></div>') +
     popover('ratio', '画幅与清晰度', settings.ratio) +
     popover('length', '视频时长', settings.length) +
-    popover('audio', '声音', settings.audio + link('视频导出', 'media/video')) + '</div>';
+    popover('audio', '声音', settings.audio) + '</div>';
 }
 
 export function videoModelOptions(models, available) {
@@ -50,7 +51,7 @@ export function videoPromptView(tasks, states, initialPrompt = '') {
     '<div class="video-prompt-grid"><form class="video-composer" data-form="video-prompt">' +
     '<label class="video-prompt-input">创作提示词<textarea name="prompt" rows="5" maxlength="4000" required ' +
     'placeholder="写下场景、主体和镜头动作。例如：从窗边的晨光移向桌上的杯子，慢慢推近杯口。">' + h(initialPrompt) + '</textarea></label>' +
-    '<div class="video-prompt-meta"><div data-video-asset></div><span class="live-muted" data-video-count></span></div>' +
+    productionGuide('video','prompt') + '<div class="video-prompt-meta"><div data-video-asset></div><span class="live-muted" data-video-count></span></div>' +
     '<input type="file" data-video-file accept=".png,.jpg,.jpeg" hidden>' + toolbar() +
     '<section class="video-plan" data-video-plan hidden><label>成片方案<textarea rows="5" data-video-plan-text></textarea></label>' +
     '<div data-video-plan-task></div></section>' +

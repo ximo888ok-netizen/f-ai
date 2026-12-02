@@ -1,6 +1,6 @@
 import { h, link, modelLabel, select } from './live-ui.js';
 import { videoSettingsMarkup } from './live-video-settings.js';
-import { mediaSkillButton } from './media-skill-call.js';
+import { productionGuide } from './production-guide.js';
 
 export const quickVideoLimit = 9;
 export const quickVideoSteps = ['准备素材', '生成脚本', '确认脚本', '生成视频'];
@@ -30,7 +30,7 @@ export function videoCreationForm(models, available, { title, description, submi
   const modelOptions = models.length ? models.map(model => [model.id, modelLabel(model)]) :
     [['', available ? '工作区网关' : '未配置可用模型']];
   return '<form class="card quick-image-form video-quick-form" aria-label="' + h(title) + '">' +
-    '<div class="quick-image-config"><h3>' + h(title) + '</h3>' + sources() + description + outputSettings() +
+    '<div class="quick-image-config"><h3>' + h(title) + '</h3>' + sources() + description + productionGuide('video') + outputSettings() +
     '</div><footer class="quick-image-footer"><label>视频模型' + select('modelId', modelOptions, modelOptions[0][0], models.length ? '' : 'disabled') +
     '</label><div class="video-quick-cost">' + link('积分账户', 'account') + '<span class="live-muted" data-video-quick-cost></span></div>' +
     '<p role="status" class="live-muted" data-video-quick-status></p><button class="primary" type="submit" disabled>' + h(submit) + '</button></footer></form>';
@@ -53,7 +53,7 @@ export function videoQuickView(models, available) {
   return '<div class="quick-image-layout video-quick-layout" data-video-quick>' +
     videoCreationForm(models, available, { title: '智能快创', description, submit: '生成脚本' }) +
     '<section class="card video-quick-stage" aria-label="方案与成片"><header><h3>方案与成片</h3><div class="live-row">' +
-    mediaSkillButton('video','video.skill-seedance-film','Seedance 商品展示片') + link('查看任务记录', 'tasks') + '</div></header>' +
+    link('查看任务记录', 'tasks') + '</div></header>' +
     videoCreationProgress(quickVideoSteps) + videoCreationFrame('从一张商品图开始', '添加商品图后即可预览首帧。填写场景或卖点，让脚本更贴合商品。') +
     '<section class="video-quick-script" data-video-quick-script hidden><label>成片脚本<textarea data-video-quick-script-text rows="7"></textarea></label>' +
     '<p class="live-muted">可编辑镜头、动作和节奏。确认后，脚本会与选定首帧一起用于生成。</p></section>' +

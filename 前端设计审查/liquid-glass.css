@@ -244,22 +244,13 @@
   }
 
   :root[data-theme] #main .agent-composer .agent-bar
-      :is(.agent-send, .agent-attach:not([data-attached])) {
+      .agent-send {
     border-color: transparent;
     background: var(--liquid-specular);
     box-shadow: none;
     color: var(--ink);
   }
 
-  .agent-bar .agent-attach:not([data-attached])::before {
-    content: "";
-    inline-size: 32px;
-    block-size: 32px;
-    border: 2px solid currentColor;
-    border-radius: 10px;
-    background: linear-gradient(currentColor, currentColor) center / 13px 2px no-repeat,
-      linear-gradient(currentColor, currentColor) center / 2px 13px no-repeat;
-  }
 
   :root:not([data-motion="off"]) .liquid-highlight:is(.primary, .workspace-new, .quick-drop) {
     --liquid-specular: radial-gradient(ellipse 68px 32px at var(--mouse-x) var(--mouse-y),

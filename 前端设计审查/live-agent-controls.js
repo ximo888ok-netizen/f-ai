@@ -5,7 +5,6 @@ import { studioIcon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
 import { describeError } from './studio-errors.js';
 import { contextPicker, bindContextPicker } from './live-agent-picker.js';
-import { mediaSkillButton } from './media-skill-call.js';
 
 const modelName = model => model?.model || model?.name || '暂无可用模型';
 
@@ -25,8 +24,7 @@ function agentStarters() {
 
 export function agentControls() {
   return '<div class="composer-references" hidden></div><div class="agent-bar">' + contextPicker() +
-    '<button type="button" class="smallbtn agent-attach" hidden><span class="agent-attachment-thumb"></span><span class="agent-attachment-name"></span></button>' +
-    '<div class="agent-bar-end">' + mediaSkillButton('image') + mediaSkillButton('video') + '<button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
+    '<div class="agent-bar-end"><button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
     studioIcon('capabilities') + '<span>强化提示词</span></button>' +
     '<button type="button" class="smallbtn composer-model" popovertarget="composer-models">选择模型</button>' +
     '<section id="composer-models" class="studio-popover composer-popover composer-models" popover aria-label="选择对话模型">' +
@@ -72,9 +70,6 @@ export function mountAgentComposer(ctx, remember) {
     next.hidden=!quick;
     next.innerHTML=(quick?.choices?.length===0?'<button type="button" class="smallbtn" data-upload-main>上传主图</button>':'')+
       choices.map(([value,name])=>'<button type="button" class="smallbtn" data-prompt="'+h(value)+'">'+h(name)+'</button>').join('');
-    const attached=thread.references.findLast(r=>r.kind==='image');
-    const attachment=view.querySelector('.agent-attach');
-    attachment.hidden=!attached;attachment.querySelector('.agent-attachment-name').textContent=attached?.name ?? '';
     controls.busy(busy);
     controls.references(thread.references.map(ref=>({...ref,name:ref.name+(ref.excerpted?' · 已节选':'')})));
   }
@@ -152,8 +147,7 @@ export function bindAgentControls(view, ctx, callbacks) {
       busy = value;
       trigger.disabled = value;
       view.querySelector('.composer-add').disabled = value;
-      view.querySelector('[data-image-skill-call]').disabled = value;
-      view.querySelector('[data-video-skill-call]').disabled = value;
+      if(value && view.querySelector('#composer-context').matches(':popover-open')) view.querySelector('#composer-context').hidePopover();
       refresh();
     },
   };

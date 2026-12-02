@@ -1,7 +1,6 @@
 import { confirmDialog, h } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
 import { workbenchLabels } from './studio-nav-labels.js';
-export { dualModePanel, bindDualModePanel } from './studio-dual-mode.js';
 
 export { deskSections, productionSection } from './studio-sections.js';
 

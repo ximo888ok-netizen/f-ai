@@ -9,7 +9,7 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
-  max-block-size: clamp(390px, calc(100dvh - 21rem), 760px);
+  max-block-size: clamp(390px, calc(100dvh - 12rem), 860px);
 }
 
 .quick-image-config {

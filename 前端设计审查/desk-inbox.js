@@ -16,7 +16,7 @@ export function inboxPane(ctx,shops,bases,products) {
     '<section class="inbox-chat"><header class="inbox-head" data-chat-head></header><div class="inbox-stream" data-chat-stream role="log" aria-label="聊天记录"></div>'+
     '<div data-chat-compose></div><p class="scene-hint" data-chat-error role="status"></p></section>'+
     '<aside class="inbox-context"><header class="scene-panel-title">'+studioIcon('tasks')+'<h2>接待信息</h2></header><div data-chat-context></div>'+
-    '<div class="inbox-context-links">'+link('快捷话术','customer/replies')+link('工作区知识库','resources')+'</div></aside></div>'+
+    '<div class="inbox-context-links">'+link('工作区知识库','resources')+'</div></aside></div>'+
     '<dialog class="scene-dialog" data-inbox-dialog><header><h2>新建工作台会话</h2>'+action('关闭','close-new')+'</header>'+
     form('new-conversation',field('主题',input('subject','required maxlength="160" placeholder="本次咨询的主题"'))+
       (ctx.manager?field('关联店铺',select('shopId',[['','工作区会话'],...shopList.slice(2)],rememberedShop(ctx,shops))):'')+

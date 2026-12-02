@@ -113,7 +113,6 @@
     text-overflow: ellipsis;
   }
 
-  .agent-composer .agent-attach { font-size: var(--text-label); }
   .composer-references:not([hidden]) { display: flex; flex-wrap: wrap; gap: 5px; padding-block: 4px; }
   .composer-references button, .composer-enhance { display: inline-flex; align-items: center; gap: 5px; }
   .composer-references button { max-width: min(100%, 230px); border-radius: 999px; }
@@ -259,7 +258,6 @@
     .app-shell .rail .railFoot { display: block !important; max-width: 26vw; }
     .app-shell .rail .railFoot #profile { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .agent-home:not(.in-chat) { padding-block-start: 2rem; }
-    .agent-bar .agent-attach { max-width: 42%; }
     .studio-data { grid-template-columns: minmax(0, 1fr); }
     .data-rail nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .data-rail hr { grid-column: 1 / -1; }

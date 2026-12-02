@@ -308,7 +308,9 @@ test('video skills open in all three modes and the chat, keeping the native draf
   await dialog.locator('[data-select="'+story+'"][aria-pressed=true]').waitFor();
   await dialog.getByRole('button',{name:'关闭'}).click();
   await page.locator('.agent-home textarea').first().fill('展示陶瓷杯釉面');
-  await call.click();
+  await page.locator('.composer-add').click();
+  await page.locator('#composer-context').getByRole('button',{name:'技能',exact:true}).click();
+  await page.locator('#composer-context').getByRole('button',{name:'商品视频技能',exact:true}).click();
   await dialog.locator('[data-select="'+story+'"]').click();
   const skill=dialog.locator('[data-skill-run]');
   assert.equal(await skill.locator('[name=prompt]').inputValue(),'展示陶瓷杯釉面');
@@ -350,7 +352,8 @@ test('media video actions exercise prompt popovers and each staged video submiss
   await act('media.video.prompt.template', page.locator('[data-video-template="0"]'));
   assert.match(await field(prompt, 'prompt').inputValue(), /展示商品全貌/);
   await act('media.video.prompt.audio-popover', pop(prompt, 'audio'));
-  await page.locator('#video-audio').getByRole('link', { name: '视频导出' }).waitFor();
+  await page.locator('#video-audio:popover-open').waitFor();
+  assert.equal(await page.locator('#video-audio a[href="#media/video"]').count(),0);
   await page.keyboard.press('Escape');
   await act('media.video.prompt.input-popover', pop(prompt, 'input'));
   assert.equal(await prompt.locator('[name=inputType][value=reference]').isDisabled(), true);
@@ -451,8 +454,9 @@ test('media video actions exercise prompt popovers and each staged video submiss
   const script = await act('media.video.quick.script', quick.locator('button[type=submit]'), post(taskRoot));
   assert.match(script.request().postDataJSON().parameters.messages[1].content, /原有轮廓/);
   await quick.locator('[data-video-quick-script-text]').fill('保留测试商品的镜头。');
-  await quick.getByRole('button',{name:'Seedance 商品展示片',exact:true}).click();
+  await page.getByRole('button',{name:'调用视频技能',exact:true}).click();
   const quickSkill=page.getByRole('dialog',{name:'调用视频技能'});
+  await quickSkill.locator('[data-select="video.skill-seedance-film"]').click();
   await quickSkill.locator('[data-select="video.skill-seedance-film"][aria-pressed=true]').waitFor();
   assert.equal(await quickSkill.locator('[name=prompt]').inputValue(),'保留测试商品的镜头。');
   assert.equal(await quickSkill.locator('[data-asset-order] li span').innerText(),source.name);
@@ -500,7 +504,8 @@ test('media video actions exercise prompt popovers and each staged video submiss
   assert.deepEqual(result.request().postDataJSON().parameters.assetIds, [source.id]);
 
   const skillDesk = page.locator('.media-skill-desk');
-  await act('media.video.director.storyboard-skill', director.getByRole('button', { name: '商品分镜技能', exact: true }), get('/v1/media-skills/video'));
+  await act('media.video.director.storyboard-skill', page.getByRole('button', { name: '调用视频技能', exact: true }), get('/v1/media-skills/video'));
+  await skillDesk.locator('[data-select="video.skill-product-storyboard"]').click();
   const skillForm = skillDesk.locator('[data-skill-run]');
   await skillForm.waitFor();
   assert.equal(await field(skillForm,'prompt').inputValue(),'本地验证：先拍整个陶瓷杯。');
@@ -582,7 +587,9 @@ test('image skill calls share the capability directory, keep each native draft a
   await dialog.locator('[data-select="image.skill-stitch"][aria-pressed=true]').waitFor();
   await dialog.getByRole('button',{name:'关闭'}).click();
   await page.locator('.agent-home textarea').first().fill('保留这条对话草稿');
-  await call.click();
+  await page.locator('.composer-add').click();
+  await page.locator('#composer-context').getByRole('button',{name:'技能',exact:true}).click();
+  await page.locator('#composer-context').getByRole('button',{name:'商品图片技能',exact:true}).click();
   await dialog.locator('[data-select="' + suite + '"]').click();
   assert.equal(await dialog.locator('textarea[name=prompt]').inputValue(),'保留这条对话草稿');
   await dialog.locator('[data-select="image.skill-stitch"]').click();

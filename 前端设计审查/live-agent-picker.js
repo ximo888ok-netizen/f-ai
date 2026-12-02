@@ -20,7 +20,7 @@ export function contextPicker() {
     '<input class="composer-text-file" type="file" accept=".txt,.md,.csv,.pdf,.docx,.xlsx" hidden>';
 }
 
-export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText}) {
+export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, onMediaSkill}) {
   const trigger = view.querySelector('.composer-add'), panel = view.querySelector('#composer-context');
   const position = bindPopover(trigger, panel, {signal:ctx.signal});
   const heading = panel.querySelector('strong'), body = panel.querySelector('[data-picker-body]');
@@ -40,7 +40,11 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText})
     heading.textContent = title;
     const prefix = button('data-back', '返回') + (category === 'files' ?
       button('data-context-text', '引用本地文件', 'document') + button('data-context-upload','上传本地图片','image') +
-      button('data-context-pick','引用素材库图片','image') : '');
+      button('data-context-pick','引用素材库图片','image') : category === 'skills' ?
+      '<div class="popover-heading">运行制作技能</div>' +
+      button('data-run-media="image" aria-haspopup="dialog"','商品图片技能','image') +
+      button('data-run-media="video" aria-haspopup="dialog"','商品视频技能','video') +
+      '<div class="popover-heading">引用到对话</div>' : '');
     body.innerHTML = prefix + '<p role="status">正在读取…</p>';
     body.querySelector('button').focus();
     position();
@@ -49,7 +53,7 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText})
         .map(a => ({kind:'image', id:a.id, name:a.name})) : await sourceChoices(ctx, category, parent?.id);
       if (!ctx.active() || request !== generation) return;
       entries = rows;
-      const empty = {connections:'暂无已接入的连接器。',files:'暂无已授权的知识库。',context:'暂无可引用的项目或商品。'};
+      const empty = {skills:'暂无可引用的对话技能。',connections:'暂无已接入的连接器。',files:'暂无已授权的知识库。',context:'暂无可引用的项目或商品。'};
       body.querySelector('p').outerHTML = rows.length ? rows.map((entry,i) =>
         '<button type="button" aria-label="' + h(entry.name) + '" data-entry="' + i + '"><span>' + h(entry.name) +
         '</span>' + (entry.detail ? '<small>' + h(entry.detail) + '</small>' : '') + '</button>').join('') :
@@ -65,6 +69,10 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText})
     if (!target) return;
     if (target.hasAttribute('data-back')) { if (back) void back(); else { home(); body.querySelector('button').focus(); } return; }
     if (target.dataset.category) return browse(target.dataset.category, target.textContent);
+    if (target.dataset.runMedia) {
+      panel.hidePopover();
+      return onMediaSkill(target.dataset.runMedia);
+    }
     if (target.hasAttribute('data-context-pick')) return browse('images','素材库图片',{});
     if (target.hasAttribute('data-context-upload') || target.hasAttribute('data-context-text')) {
       panel.hidePopover();

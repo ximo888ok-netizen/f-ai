@@ -23,16 +23,15 @@
   color: var(--ink); line-height: 1.65;
 }
 .agent-bar { display: flex; align-items: center; gap: 10px; }
-.agent-bar .agent-attach, .agent-starters button {
+.agent-starters button {
   font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--control);
   border-radius: 999px; color: var(--sub); cursor: pointer; padding: 6px 12px;
 }
-.agent-bar .agent-attach { max-width: 48%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-composer .agent-send { margin-inline-start: auto; display: grid; place-items: center; min-width: 38px; height: 38px; padding: 7px; border-radius: 12px; }
 .agent-send svg { width: 22px; height: 22px; }
 .agent-send:disabled { opacity: .48; }
 .agent-starters { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 18px; }
-.agent-starters button:hover, .agent-bar .agent-attach:hover { border-color: var(--line-strong); color: var(--ink); }
+.agent-starters button:hover { border-color: var(--line-strong); color: var(--ink); }
 .agent-home.in-chat { height: clamp(460px, calc(100dvh - 122px), 960px); min-height: 0; justify-content: start; }
 .in-chat .agent-heading { flex-direction: row; justify-content: start; gap: 10px; margin: 0 0 12px; }
 .in-chat .agent-heading h1 { font-size: 20px; letter-spacing: -.025em; }

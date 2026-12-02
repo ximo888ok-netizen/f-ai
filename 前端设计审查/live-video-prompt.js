@@ -84,7 +84,7 @@ export async function videoPromptPage(ctx, plugin, wallet, planner, tasks, state
     control('length').textContent = input.duration ? input.duration + ' 秒' : '视频时长';
     control('audio').textContent = input.audio === undefined ? '声音' : input.audio ? '有声' : '无声';
     control('skill').hidden = mode !== 'plan';
-    control('skill').textContent = '编导技能 · ' + (videoSkills.find(([id]) => id === input.skill)?.[1] ?? videoSkills[0][1]);
+    control('skill').textContent = '编导策略 · ' + (videoSkills.find(([id]) => id === input.skill)?.[1] ?? videoSkills[0][1]);
     const videoCost = activeCapability()?.cost ?? 0;
     const signature = JSON.stringify(input);
     const original = mode === 'plan' && unverifiedPlans.get(signature);

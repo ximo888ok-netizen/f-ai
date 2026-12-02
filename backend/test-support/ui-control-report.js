@@ -33,7 +33,7 @@ export async function watchControls(t, context) {
       else if (node.type === 'submit' && form) action = 'submit ' + form;
       else if (attr.length) action = attr.map(a => a.name).join(' ') + ' ' + name;
       else action = (node.id || node.getAttribute('role') || node.localName) + ' ' + name;
-      const keyAttr = attr.find(a => ['data-select','data-switch-scene','data-plugin-state','data-glass-preset','data-dual-mode','data-dual-step','data-brief-chip','data-model-choice'].includes(a.name));
+      const keyAttr = attr.find(a => ['data-select','data-switch-scene','data-plugin-state','data-glass-preset','data-brief-chip','data-model-choice'].includes(a.name));
       let control = action;
       if (href) {
         // Ledger reference strings are user data. Editing multiple rows uses

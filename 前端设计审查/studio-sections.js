@@ -1,9 +1,9 @@
 export const deskSections = {
   image: { label: '图片生成' },
-  'customer-service': { label: 'AI客服', links: [['快捷话术', 'customer/replies'], ['查看知识库', 'resources']] },
-  operations: { label: 'AI运营', links: [['查看店铺', 'shops'], ['运营台账', 'commerce'], ['商品档案', 'products'], ['投放收益测算', 'roi']] },
+  'customer-service': { label: 'AI客服' },
+  operations: { label: 'AI运营', links: [['查看店铺', 'shops'], ['商品档案', 'products']] },
   video: { label: '视频生成' },
-  copywriting: { label: '电商文案', links: [['创作文案', 'create/copywriting']] },
+  copywriting: { label: '电商文案' },
 };
 
 export function productionSection(route, args) {

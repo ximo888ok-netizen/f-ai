@@ -1,6 +1,6 @@
 /* Shared workbench and administration materials. The shell maintains its own optics. */
 #studio :is(#main, #merchantContent, #platformContent) :is(
-  .live-panel, .adm-panel, .adm-kpi-card, .adm-subcard, .platform-metrics > .card, .dual-workflow-panel,
+  .live-panel, .adm-panel, .adm-kpi-card, .adm-subcard, .platform-metrics > .card,
   .quick-image-form, .video-quick-stage, .video-composer, .video-side, .kb-center,
   .lib-feature, .lib-record, .ai-work, .ai-works-empty, .media-skill-desk
 ) {
@@ -29,7 +29,7 @@
 }
 
 #studio :is(#main, #merchantContent, #platformContent) :is(.live-form, .merchant-filter, .admin-shell,
-  .quick-image-form, .video-composer, .dual-workflow-panel, .lib-search, .media-skill-desk),
+  .quick-image-form, .video-composer, .lib-search, .media-skill-desk),
 :root[data-theme] :is(.ui-dialog, .admin-dialog, .kb-dialog, .scene-dialog, .media-skill-dialog) {
   & :is(select, textarea, input:not([type]), input:is([type=text], [type=search], [type=email],
     [type=password], [type=url], [type=number], [type=date], [type=datetime-local])) {
@@ -70,12 +70,6 @@
 #studio :is(#main, #merchantContent, #platformContent) :is(.primary, .start):not(.danger, :disabled):hover,
 :root[data-theme] :is(.ui-dialog, .admin-dialog, .kb-dialog) .primary:not(.danger, :disabled):hover {
   background: var(--action-hover);
-}
-/* Step navigation stays secondary to the generation action. */
-#studio #main .dual-step-actions button[data-dual-next]:not(:disabled) {
-  color: var(--brand);
-  background: var(--surface-card);
-  border: 1px solid var(--line-2);
 }
 
 #studio #main :is([data-tool-cost], [data-quick-wallet], [data-quick-cost], [data-video-cost], [data-video-quick-cost]) {

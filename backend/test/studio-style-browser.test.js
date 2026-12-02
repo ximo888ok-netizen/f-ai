@@ -294,7 +294,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
     ['conversation', '/#chat/new', '#chatInput', '.agent-author, .agent-message-body p, #chatInput'],
     ['media-dialog', '/#chat/new', '#chatInput', '.agent-media-picker h2, .media-availability, .media-directions strong, .media-directions small, .media-guide-note'],
     ['products', '/#products', '[data-form=new-product]', '.live-item strong, .live-item p, .live-item a, .live-form label, input[placeholder]'],
-    ['image', '/#desk/image', '.quick-image-form', '.quick-image-form label, .quick-image-form textarea[placeholder], [data-dual-prompt], [data-quick-cost], .quick-image-form .live-muted'],
+    ['image', '/#desk/image', '.quick-image-form', '.quick-image-form label, .quick-image-form textarea[placeholder], [data-quick-cost], .quick-image-form .live-muted'],
     ['merchant', '/merchant#overview', '#merchantContent h1', '#merchantRole, #merchantContent .adm-muted, #merchantContent .adm-kpi-val'],
     ['platform', '/platform#overview', '#platformContent h1', '#platformOperator, #platformContent .live-muted, .platform-metrics dt, .platform-metrics dd, #platformContent .primary'],
   ];

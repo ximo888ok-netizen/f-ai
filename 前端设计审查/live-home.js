@@ -1,4 +1,5 @@
-import { bindDualModePanel, deskSections, dualModePanel } from './studio-workflows.js';
+import { deskSections } from './studio-sections.js';
+import { bindProductionGuide } from './production-guide.js';
 import { customerPage } from './live-customer.js';
 import { operationsPage } from './live-operations.js';
 import { copyReviewPage } from './live-copy-review.js';
@@ -45,9 +46,9 @@ function videoDesk(ctx, plugin, wallet, render, planning, tasks) {
   const embedded = { ...ctx, html: body => {
     const modes = showWorkflow ? '<div class="video-mode-actions">' + tabs + mediaSkillButton('video') +
       '<a hidden data-video-skill-receipt>查看技能任务</a></div>' : tabs;
-    render('<div class="live-video-generation">' + modes + (showWorkflow ? dualModePanel('video') : '') +
+    render('<div class="live-video-generation">' + modes +
       '<div class="live-video-workflow">' + body + '</div></div>');
-    if (showWorkflow) bindDualModePanel(document.querySelector('#main'), 'video');
+    if (showWorkflow) bindProductionGuide(document.querySelector('#main'));
   } };
   if (mode === 'director') {
     const id = ctx.args[2];
@@ -77,17 +78,18 @@ export async function dashboard(ctx) {
   const stage = content => '<div class="live-desk-stage">' + content + '</div>';
   const render = content => ctx.html(stage(heading(section.label) + content));
   if (current === 'video') return videoDesk(ctx, plugin, wallet, render, planning, tasks.items);
-  const toolGroup = current === 'image' && plugin ? {...plugin,capabilities:plugin.capabilities.filter(c => !c.id.startsWith('image.skill-'))} : plugin;
+  const toolGroup = plugin && {...plugin,capabilities:plugin.capabilities.filter(c =>
+    !c.id.startsWith('image.skill-') && c.id !== 'copywriting.generate' && !(current==='customer-service' && c.endpoint))};
   const tools = toolGroup?.capabilities.length ? '<div class="live-catalog-grid">' + capabilityLinks(toolGroup, ctx).join('') + '</div>'
-    : notice('当前分类暂无已登记的能力。');
+    : '';
   if (current === 'image') {
     const mainImage = plugin?.capabilities.find(entry => entry.id === mainImageCapabilityId);
     const mode = ['advanced', 'agent'].includes(ctx.args[1]) ? ctx.args[1] : 'quick';
-    render(dualModePanel('image') + imageGenerationForm(wallet, mainImage, mode, planning, imageDirectory.items) +
+    render(imageGenerationForm(wallet, mainImage, mode, planning, imageDirectory.items) +
       '<details class="live-fold"><summary>更多图片工具</summary><div class="live-row">' +
       link('图片处理', 'media/images') + link('PSD 分层设计', 'psd') + '</div>' + tools + '</details>');
     bindImageGeneration(ctx, mainImage, wallet, planning, imageDirectory.items);
-    bindDualModePanel(document.querySelector('#main'), 'image');
+    bindProductionGuide(document.querySelector('#main'));
     return;
   }
   const scene = { 'customer-service': customerPage, operations: operationsPage, copywriting: copyReviewPage }[current];
@@ -95,8 +97,8 @@ export async function dashboard(ctx) {
     entry.capabilities.map(c => [c.id, cardTitle(c)])));
   const recent = tasks.items.filter(task => task.pluginId === current).slice(0, 5);
   const links = (section.links ?? []).map(([label, route]) => link(label, route)).join('');
-  const extra = '<details class="live-fold desk-extra"><summary>更多' + h(section.label) + '工具</summary>' +
-    '<div class="live-row">' + links + '</div>' + tools + '</details>';
+  const extra = links || tools ? '<details class="live-fold desk-extra"><summary>更多' + h(section.label) + '工具</summary>' +
+    (links ? '<div class="live-row">' + links + '</div>' : '') + tools + '</details>' : '';
   const lower = '<div class="live-desk-lower"><div>' + (operations ? recentDrafts(drafts.items) : '') +
     panel('近期' + section.label + '任务', list(recent, t => '<div class="live-task-line"><div><strong>' +
       h(capabilityNames.get(t.capabilityId) ?? t.capabilityId) + '</strong>' +

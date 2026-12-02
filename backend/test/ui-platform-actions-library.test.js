@@ -114,6 +114,8 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   };
   await open('capabilities',root.locator('.lib-record').first());
   assert.equal(await root.locator('.lib-banner').count(), 4);
+  assert.equal(await root.locator('.lib-features a').count(),0);
+  assert.equal(await root.locator('[data-lib-group=content]').count(),1);
   assert.equal(await grid.getByRole('link').count(), entries.filter(item=>item.kind==='expert').length);
   const asset = await page.request.get(new URL('/studio/assets/library-scenes.webp',page.url()).href);
   assert.ok(asset.ok());
@@ -124,8 +126,8 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   await grid.getByRole('link',{name:/电商文案专家/}).click();
   await page.getByRole('heading',{name:expert.name,exact:true}).waitFor();
   await page.goBack();
-  await root.getByRole('button',{name:'内容创作',exact:true}).waitFor();
-  assert.equal(await root.getByRole('button',{name:'内容创作',exact:true}).getAttribute('aria-pressed'),'true');
+  await root.getByRole('button',{name:'浏览内容创作',exact:true}).waitFor();
+  assert.equal(await root.getByRole('button',{name:'浏览内容创作',exact:true}).getAttribute('aria-pressed'),'true');
   await root.getByRole('button',{name:'专家团',exact:true}).click();
   await grid.getByRole('heading',{name:team.name,exact:true}).waitFor();
   await root.getByRole('searchbox').fill('没有这个专家团');

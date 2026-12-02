@@ -18,7 +18,7 @@ const scripts = ['live-header.js', 'live-api.js', 'studio-sections.js', 'studio-
   'image-generation/index.js', 'image-generation/files.js', 'image-generation/options.js',
   'image-generation/results.js', 'image-generation/jobs.js', 'image-generation/prompt-favorites.js', 'image-generation/agent.js', 'image-generation/product-plans.js',
   'live-video-prompt.js', 'live-video-prompt-view.js', 'live-video-prompt-options.js', 'live-video-prompt-media.js',
-  'studio-dual-mode.js', 'live-video-settings.js', 'live-video-steps.js',
+  'production-guide.js', 'live-video-settings.js',
   'live-video-quick.js', 'live-video-quick-view.js', 'live-video-quick-media.js',
   'live-video-workflow.js', 'live-video-director.js', 'live-video-director-view.js', 'live-video-director-plan.js',
   'live-rights.js', 'live-skills.js', 'live-copy-review.js', 'live-copy-drafts.js', 'live-files.js', 'live-media.js', 'live-media-controls.js', 'live-image-presets.js',

@@ -7,6 +7,7 @@ import { describeError } from '../studio-errors.js';
 import { field, generationModeTabs, h, modelLabel, path, select } from '../live-ui.js';
 import { onModelAdded } from '../workspace-updates.js';
 import { mediaSkillButton, openMediaSkillCall } from '../media-skill-call.js';
+import { productionGuide } from '../production-guide.js';
 
 const options = values => values.map(value => [value, value]);
 const group = (label, contents) => '<fieldset><legend>' + h(label) + '</legend>' + contents + '</fieldset>';
@@ -64,7 +65,7 @@ export function imageGenerationForm(wallet, capability, mode, planning, models) 
     '" aria-label="' + (agent ? 'Agent 生图' : advanced ? '高级模式' : '快速生成主图') + '">' +
     '<div class="quick-image-config">' + group('生成模式', modes) +
     '<div class="live-row image-skill-actions">' + mediaSkillButton('image') + '<a data-skill-receipt hidden>查看技能任务</a></div>' +
-    (advanced ? advancedPromptField() : notes) + references + (advanced ? '' : quickTargets()) +
+    (advanced ? advancedPromptField() : notes) + productionGuide('image',mode) + references + (advanced ? '' : quickTargets()) +
     group('图片尺寸', quickChoices('size', sizePresets) + custom) +
     group('生图质量', quality) + group('生成数量', quickChoices('quantity', quantities)) + (advanced ? '' : quickStyles(agent)) + '</div>' +
     '<footer class="quick-image-footer"><div class="quick-model-row"><a href="#account" class="smallbtn" data-quick-wallet>可用 ' +

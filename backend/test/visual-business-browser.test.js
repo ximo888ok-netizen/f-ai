@@ -91,7 +91,8 @@ test('a completed brief makes the image or video submit button the primary actio
     for (const style of ['glass', 'pro']) {
       await appearance(page, style);
       assert.deepEqual(await inspect(page, [[submit, 'background-color', '--action-strong'],
-        [submit, 'color', '--on-action-strong'], ['[data-dual-next]', 'background-color', '--surface-card']]), []);
+        [submit, 'color', '--on-action-strong']]), []);
+      assert.equal(await page.locator('[data-dual-next]').count(),0);
       if (snapshots) await page.screenshot({ path: join(snapshots, [kind, style, 'ready.png'].join('-')) });
     }
   }

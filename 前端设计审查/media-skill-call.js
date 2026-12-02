@@ -34,14 +34,20 @@ export async function openMediaSkillCall(ctx, trigger, kind, options) {
   const lifetime = new AbortController();
   const active = () => ctx.active() && dialog.open && !lifetime.signal.aborted;
   const dispose = () => {
+    if (lifetime.signal.aborted) return;
     lifetime.abort();
     dialog.remove();
     if (ctx.active() && trigger.isConnected) trigger.focus();
   };
   ctx.signal.addEventListener('abort', dispose, {once:true, signal:lifetime.signal});
   dialog.addEventListener('close', dispose, {once:true});
-  dialog.addEventListener('cancel', event => { if (close.disabled) event.preventDefault(); });
-  close.onclick = () => dialog.close();
+  function closeDialog() {
+    if (close.disabled) return;
+    dialog.close();
+    dispose();
+  }
+  dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(); });
+  close.onclick = closeDialog;
   main.append(dialog);
   dialog.showModal();
   const local = {...ctx, active, signal:lifetime.signal, html:html => { if (active()) body.innerHTML = html; }};

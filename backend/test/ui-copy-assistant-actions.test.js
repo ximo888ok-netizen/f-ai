@@ -5,6 +5,50 @@ import { createStudioFixture } from '../test-support/ui-actions.js';
 
 const options={skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:160000};
 
+test('production desks have one brief and home runs media skills only through its context picker',options,async t=>{
+  const {page,open,read}=await createStudioFixture(t);
+  await open('chat/new','.agent-home');
+  const view=page.locator('.agent-home'),add=view.getByRole('button',{name:'添加上下文',exact:true});
+  assert.equal(await view.locator('.agent-bar-end [data-image-skill-call],.agent-bar-end [data-video-skill-call]').count(),0);
+  const input=view.locator('textarea').first();
+  await input.fill('保留这一条商品拍摄要求');
+  for(const [kind,label] of [['image','图片'],['video','视频']]){
+    await add.press('Enter');
+    const picker=view.locator('#composer-context');
+    await picker.getByRole('button',{name:'技能',exact:true}).press('Enter');
+    await picker.getByRole('button',{name:'商品'+label+'技能',exact:true}).press('Enter');
+    const dialog=page.getByRole('dialog',{name:'调用'+label+'技能'});
+    await dialog.locator('[data-select]').first().waitFor();
+    assert.equal(await dialog.locator('[data-select]').count(),(await read('/v1/media-skills/'+kind)).items.length);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await input.inputValue(),'保留这一条商品拍摄要求');
+    assert.ok(await add.evaluate(el=>document.activeElement===el));
+  }
+  assert.equal((await read('/v1/tasks')).items.length,0);
+  for(const [route,selector] of [
+    ['desk/image','.quick-image-form'],['desk/image/advanced','.quick-image-form'],['desk/image/agent','.quick-image-form'],
+    ['desk/video','.video-composer'],['desk/video/quick','.video-quick-form'],['desk/video/director','.video-quick-form']]){
+    const form=page.locator(selector);
+    await open(route,form);
+    assert.equal(await page.locator('#main [data-dual-prompt],#main [data-dual-next]').count(),0);
+    assert.equal(await page.locator('#main textarea:visible:not([readonly])').count(),1,route);
+    assert.equal(await page.locator('#main [data-image-skill-call],#main [data-video-skill-call]').count(),1,route);
+    const note=form.locator('textarea[name=notes], textarea[name=prompt]');
+    await note.fill('只编辑本模式的原生输入');
+    const guide=form.locator('[data-production-guide]');
+    assert.equal(await guide.getAttribute('open'),null);
+    await guide.locator('summary').click();
+    assert.equal(await guide.locator('[type=submit]').count(),0);
+    const chip=guide.locator('[data-phrase]').first();
+    await chip.click();
+    const amended='只编辑本模式的原生输入；'+await chip.getAttribute('data-phrase');
+    assert.equal(await note.inputValue(),amended);
+    await chip.click();
+    assert.equal(await note.inputValue(),amended);
+  }
+});
+
 test('assistant starter buttons, attachment picker, crop and explicit draft confirmation',options,async t=>{
   const {page,open,act,read}=await createStudioFixture(t);
   await open('chat/new','.agent-starters');
@@ -33,10 +77,11 @@ test('assistant starter buttons, attachment picker, crop and explicit draft conf
     const [response]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/v1/assets') && r.request().method()==='POST'),
       chooser.setFiles({name:'合成参考.png',mimeType:'image/png',buffer:png})]);
     assert.equal(response.status(),201);
-    await page.locator('.agent-attach:visible').waitFor();
+    await page.locator('.composer-references [data-remove-ref]').filter({hasText:'合成参考.png'}).waitFor();
+    assert.equal(await page.locator('.agent-attach').count(),0);
   };
   await upload(page.locator('[data-upload-main]'));
-  await page.locator('.agent-attach').click();
+  await page.locator('.composer-references [data-remove-ref]').filter({hasText:'合成参考.png'}).click();
   await page.locator('.composer-add').click();
   await page.getByRole('button',{name:'@引用文件',exact:true}).click();
   await upload(page.locator('[data-context-upload]'));
@@ -65,7 +110,7 @@ test('assistant starter buttons, attachment picker, crop and explicit draft conf
   await page.locator('.agent-log').getByText('草稿已保存到当前工作区。',{exact:true}).last().waitFor();
 });
 
-test('six onboarding confirmations persist individually and reset; image and video workflow control pairs',options,async t=>{
+test('six onboarding confirmations persist individually and reset',options,async t=>{
   const {page,open,act,read}=await createStudioFixture(t);
   await open('desk/operations',page.getByText(/上新操作清单/).first());
   for (const next of [1,2,3,4,5,6,0]) {
@@ -75,33 +120,6 @@ test('six onboarding confirmations persist individually and reset; image and vid
     await act('上新清单步骤 '+next,control,{method:'PATCH',path:'/v1/settings'});
     assert.equal((await read('/v1/settings')).preferences.onboardingStep,next);
   }
-  for (const route of ['desk/image','desk/image/advanced','desk/image/agent','desk/video','desk/video/quick','desk/video/director']) {
-    const panel=page.locator('[data-dual-workflow]');
-    await open(route,panel);
-    await panel.locator('[data-dual-mode=chat]').click();
-    const text='合成要求 '+route;
-    await panel.locator('[data-dual-prompt]').fill(text);
-    for (const chip of await panel.locator('[data-dual-chip]').all()) {
-      await chip.click();
-      assert.ok((await panel.locator('[data-dual-prompt]').inputValue()).includes(await chip.getAttribute('data-dual-chip')));
-    }
-    await panel.locator('[data-dual-apply]').click();
-    const target=page.locator('.quick-image-form textarea[name=prompt],.quick-image-form textarea[name=notes],.video-composer textarea[name=prompt],.video-quick-form textarea[name=notes],[data-skill-run] textarea[name=prompt]').first();
-    if(await target.count()) assert.ok((await target.inputValue()).startsWith(text),route);
-    else assert.equal(await panel.locator('[data-dual-status]').innerText(),'当前工具无需填写创作要求。');
-    await panel.locator('[data-dual-mode=flow]').click();
-    const steps=panel.locator('[data-dual-step]');
-    for (const [i,item] of (await steps.all()).entries()) {
-      await item.click();
-      assert.match(await panel.locator('[data-dual-step-desc]').innerText(),new RegExp('步骤 '+(i+1)+'/'));
-    }
-    await panel.locator('[data-dual-prev]').click();
-    const next=panel.locator('[data-dual-next]');
-    await next.click();
-    assert.equal(await steps.last().getAttribute('aria-current'),'step');
-    if(route.startsWith('desk/video')) assert.equal(await next.isDisabled(),true,route);
-    else await next.click();
-  }
-  await open('desk/video/skills','[data-skill-list]');
-  assert.equal(await page.locator('[data-dual-workflow]').count(),0);
+  await open('desk/copywriting','#main .desk-extra');
+  assert.equal(await page.locator('#main a[href="#create/copywriting/copywriting.generate"]').count(),1);
 });

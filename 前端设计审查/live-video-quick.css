@@ -98,5 +98,5 @@
 .video-quick-result .smallbtn { justify-self: start; }
 
 @media (min-width: 881px) {
-  .video-quick-form { max-block-size: clamp(22rem, calc(100dvh - 24rem), 45rem); }
+  .video-quick-form { max-block-size: clamp(22rem, calc(100dvh - 16rem), 51rem); }
 }

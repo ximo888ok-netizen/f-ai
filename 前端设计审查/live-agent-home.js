@@ -49,7 +49,7 @@ export async function agentHome(ctx) {
   standby(ctx.signal).moveTo(view.querySelector('.agent-title-orb'),24);
   const idleOrb=standby(ctx.signal);
   const controls=bindAgentControls(view,ctx,{
-    onUpload:upload,onText:attachFile,onImage:image=>addImage(image,'素材库'),onAdd:addReferenceEntry,onEnhance:enhance,
+    onUpload:upload,onText:attachFile,onImage:image=>addImage(image,'素材库'),onAdd:addReferenceEntry,onEnhance:enhance,onMediaSkill:callSkill,
     onRemove(index){thread.references.splice(index,1);sync();input.focus();},
   });
 
@@ -338,7 +338,6 @@ export async function agentHome(ctx) {
     const button=event.target.closest('[data-prompt]');
     if(event.target.closest('[data-tool-action]'))return;
     if(event.target.closest('[data-upload-main]')){if(!busy)view.querySelector('.composer-file').click();return;}
-    if(event.target.closest('.agent-attach')){if(!busy){const index=thread.references.findLastIndex(r=>r.kind==='image');if(index>=0)thread.references.splice(index,1);sync();}return;}
     if(button)void submit(button.dataset.prompt);
   });
   reset.addEventListener('click',()=>{
@@ -361,8 +360,9 @@ export async function agentHome(ctx) {
   });
   loadThread();
   function callSkill(kind,preferred) {
+    if(busy || !ctx.active())return;
     const target=thread;
-    const trigger=view.querySelector('[data-'+kind+'-skill-call]');
+    const trigger=view.querySelector('.composer-add');
     return openMediaSkillCall(ctx,trigger,kind,{preferred,
       initial:{prompt:input.value,assetIds:target.references.filter(ref=>ref.kind==='image').map(ref=>ref.id)},
       async onSubmitted(task,skill) {
@@ -378,7 +378,6 @@ export async function agentHome(ctx) {
       }});
   }
   for(const kind of ['image','video']){
-    view.querySelector('[data-'+kind+'-skill-call]').onclick=()=>void callSkill(kind);
     if(ctx.args[0]===kind+'-skill' && ctx.args[1]) {
       history.replaceState(history.state,'','#chat');
       void callSkill(kind,ctx.args[1]);
