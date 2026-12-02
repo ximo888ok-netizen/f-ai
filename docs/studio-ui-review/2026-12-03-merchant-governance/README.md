@@ -1,5 +1,7 @@
 # 商家后台治理交接
 
+桌面测试请下载 Windows 安装包。独立部署后端请下载 Windows x64 离线包，包内附归档和发布清单的 SHA-256。二者均构建自 `509a272`。[桌面安装包](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46959348085/artifacts/15646334484) · [离线后端包](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46963740704/artifacts/15652798857) · [部署与恢复手册](../../../backend/DEPLOYMENT.md)
+
 ## 从哪里开始
 
 企业所有者或管理员直接打开 `/merchant`。空地址进入当前企业总览，未知地址显示返回总览操作。23 个商家根路由继续可用。独立平台入口为 `/platform`，持有平台授权的账号也可以从 `/merchant#platform/overview` 进入平台范围。
@@ -55,11 +57,24 @@ node test-support/run-postgres-suite.mjs test/merchant-resource-audit.test.js
 
 本轮模型调用、飞书回复、WebDAV 与店铺业务验证使用隔离绑定。生产供应商扣费、对外发信及真实店铺操作需在接手方指定的租户、收件目标与额度内另行验收。完整图文审核、企业共享素材库、OCR／向量检索、代成员修改计划和零中断凭据多版本轮换属于原方案明确另行立项的范围。
 
+### 接手方的真实环境验收
+
+| 需要指定的资源 | 可验收的结果 |
+| --- | --- |
+| 企业、已授权模型及单次费用上限 | 从工作台提交一项明确获准的任务，在同一企业核对任务编号、成品和一次结算。 |
+| 飞书测试接收目标 | 向指定目标投递一条可识别的测试消息，同时核对接收端和应用投递记录。 |
+| WebDAV 测试目录与已知样本 | 从该连接读取指定样本，核对内容与所属企业。需要验证写入时另行明确允许的目录和操作。 |
+| 已授权店铺与只读查询范围 | 从对应企业读取指定商品或店铺信息，并与商家侧记录比对。 |
+
 ## 发布证据
 
 完整 CI 在 PGlite 和独立 PostgreSQL 下分别运行核心、商家与平台、目录与媒体、导航与文案四组测试。每组要求全部通过且零跳过。PostgreSQL 的核心组另执行源码部署与空目标库恢复；主分支额外构建可离线部署的 Windows 后端包。[主分支回归与后端包](https://github.com/ximo888ok-netizen/f-ai/actions/workflows/backend-full.yml?query=branch%3Amain)
 
+合入前的提交 `509a272` 在两种数据库上各通过 544 项测试，每种均为核心 365、商家与平台 27、目录与媒体 138、导航与文案 14，合计 1,088 次通过，零失败、零跳过。本机也用这份提交构建 Windows 离线后端，完成 45 项迁移、数据库切换、控制库和独立租户库恢复，以及保留音轨的视频导出。[合入前完整运行](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46959209511) · [各组实际计数](candidate-ci.json) · [本机离线部署与恢复](deployment-results.json)
+
+同一提交推送至主分支后，八组回归再度全部通过，1,088 次通过、零跳过。第九个作业在 Windows 宿主构建离线后端，用该归档完成部署和数据恢复后上传构件。GitHub 上的离线后端包保留至北京时间 2027 年 1 月 2 日。[主分支九项作业](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46963740704) · [主分支逐组结果](main-ci.json)
+
 - 应用提交 `a5cbb74403b8f6f9531fdfb6ea626c078c208d6e` 在本机常规 Node 套件中有 405 项，275 项通过，0 项失败，130 项按环境跳过。另启用实际 Chromium，针对成员选择、目录、权限、模型同步、双端联动和布局执行专项。[专项结果](test-results.json)
 - 真 PostgreSQL 17.12 复核了邀请、项目与功能试用的竞争，控制库与独立租户库中的成员停用顺序，以及普通、定时、三阶段语音任务与密钥轮换的竞争。资源审计覆写故障时，业务数据与事件一起回滚。发布部署演练实际运行了程序、PG 工具、控制库及租户库切换、备份和空目标库恢复。[部署演练](deployment-results.json)
-- 桌面安装包的应用提交为 `a5cbb74403b8f6f9531fdfb6ea626c078c208d6e`。全新 Windows Server 2022 宿主已执行静默安装、原生 WebView2 首次启动、重启后持久化回读、卸载及数据保留。可登录 GitHub，在此运行的 Artifacts 区下载 Windows 安装包并核对随附校验文件。此包的 SHA-256 为 `084423711f2e7a678a693bf9eb4f4c12743aaa8e597b359c671d57dcaae696f2`。[Windows 运行与安装包](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46954109175) · [原生生命周期证据](windows-native-lifecycle.json)
-- 本机从同一应用提交独立打包，EXE 的 SHA-256 为 `962bff31529b60fc79c173e6df339b1f7c36dc20b2c30e7f562b81b57f3fecef`。解包后逐个比对 9,124 个文件，在随机回环端口验证了会话、重启回读、后台权限与凭据操作。[本机安装包验证记录](installer-smoke.json)
+- 交接用 Windows 安装包构建自提交 `509a2722c05e285cea46261cb5bbfd2b8ea64263`。全新 Windows Server 2022 宿主已执行静默安装、原生 WebView2 首次启动、重启后持久化回读、卸载及数据保留。本机下载同一构件，核对了 ZIP、随附的 EXE 校验文件和原生测试实际使用的 EXE 哈希。内含 `F-AI-Studio-Setup-x64.exe`，SHA-256 为 `b5dea4c8a168948097bc7b1995e2a9e12c02cfff3822f678303030481d21ad79`。GitHub 登录后可下载，构件保留至北京时间 2027 年 3 月 3 日。[下载 Windows 安装包](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46959348085/artifacts/15646334484) · [Windows 运行记录](https://github.com/ximo888ok-netizen/f-ai/actions/runs/46959348085) · [原生生命周期证据](windows-native-lifecycle.json)
+- 本机另从应用提交 `a5cbb74` 独立打包，EXE 的 SHA-256 为 `962bff31529b60fc79c173e6df339b1f7c36dc20b2c30e7f562b81b57f3fecef`。解包后逐个比对 9,124 个文件，在随机回环端口验证了会话、重启回读、后台权限与凭据操作。该提交与交接包之间的差异限于测试和文档。[本机安装包验证记录](installer-smoke.json)

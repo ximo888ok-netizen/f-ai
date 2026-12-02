@@ -19,5 +19,24 @@
   },
   "restoration": "passed",
   "packagedAppRevision": "a5cbb74403b8f6f9531fdfb6ea626c078c208d6e",
-  "comparedPackageFiles": 9124
+  "comparedPackageFiles": 9124,
+  "windowsOfflineDeployment": {
+    "revision": "509a2722c05e285cea46261cb5bbfd2b8ea64263",
+    "sha256": "e478ae17bb47176c793d428d2ce30308b12291166812fdf23fee37f99fb550fc",
+    "manifestSha256": "b131830c129baf4ce840d203d432b5df1b77e9abcfc428d786890e55ef09839a",
+    "packagedVideoExport": "passed",
+    "frames": 48,
+    "aacPacketsPreserved": true,
+    "migrations": 45,
+    "cutover": "passed",
+    "platformAssetBytes": 10485760,
+    "seriesPresetRestored": true,
+    "checkedDirectories": 4,
+    "credentialRotation": "passed",
+    "logSecretMatches": 0,
+    "restoredDatabases": [
+      "control",
+      "tenant:qa"
+    ]
+  }
 }

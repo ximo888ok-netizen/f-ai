@@ -1,6 +1,6 @@
 {
-  "sourceCommit": "a5cbb74403b8f6f9531fdfb6ea626c078c208d6e",
-  "runnerImage": "20261129.381.1",
+  "sourceCommit": "509a2722c05e285cea46261cb5bbfd2b8ea64263",
+  "runnerImage": "20261123.376.1",
   "runnerOS": "Microsoft Windows NT 10.0.20348.0",
   "phases": {
     "preflight": "passed",
@@ -9,6 +9,6 @@
     "persistence": "passed",
     "uninstall": "passed"
   },
-  "installerSha256": "084423711f2e7a678a693bf9eb4f4c12743aaa8e597b359c671d57dcaae696f2",
+  "installerSha256": "b5dea4c8a168948097bc7b1995e2a9e12c02cfff3822f678303030481d21ad79",
   "webViewVersion": "131.0.2903.86"
 }
