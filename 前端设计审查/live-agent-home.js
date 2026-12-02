@@ -1,28 +1,19 @@
-import { studioIcon } from './studio-icons.js';
-import { confirmDialog, h } from './live-ui.js';
+import { confirmDialog } from './live-ui.js';
 import { describeError } from './studio-errors.js';
-import { agentControls, bindAgentControls } from './live-agent-controls.js';
+import { mountAgentComposer, bindAgentControls } from './live-agent-controls.js';
 import { addReference } from './live-agent-sources.js';
 import { referencedChat } from './live-agent-model.js';
 import { uploadMedia } from './live-files.js';
 import { createAgentStore, newAgentThread } from './live-agent-store.js';
 import { pendingShortcut } from './live-agent-dialogue.js';
 import { createAgentTools, registerAgentImage } from './live-agent-actions.js';
-import { mountAgentToolCard } from './live-agent-tool-ui.js';
-import { agentStepKey, runTurn } from './live-agent-loop.js';
-import { agentMessage, paintAgentResult } from './live-agent-render.js';
+import { runTurn } from './live-agent-loop.js';
+import { agentMessage, createAgentCardRenderer, paintAgentResult } from './live-agent-render.js';
 import { standby } from './live-agent-thinking.js';
-import { mediaImageArgs, mediaRequestKind, openMediaVideo } from './live-agent-media.js';
-import { mountMediaPicker } from './live-agent-media-picker.js';
+import { mediaRequestKind } from './live-agent-media.js';
 import { readAgentFile } from './live-agent-file.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
 import { openMediaSkillCall } from './media-skill-call.js';
-
-const starters=[
-  ['生成图片', '我想生成图片', 'image'], ['生成视频', '我想生成视频', 'video'],
-  ['查商品', '查看我的商品', 'products'], ['建拼多多草稿', '新建商品草稿', 'copywriting'],
-  ['做方形主图', '做方形主图', 'image'], ['看最近任务', '查看最近任务', 'tasks'],
-];
 
 function storedReference(ref) {
   const {kind,id,name,baseId,content,excerpted}=ref;
@@ -53,18 +44,7 @@ export async function agentHome(ctx) {
   } else thread=await store.initial();
   if(!ctx.active())return;
 
-  const layout=document.querySelector('#chat-template').content.cloneNode(true);
-  layout.querySelector('.agent-starters').innerHTML=starters.map(([label,prompt,icon])=>
-    '<button class="skill-pill" type="button" data-prompt="'+h(prompt)+'">'+studioIcon(icon)+h(label)+'</button>').join('');
-  (layout.querySelector('.glow-body') ?? layout.querySelector('form')).insertAdjacentHTML('beforeend',agentControls());
-  layout.querySelector('.agent-bar-end').insertAdjacentHTML('beforeend',
-    '<button type="button" class="smallbtn agent-stop" title="停止接收，已提交的模型任务仍可能继续并计费" hidden>停止</button>');
-  ctx.html(layout.firstElementChild.outerHTML);
-  const view=document.querySelector('.agent-home');
-  const log=view.querySelector('.agent-log'), form=view.querySelector('form'), input=form.querySelector('textarea');
-  const send=form.querySelector('.agent-send'), stop=form.querySelector('.agent-stop'), status=view.querySelector('.agent-status');
-  const reset=view.querySelector('.agent-new'), historyPanel=view.querySelector('.agent-history');
-  const defaultPlaceholder=input.placeholder;
+  const {view, log, form, input, send, stop, status, reset, historyPanel, syncControls} = mountAgentComposer(ctx, remember);
   const shown=new Map(), sources=new Map(), pendingPatches=new Map();
   standby(ctx.signal).moveTo(view.querySelector('.agent-title-orb'),24);
   const idleOrb=standby(ctx.signal);
@@ -73,35 +53,13 @@ export async function agentHome(ctx) {
     onRemove(index){thread.references.splice(index,1);sync();input.focus();},
   });
 
-  function sync() {
-    const active=thread.messages.length>0 || running!==null;
-    view.classList.toggle('in-chat',active);
-    view.querySelector('[data-agent-heading-label]').textContent=active?'工作台助手':'寰球 AI，我帮你';
-    view.querySelector('[data-chat-scope]').textContent=ctx.workspace.name+' · '+(thread.knowledgeBase?.name ?? '电商 AI 助手');
-    view.querySelector('.agent-starters').hidden=active;
-    reset.hidden=!active;
-    reset.disabled=busy;
-    historyPanel.hidden=!remember || !entries.length;
-    historyPanel.disabled=busy;
-    historyPanel.value=entries.some(item=>item.id===thread.id)?thread.id:'';
-    input.placeholder=active?'继续输入消息…':defaultPlaceholder;
-    send.disabled=busy || !input.value.trim();
-    stop.hidden=!running || running.controller.signal.aborted;
-    const quick=pendingShortcut(thread);
-    const next=view.querySelector('.agent-next');
-    const choices=quick?.choices?.map((picture,i)=>['第'+(i+1)+'张',(i+1)+' · '+picture.name]) ?? [];
-    if(quick?.choices && !choices.length)choices.push(['选择主图','重新选择素材']);
-    if(quick?.selected)choices.push(['更换主图','更换主图']);
-    if(quick)choices.push(['取消','取消']);
-    next.hidden=!quick;
-    next.innerHTML=(quick?.choices?.length===0?'<button type="button" class="smallbtn" data-upload-main>上传主图</button>':'')+
-      choices.map(([value,name])=>'<button type="button" class="smallbtn" data-prompt="'+h(value)+'">'+h(name)+'</button>').join('');
-    const attached=thread.references.findLast(r=>r.kind==='image');
-    const attachment=view.querySelector('.agent-attach');
-    attachment.hidden=!attached;attachment.querySelector('.agent-attachment-name').textContent=attached?.name ?? '';
-    controls.busy(busy);
-    controls.references(thread.references.map(ref=>({...ref,name:ref.name+(ref.excerpted?' · 已节选':'')})));
-  }
+  const mountCards = createAgentCardRenderer(ctx, {
+    currentThread: () => thread, store, patchEntry, shown, renderMessage, refreshActions,
+    usePicture(picture) { addImage(picture, picture.source); input.focus(); },
+    reportError(error) { status.textContent = describeError(error); },
+  });
+
+  function sync() { syncControls(thread, entries, busy, running, controls); }
 
   async function refreshHistory() {
     const token=++historyEpoch;
@@ -133,75 +91,6 @@ export async function agentHome(ctx) {
     keepNearEnd(log,()=>log.append(display.element));
     if(!live)mountCards(target,message,display);
     return display;
-  }
-
-  function mountCards(target,message,display,autoOpen=false) {
-    const tools=createAgentTools(ctx,target);
-    const guide=message.content.mediaGuide;
-    if(guide) {
-      const user=target.messages.find(entry=>entry.requestId===message.content.replyTo);
-      const brief=user?.content.text ?? '';
-      const pictures=new Map((user?.content.pictures ?? []).map(pic=>[pic.id,pic]));
-      for(const match of brief.matchAll(/图[1-9]\d*/gu)) {
-        const pic=target.pictures.find(item=>item.ref===match[0]);
-        if(pic)pictures.set(pic.id,pic);
-      }
-      if(!pictures.size && /这张|上张|上一张|刚才的图/u.test(brief) && target.pictures.length) {
-        const pic=target.pictures.at(-1);pictures.set(pic.id,pic);
-      }
-      const refs=[...pictures.values()];
-      const video=()=>openMediaVideo(ctx,message.requestId,message.content.mediaGuide.selected.prompt,refs.at(-1));
-      mountMediaPicker(display.cards,{ctx,guide,brief,autoOpen,onVideo:video,async onSelect(selected){
-        if(!ctx.active() || target!==thread)throw new Error('请回到原来的对话选择。');
-        let card;
-        if(guide.kind==='image'){
-          const key=await agentStepKey(message.requestId,'chosen-image');
-          const args={...mediaImageArgs(brief,selected.prompt,refs),...guide.imageSettings,prompt:selected.prompt};
-          card=(await tools.perform({id:key,name:'generate_image',arguments:JSON.stringify(args)},key)).card;
-        }
-        await patchEntry(target,message,current=>{
-          if(current.mediaGuide?.selected || current.mediaGuide?.kind!==guide.kind)throw new Error('这组创作方向已变更，请重新打开对话。');
-          return {...current,mediaGuide:{...current.mediaGuide,selected},text:'已选择'+selected.label+'。'+
-            (guide.kind==='image'?'确认下方方案后生成图片。':'可在视频生成页调整参数并确认生成。'),
-            cards:card?[...(current.cards ?? []),card]:current.cards};
-        });
-        if(!ctx.active() || thread!==target)return;
-        paintAgentResult(display.element,message.content);
-        display.cards.replaceChildren();
-        mountCards(target,message,display);
-        if(guide.kind==='video')video();
-      }});
-    }
-    for(const card of message.content.cards ?? []) {
-      const slot=display.cards.appendChild(document.createElement('div'));
-      mountAgentToolCard(slot,{
-        ctx,tools,card,
-        change:next=>patchEntry(target,message,content=>{
-          if(!content.cards?.some(value=>value.id===next.id))throw new Error('这张确认卡片已失效，请重新提出操作。');
-          return {...content,cards:content.cards.map(value=>value.id===next.id?next:value)};
-        }),
-        async onResult(outcome,operation) {
-          const key=await agentStepKey('tool-result/'+operation.id,operation.outcome?.undo ? 'saved' : operation.status);
-          if(target.messages.some(entry=>entry.requestId===key))return;
-          const entry=await store.append(target,'tool',{
-            text:outcome.text || '操作已完成。',items:outcome.items ?? [],pictures:outcome.pictures ?? [],
-          },key);
-          if(ctx.active() && thread===target && !shown.has(entry.requestId))renderMessage(target,entry);
-        },
-        onUse(picture){if(thread===target){addImage(picture,picture.source);input.focus();}},
-        onDraft(picture){if(thread===target)void createDraftCard(target,picture);},
-      });
-    }
-  }
-
-  async function createDraftCard(target,picture) {
-    try {
-      const tools=createAgentTools(ctx,target);
-      const outcome=await tools.perform({id:crypto.randomUUID(),name:'create_listing_draft',
-        arguments:JSON.stringify({title:picture.name.replace(/\.[^.]+$/,'').slice(0,200),image:picture.ref})});
-      const message=await store.append(target,'assistant',{text:'可编辑标题并确认保存为商品草稿。',cards:[outcome.card]});
-      if(ctx.active() && thread===target){renderMessage(target,message);refreshActions();}
-    } catch(error){if(ctx.active())status.textContent=describeError(error);}
   }
 
   function refreshActions() {

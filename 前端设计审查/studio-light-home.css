@@ -1,0 +1,318 @@
+/* Studio shell. Each interactive surface keeps its own focus and selected state. */
+.app-shell :is(.titlebar, .sidebar) {
+  border: 1px solid var(--line-1);
+  border-radius: 14px !important;
+  box-shadow: var(--elev-1) !important;
+}
+.app-shell :is(.titlebar, .sidebar)::after { content: none; }
+.titlebar .brand-mark { gap: 8px; }
+.titlebar .brand-mark span { color: var(--ink-1); font: 600 15px/20px var(--font-display); }
+.titlebar #studioMenu { background: transparent; border-color: transparent; box-shadow: none; }
+.titlebar #studioMenu:hover { background: var(--surface-sunken); }
+.titlebar .stage-switcher {
+  border: 1px solid var(--line-1);
+  border-radius: 11px;
+  background: var(--surface-sunken) !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+.titlebar .switcher-thumb {
+  background: var(--surface-card);
+  border: 1px solid var(--line-1);
+  border-radius: 8px;
+  box-shadow: var(--elev-1);
+  backdrop-filter: none;
+}
+.titlebar .switcher-btn svg { width: 14px; height: 14px; }
+.titlebar .credit-pill {
+  color: var(--ink-2);
+  background: var(--surface-card) !important;
+  border: 1px solid var(--line-1);
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+.titlebar .credit-dot { background: var(--warm); box-shadow: none; }
+.titlebar #topCreditText { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.app-shell .sidebar { padding: 12px 10px 9px; }
+.sidebar .nav-list { gap: 3px; }
+.app-shell .sidebar .nav-item {
+  min-height: 38px;
+  padding: 6px 12px;
+  gap: 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 20px;
+}
+.sidebar .nav-item > svg { color: var(--ink-3); width: 16px; height: 16px; opacity: 1; }
+.app-shell .sidebar .nav-item:is(:hover, [aria-current="page"]) { color: var(--ink-1); background: var(--surface-card); }
+.sidebar .nav-item[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  width: 2px;
+  height: 16px;
+  background: var(--warm);
+  border-radius: 2px;
+}
+.sidebar .nav-item[aria-current="page"] > svg { color: var(--warm); }
+.app-shell .sidebar .nav-item[data-nav="chat"] {
+  min-height: 40px;
+  margin-bottom: 5px;
+  border-color: color-mix(in srgb, var(--brand) 22%, transparent);
+  border-radius: 10px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  box-shadow: none;
+}
+.sidebar .nav-item[data-nav="chat"] > svg { color: var(--brand); }
+:root[data-style="pro"][data-material="gray"] .sidebar .nav-item[data-nav="chat"] { color: var(--brand-hover); }
+.sidebar :is(.nav-section-label, .recent-item) { color: var(--ink-3); font-size: 12px; }
+.sidebar :is(.nav-section-label .tabular, kbd) {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--surface-sunken);
+  color: var(--ink-3);
+  font: 500 11px/17px var(--font-mono);
+}
+.app-shell .sidebar .find-entry { margin-top: 22px; justify-content: start; }
+.sidebar .find-entry kbd { margin-inline-start: auto; }
+.sidebar .find-entry::after {
+  content: "";
+  position: absolute;
+  inset: -9px 0 auto;
+  border-block-start: 1px solid var(--line-1);
+}
+.titlebar #connection { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.titlebar #connection::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.titlebar #connection[data-connected="yes"]::before { background: var(--ok); }
+.sidebar .nav-pill { border: 1px solid var(--line-1); background: transparent; color: var(--ink-3); }
+.sidebar .sidebar-footer > .nav-item { font-size: 12px; }
+.sidebar-footer #profile {
+  min-height: 52px;
+  padding: 8px 9px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-card) !important;
+  background: var(--surface-card) !important;
+  box-shadow: none !important;
+}
+#profile .account-avatar {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--warm-ink);
+  background: var(--warm-soft);
+  box-shadow: none;
+  font-size: 15px;
+}
+#profile .account-name { color: var(--ink-1); font-size: 13px; font-weight: 500; }
+#profile :is(.account-sub, svg) { color: var(--ink-3) !important; font-size: 12px; }
+
+/* The same Möbius mark anchors the toolbar and the larger welcome heading. */
+:root[data-style] .app-shell :is(.brand-orb, .ai-orb-logo) {
+  --orb-cool: color-mix(in srgb, var(--brand) 44%, white);
+  --orb-warm: color-mix(in srgb, var(--warm) 46%, white);
+  border: 1px solid color-mix(in srgb, var(--brand) 24%, transparent);
+  border-radius: 50% !important;
+  background: radial-gradient(ellipse at 28% 14%, white 3%, transparent 44%),
+    conic-gradient(from 20deg, white, var(--orb-cool) 19%, white 33%, var(--orb-cool) 47%, var(--orb-warm) 66%, white 85%);
+  box-shadow: inset 0 1px 2px white, var(--elev-2) !important;
+  backdrop-filter: none;
+}
+#chatStage:not(.in-chat) {
+  width: min(100%, 800px);
+  align-items: stretch;
+  justify-content: start;
+  padding: clamp(40px, 10vh, 120px) 0 25px;
+}
+#chatStage:not(.in-chat) .agent-heading {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 0;
+  justify-items: start;
+  justify-content: stretch;
+  text-align: start;
+  margin: 0 0 25px;
+}
+#chatStage:not(.in-chat) .agent-heading::before {
+  content: "";
+  position: absolute;
+  inset: -85px auto auto -60px;
+  z-index: -1;
+  width: min(34rem, 100%);
+  height: 240px;
+  background: radial-gradient(ellipse closest-side at 36% 50%, color-mix(in srgb, var(--warm) 6%, transparent), transparent);
+  pointer-events: none;
+}
+#chatStage:not(.in-chat) .ai-orb-logo { width: 56px; height: 56px; margin: 0; }
+#chatStage:not(.in-chat) #agent-title { margin: 16px 0 5px; color: var(--ink-1); font: 600 clamp(32px, 2.35vw, 36px)/1.22 var(--font-display); letter-spacing: -.02em; }
+#chatStage:not(.in-chat) .agent-title-orb { display: none; }
+#chatStage [data-chat-scope] { color: var(--ink-2); font-size: 14px; line-height: 22px; }
+#chatStage [data-category="image"] { --category: var(--cat-image); }
+#chatStage [data-category="video"] { --category: var(--cat-video); }
+#chatStage [data-category="product"] { --category: var(--cat-product); }
+#chatStage [data-category="copy"] { --category: var(--cat-copy); }
+#chatStage [data-category="task"] { --category: var(--cat-task); }
+#chatStage .agent-starters { margin: 0 0 16px; gap: 8px; justify-content: start; }
+#chatStage .skill-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  gap: 7px;
+  border: 1px solid var(--line-1);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-card) 72%, transparent);
+  color: var(--ink-2);
+  box-shadow: none;
+  backdrop-filter: none;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+#chatStage .skill-pill svg { width: 15px; height: 15px; color: var(--category, var(--ink-3)); }
+#chatStage :is(.skill-pill, .suggest-card):hover {
+  background: var(--surface-card);
+  color: var(--ink-1);
+  border-color: var(--line-2);
+  transform: translateY(-1px);
+}
+
+/* Native refraction belongs to the single composer face. Popovers remain top-layer surfaces. */
+#chatStage .agent-composer { --pro-r-composer: var(--r-composer); }
+#chatStage .agent-composer .glow-body {
+  min-height: 0;
+  padding: 18px 18px 14px;
+  grid-template-rows: auto auto;
+  gap: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-composer);
+  box-shadow: var(--elev-2);
+}
+:root[data-style="glass"] #chatStage .glow-body {
+  background: var(--studio-float-fill);
+  backdrop-filter: var(--studio-optics);
+}
+#chatStage .agent-composer:focus-within > .glow-body {
+  border-color: color-mix(in srgb, var(--brand) 65%, var(--line-1));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent), var(--elev-3);
+}
+#chatStage .glow-bloom { display: none; }
+#chatStage .glow-rim { opacity: .16; }
+#chatStage .agent-composer textarea {
+  width: 100%;
+  min-height: 72px;
+  padding: 1px 3px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-1);
+  font-size: 15px;
+  line-height: 22px;
+  resize: none;
+}
+#chatStage .agent-composer textarea::placeholder { color: var(--ink-3); opacity: 1; }
+#chatStage.in-chat .agent-composer textarea { min-height: 56px; }
+#chatStage .agent-bar-end { gap: 6px; align-items: center; }
+#chatStage .agent-bar .smallbtn {
+  min-height: 32px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink-2);
+  box-shadow: none;
+  backdrop-filter: none;
+  font-size: 12px;
+  line-height: 18px;
+}
+#chatStage .agent-bar .smallbtn:hover { background: var(--surface-sunken); }
+#chatStage .agent-bar .composer-add { min-width: 32px; width: 32px; padding: 0; background: var(--surface-sunken); }
+#chatStage .composer-enhance svg { color: var(--ai); }
+#chatStage .agent-bar .composer-model { gap: 5px; border-color: var(--line-1); border-radius: 999px; padding: 0 10px; }
+#chatStage .composer-model::before {
+  content: "";
+  width: 6px; height: 6px;
+  flex: none;
+  background: var(--ink-muted);
+  border-radius: 50%;
+}
+#chatStage .composer-model[data-available="true"]::before { background: var(--ok); }
+#main #chatStage .agent-composer .agent-send { border-radius: 50%; }
+#chatStage .agent-send {
+  width: 36px; min-width: 36px; height: 36px; min-height: 36px;
+  padding: 0; border: 0;
+  background: var(--action-strong); color: var(--on-action-strong);
+  box-shadow: none;
+}
+#chatStage .agent-send:not(:disabled):hover { background: var(--action-hover); }
+#chatStage .agent-send:disabled { background: var(--surface-sunken); color: var(--ink-muted); opacity: 1; }
+#chatStage .agent-send svg { width: 18px; height: 18px; }
+#chatStage .agent-status:empty { display: none; }
+#chatStage .suggestions-list { gap: 12px; margin-top: 16px; }
+#main #chatStage .suggest-card {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--surface-card) 70%, transparent);
+  color: var(--ink-1);
+  box-shadow: none;
+  backdrop-filter: none;
+  font-size: 14px; line-height: 22px; font-weight: 500;
+}
+#main #chatStage .suggest-card:hover { background: var(--surface-card); border-color: var(--line-2); }
+#chatStage .suggest-card::before {
+  content: "";
+  position: static;
+  inset: auto;
+  padding: 0;
+  mask: none;
+  width: 2px; height: 18px; flex: none;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--category) 65%, var(--surface-card));
+}
+#chatStage .suggest-card span:last-child { margin-inline-start: auto; color: var(--ink-3); }
+#chatStage .suggest-card:hover span:last-child { color: var(--brand); }
+#chatStage .agent-message { color: var(--ink-1); }
+#chatStage .from-user { border-radius: 14px 14px 4px 14px; background: var(--brand-soft); }
+#chatStage .from-agent { background: transparent; }
+#chatStage :is(.agent-author, .agent-status, .agent-message-actions small) { color: var(--ink-3); font-size: 12px; line-height: 18px; }
+#chatStage .agent-results a { color: var(--ink-1); background: var(--surface-card); border: 1px solid var(--line-1); border-radius: 10px; }
+#chatStage .agent-results a:hover { border-color: var(--line-2); }
+#chatStage .agent-thinking-body li[data-state="failed"] { color: var(--danger); }
+#chatStage .agent-thinking-body li[data-state="running"] { color: var(--ai); }
+:is(#chatStage, #appSidebar) :is(button, a, select):focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+@media (max-width: 650px) {
+  #chatStage:not(.in-chat) { padding-block-start: 32px; }
+  #chatStage .suggestions-list { grid-template-columns: 1fr; }
+  #chatStage .agent-composer .glow-body { padding: 14px 12px; }
+  #chatStage .agent-bar { align-items: end; flex-wrap: nowrap; gap: 6px; }
+  #chatStage .agent-bar-end { flex: 1; min-width: 0; justify-content: end; flex-wrap: wrap; gap: 4px; }
+}
+@media (pointer: coarse) {
+  #chatStage :is(.skill-pill, .agent-bar .smallbtn, .agent-send) { min-height: 44px; }
+  #chatStage :is(.composer-add, .agent-send) { min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #chatStage :is(.skill-pill, .suggest-card):hover { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-style] #chatStage :is(.glow-body, .skill-pill, .suggest-card) { background: var(--surface-card); backdrop-filter: none; }
+  #chatStage .agent-heading::before { display: none; }
+}
+:root[data-desktop-lite] #chatStage .glow-body { backdrop-filter: none; background: var(--surface-card); }
+@media (forced-colors: active) {
+  #chatStage .agent-composer:focus-within > .glow-body { outline: 2px solid Highlight; }
+  .sidebar .nav-item[aria-current="page"]::before, #chatStage .suggest-card::before { background: Highlight; forced-color-adjust: none; }
+}

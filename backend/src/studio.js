@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { notFound } from './http.js';
 
-const styles = ['studio-design-tokens.css', 'studio-business-surfaces.css', 'studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-shell.css',
+const styles = ['studio-design-tokens.css', 'studio-business-surfaces.css', 'studio-light-home.css', 'studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-shell.css',
   'studio-pro-content.css', 'studio-ui-foundation.css', 'studio-shell-feedback.css', 'native-glass-design.css', 'studio-optics.css', 'studio-admin.css', 'library-directory.css', 'knowledge-center.css', 'studio.css', 'creation.css', 'glass.css', 'themes.css', 'theme-palettes.css', 'components.css', 'live.css', 'merchant.css', 'live-depth.css', 'live-spatial.css', 'live-light.css', 'live-agent.css', 'liquid-glass.css', 'liquid-layout.css', 'studio-wallpaper.css', 'workbench-layout.css', 'image-generation/style.css', 'live-video-prompt.css', 'live-video-quick.css', 'live-video-director.css', 'studio-foundation.css', 'studio-entry.css', 'studio-workflows.css', 'dot-matrix-switch.css'];
 const scripts = ['live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
   'studio-nav-labels.js', 'live-nav-index.js', 'live-task-create.js', 'live-task-details.js', 'live-task-records.js',

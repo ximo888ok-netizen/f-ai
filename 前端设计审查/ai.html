@@ -18,8 +18,19 @@
 <link rel="stylesheet" href="/studio/studio-pro-content.css">
 <link rel="stylesheet" href="/studio/studio-shell-feedback.css">
 <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+<link rel="stylesheet" href="/studio/studio-light-home.css">
 </head><body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
     <defs>
+      <linearGradient id="studio-ribbon" x1="19" y1="84" x2="99" y2="33" gradientUnits="userSpaceOnUse">
+        <stop stop-color="var(--warm-ink)"/>
+        <stop offset=".24" stop-color="color-mix(in srgb, var(--warm) 55%, white)"/>
+        <stop offset=".39" stop-color="color-mix(in srgb, var(--warm) 65%, white)"/>
+        <stop offset=".52" stop-color="white"/>
+        <stop offset=".65" stop-color="color-mix(in srgb, var(--brand) 42%, white)"/>
+        <stop offset=".85" stop-color="var(--brand)"/>
+        <stop offset="1" stop-color="var(--line-2)"/>
+      </linearGradient>
+      <path id="studio-ribbon-line" d="M101.8 43.2C102.6 59.5 76.8 84.4 45.2 85.6 27.8 86.2 20.4 74.2 26.8 60.6 34.8 43.8 61.5 35.6 74.8 45.2 83.4 51.4 79.8 70.5 64.2 82.6 50.2 93.4 35.8 88.2 38.4 72.4 41.6 53.2 71.2 31.4 91.6 31.8 98.8 32 101.4 36.8 101.8 43.2Z"/>
       <linearGradient id="mobius-box" x1="0%" y1="0%" x2="100%" y2="100%">
         <stop offset="0%" style="stop-color:var(--logo-box-start)"/>
         <stop offset="100%" style="stop-color:var(--logo-box-end)"/>
@@ -32,6 +43,14 @@
         </feMerge>
       </filter>
     </defs>
+    <symbol id="studio-orb-mark" viewBox="0 0 120 120" fill="none">
+      <g transform="rotate(-8 60 60)">
+        <use href="#studio-ribbon-line" stroke="var(--ink-3)" stroke-opacity=".26" stroke-width="7.5" transform="translate(0 2)"/>
+        <use href="#studio-ribbon-line" stroke="url(#studio-ribbon)" stroke-width="6"/>
+        <use href="#studio-ribbon-line" stroke="white" stroke-opacity=".72" stroke-width="1.15" transform="translate(-.5 -1)"/>
+      </g>
+      <path d="M18 37Q34 6 68 14" fill="none" stroke="white" stroke-opacity=".85" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
     <symbol id="hq-mobius-mark" viewBox="0 0 120 120">
       <rect x="4" y="4" width="112" height="112" rx="28" fill="url(#mobius-box)" style="stroke:var(--logo-box-stroke)" stroke-width="1.6"/>
       <g class="mobius-ribbon">
@@ -62,20 +81,7 @@
         </button>
         <a class="brand-mark" title="工作台" href="#home">
           <div class="brand-orb">
-            <svg class="mobius-svg-root" viewbox="0 0 120 120" aria-hidden="true">
-              <circle class="mobius-ring-halo" cx="60" cy="60" r="46"></circle>
-              <g class="mobius-ribbon">
-                <path d="M89.9,46.6 C90.2,63.5 67.5,85.2 44.3,86.3 C31.2,86.9 28.5,73.4 35.2,63.5 C43.5,51.2 61.8,37.8 77.2,36.3 C85.8,35.5 89.7,40.4 89.9,46.6 Z" fill="none" style="stroke:var(--logo-rim)" stroke-opacity="0.34" stroke-width="1.6"></path>
-                <path d="M101.8,43.2 C102.6,59.5 76.8,84.4 45.2,85.6 C27.8,86.2 20.4,74.2 26.8,60.6 C34.8,43.8 61.5,35.6 74.8,45.2 C83.4,51.4 79.8,70.5 64.2,82.6 C50.2,93.4 35.8,88.2 38.4,72.4 C41.6,53.2 71.2,31.4 91.6,31.8 C98.8,32.0 101.4,36.8 101.8,43.2 Z" fill="none" style="stroke:var(--logo-rim)" stroke-opacity=".76" stroke-width="2.4" stroke-linejoin="round"></path>
-                <path d="M101.8,43.2 C102.6,59.5 76.8,84.4 45.2,85.6 C27.8,86.2 20.4,74.2 26.8,60.6 C34.8,43.8 61.5,35.6 74.8,45.2 C83.4,51.4 79.8,70.5 64.2,82.6 C50.2,93.4 35.8,88.2 38.4,72.4 C41.6,53.2 71.2,31.4 91.6,31.8 C98.8,32.0 101.4,36.8 101.8,43.2 Z" class="mobius-flow" fill="none" pathLength="360" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="56 304" filter="url(#mobius-glow)"></path>
-              </g>
-              <g text-anchor="middle" dominant-baseline="central">
-                <text class="mobius-digit d1" x="20" y="25" font-size="9">0</text>
-                <text class="mobius-digit d2" x="98" y="22" font-size="9.5">1</text>
-                <text class="mobius-digit d3" x="98" y="98" font-size="9">8</text>
-                <text class="mobius-digit d4" x="22" y="96" font-size="9">7</text>
-              </g>
-            </svg>
+            <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
           </div>
           <span>寰球 AI</span>
         </a>
@@ -177,7 +183,7 @@
               <span class="tabular" data-recent-count=""></span>
             </div>
             <div class="nav-list" data-rail-items=""></div>
-          <button type="button" class="nav-item find-entry" data-find-navigation aria-haspopup="dialog">查找功能 <kbd>Ctrl K</kbd></button></div>
+          <button type="button" class="nav-item find-entry" data-find-navigation aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>查找功能 <kbd>Ctrl K</kbd></button></div>
 
 
           <div class="sidebar-scroll" id="sidebarImageMode">
@@ -379,20 +385,7 @@
 <template id="chat-template"><section class="chat-stage agent-home" id="chatStage" aria-labelledby="agent-title">
             <div class="chat-hero stagger-card agent-heading">
               <div class="ai-orb-logo">
-                <svg class="mobius-svg-root" viewbox="0 0 120 120" aria-hidden="true">
-                  <circle class="mobius-ring-halo" cx="60" cy="60" r="46"></circle>
-                  <g class="mobius-ribbon">
-                    <path d="M89.9,46.6 C90.2,63.5 67.5,85.2 44.3,86.3 C31.2,86.9 28.5,73.4 35.2,63.5 C43.5,51.2 61.8,37.8 77.2,36.3 C85.8,35.5 89.7,40.4 89.9,46.6 Z" fill="none" style="stroke:var(--logo-rim)" stroke-opacity="0.34" stroke-width="1.6"></path>
-                    <path d="M101.8,43.2 C102.6,59.5 76.8,84.4 45.2,85.6 C27.8,86.2 20.4,74.2 26.8,60.6 C34.8,43.8 61.5,35.6 74.8,45.2 C83.4,51.4 79.8,70.5 64.2,82.6 C50.2,93.4 35.8,88.2 38.4,72.4 C41.6,53.2 71.2,31.4 91.6,31.8 C98.8,32.0 101.4,36.8 101.8,43.2 Z" fill="none" style="stroke:var(--logo-rim)" stroke-opacity=".76" stroke-width="2.3" stroke-linejoin="round"></path>
-                    <path d="M101.8,43.2 C102.6,59.5 76.8,84.4 45.2,85.6 C27.8,86.2 20.4,74.2 26.8,60.6 C34.8,43.8 61.5,35.6 74.8,45.2 C83.4,51.4 79.8,70.5 64.2,82.6 C50.2,93.4 35.8,88.2 38.4,72.4 C41.6,53.2 71.2,31.4 91.6,31.8 C98.8,32.0 101.4,36.8 101.8,43.2 Z" class="mobius-flow" fill="none" pathLength="360" stroke-width="3.1" stroke-linecap="round" stroke-dasharray="56 304" filter="url(#mobius-glow)"></path>
-                  </g>
-                  <g text-anchor="middle" dominant-baseline="central">
-                    <text class="mobius-digit d1" x="20" y="25" font-size="9">0</text>
-                    <text class="mobius-digit d2" x="98" y="22" font-size="9.5">1</text>
-                    <text class="mobius-digit d3" x="98" y="98" font-size="9">8</text>
-                    <text class="mobius-digit d4" x="22" y="96" font-size="9">7</text>
-                  </g>
-                </svg>
+                <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
               </div>
               <h1 id="agent-title"><svg class="agent-title-orb" aria-hidden="true"></svg><span data-agent-heading-label>寰球 AI，我帮你</span></h1>
               <p data-chat-scope=""></p>
@@ -416,7 +409,7 @@
               <div class="composer-submeta agent-status" role="status"></div>
             </div>
 
-            <div class="suggestions-list stagger-card"><a class="suggest-card" href="#create/image/image.detail-page"><span>制作商品详情页长图</span><span aria-hidden="true">↗</span></a><a class="suggest-card" href="#copy-review"><span>检查商品标题和卖点用词</span><span aria-hidden="true">↗</span></a></div>
+            <div class="suggestions-list stagger-card"><a class="suggest-card" data-category="image" href="#create/image/image.detail-page"><span>制作商品详情页长图</span><span aria-hidden="true">↗</span></a><a class="suggest-card" data-category="copy" href="#copy-review"><span>检查商品标题和卖点用词</span><span aria-hidden="true">↗</span></a></div>
           </section></template>
 <template id="image-studio-template"><div class="studio-layout">
 

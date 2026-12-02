@@ -1,3 +1,4 @@
+import { pendingShortcut } from './live-agent-dialogue.js';
 import { h } from './live-ui.js';
 import { onModelAdded } from './workspace-updates.js';
 import { studioIcon } from './studio-icons.js';
@@ -8,7 +9,21 @@ import { mediaSkillButton } from './media-skill-call.js';
 
 const modelName = model => model?.model || model?.name || '暂无可用模型';
 
-export function agentControls() {
+function agentStarters() {
+  const starters = [
+    ['生成图片', '我想生成图片', 'image', 'image'],
+    ['生成视频', '我想生成视频', 'video', 'video'],
+    ['查商品', '查看我的商品', 'products', 'product'],
+    ['建拼多多草稿', '新建商品草稿', 'copywriting', 'copy'],
+    ['做方形主图', '做方形主图', 'image', 'image'],
+    ['看最近任务', '查看最近任务', 'tasks', 'task'],
+  ];
+  return starters.map(([label, prompt, icon, category]) =>
+    '<button type="button" class="skill-pill" data-category="' + category + '" data-prompt="' + h(prompt) + '">' +
+    studioIcon(icon) + '<span>' + h(label) + '</span></button>').join('');
+}
+
+function agentControls() {
   return '<div class="composer-references" hidden></div><div class="agent-bar">' + contextPicker() +
     '<button type="button" class="smallbtn agent-attach" hidden><span class="agent-attachment-thumb"></span><span class="agent-attachment-name"></span></button>' +
     '<div class="agent-bar-end">' + mediaSkillButton('image') + mediaSkillButton('video') + '<button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
@@ -20,6 +35,51 @@ export function agentControls() {
     '<button class="primary agent-send" type="submit" aria-label="发送消息" disabled>' +
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-5 5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
     '</button></div></div>';
+}
+
+export function mountAgentComposer(ctx, remember) {
+  const layout=document.querySelector('#chat-template').content.cloneNode(true);
+  layout.querySelector('.agent-starters').innerHTML=agentStarters();
+  (layout.querySelector('.glow-body') ?? layout.querySelector('form')).insertAdjacentHTML('beforeend',agentControls());
+  layout.querySelector('.agent-bar-end').insertAdjacentHTML('beforeend',
+    '<button type="button" class="smallbtn agent-stop" title="停止接收，已提交的模型任务仍可能继续并计费" hidden>停止</button>');
+  ctx.html(layout.firstElementChild.outerHTML);
+  const view=document.querySelector('.agent-home');
+  const log=view.querySelector('.agent-log'), form=view.querySelector('form'), input=form.querySelector('textarea');
+  const send=form.querySelector('.agent-send'), stop=form.querySelector('.agent-stop'), status=view.querySelector('.agent-status');
+  const reset=view.querySelector('.agent-new'), historyPanel=view.querySelector('.agent-history');
+  const defaultPlaceholder=input.placeholder;
+  function syncControls(thread, entries, busy, running, controls) {
+    const active=thread.messages.length>0 || running!==null;
+    view.classList.toggle('in-chat',active);
+    view.querySelector('[data-agent-heading-label]').textContent=active?'工作台助手':'寰球 AI，我帮你';
+    view.querySelector('[data-chat-scope]').textContent=ctx.workspace.name+' · '+(thread.knowledgeBase?.name ?? '电商 AI 助手');
+    view.querySelector('.agent-starters').hidden=active;
+    reset.hidden=!active;
+    reset.disabled=busy;
+    historyPanel.hidden=!remember || !entries.length;
+    historyPanel.disabled=busy;
+    historyPanel.value=entries.some(item=>item.id===thread.id)?thread.id:'';
+    input.placeholder=active?'继续输入消息…':defaultPlaceholder;
+    send.disabled=busy || !input.value.trim();
+    stop.hidden=!running || running.controller.signal.aborted;
+    const quick=pendingShortcut(thread);
+    const next=view.querySelector('.agent-next');
+    const choices=quick?.choices?.map((picture,i)=>['第'+(i+1)+'张',(i+1)+' · '+picture.name]) ?? [];
+    if(quick?.choices && !choices.length)choices.push(['选择主图','重新选择素材']);
+    if(quick?.selected)choices.push(['更换主图','更换主图']);
+    if(quick)choices.push(['取消','取消']);
+    next.hidden=!quick;
+    next.innerHTML=(quick?.choices?.length===0?'<button type="button" class="smallbtn" data-upload-main>上传主图</button>':'')+
+      choices.map(([value,name])=>'<button type="button" class="smallbtn" data-prompt="'+h(value)+'">'+h(name)+'</button>').join('');
+    const attached=thread.references.findLast(r=>r.kind==='image');
+    const attachment=view.querySelector('.agent-attach');
+    attachment.hidden=!attached;attachment.querySelector('.agent-attachment-name').textContent=attached?.name ?? '';
+    controls.busy(busy);
+    controls.references(thread.references.map(ref=>({...ref,name:ref.name+(ref.excerpted?' · 已节选':'')})));
+  }
+
+  return {view, log, form, input, send, stop, status, reset, historyPanel, syncControls};
 }
 
 export function bindAgentControls(view, ctx, callbacks) {
@@ -37,6 +97,7 @@ export function bindAgentControls(view, ctx, callbacks) {
   function choose(model) {
     selected = model;
     trigger.textContent = modelName(model);
+    trigger.dataset.available = String(Boolean(model));
     trigger.title = modelName(model);
     for (const item of options.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.modelId === (model?.id ?? '')));
     refresh();
