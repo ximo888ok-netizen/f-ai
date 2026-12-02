@@ -64,7 +64,7 @@ test('workbench and merchant navigation use the shared labels', async t => {
   const markup = (await app.inject({url:'/'})).body;
   const merchant = (await app.inject({url:'/studio/merchant.js'})).body;
   const {workbenchLabels, merchantLabels} = await import('../../前端设计审查/studio-nav-labels.js');
-  for (const route of ['home', 'chat', 'library', 'data', 'capabilities', 'tasks', 'team', 'account', 'settings']) {
+  for (const route of ['home', 'chat', 'aiAssets', 'data', 'capabilities', 'tasks', 'team', 'account', 'settings']) {
     assert.match(markup, new RegExp('data-studio-label="' + route + '"[^>]*>' + workbenchLabels[route] + '<'));
   }
   for (const route of Object.keys(merchantLabels)) {
