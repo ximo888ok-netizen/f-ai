@@ -24,11 +24,6 @@
 #studio .studio-data .data-rail { position: static; height: auto; min-height: 0; display: flex; flex-flow: row wrap; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 15px; padding: 0; border: 0; background: transparent; box-shadow: none; }
 .data-list-heading { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 12px; }.data-list-heading :is(h2,p) { margin: 0; }
 .data-empty { display: grid; justify-items: center; align-content: center; min-height: 165px; color: var(--sub); }.data-empty .live-item { border: 0; }
-/* Keep the submit footer in view below the workflow. The configuration pane scrolls independently. */
-@media(min-width:881px) {
-  #studio .quick-image-form { max-height: clamp(270px, calc(100dvh - 390px), 860px); }
-  #studio .video-quick-form { max-height: clamp(255px, calc(100dvh - 480px), 800px); }
-}
 @media(max-width:650px) {
   #studio .agent-home.in-chat { height: calc(100dvh - 112px); }
 }

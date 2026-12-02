@@ -168,6 +168,11 @@ test('authenticated production, workbench and management surfaces follow the act
           return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth;
         });
         if (!visible) overflows.push(route + ' ' + width + '×' + height);
+        const wasted = await submit.evaluate(el=>{
+          const pane=el.form.querySelector('.quick-image-config');
+          return pane && pane.scrollHeight > pane.clientHeight+1 ? innerHeight-el.form.getBoundingClientRect().bottom : 0;
+        });
+        if(wasted>125)overflows.push(route+' unused editing space '+Math.round(wasted)+'px');
       }
     }
     assert.deepEqual(overflows, []);
