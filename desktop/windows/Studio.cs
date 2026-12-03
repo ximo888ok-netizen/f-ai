@@ -68,6 +68,7 @@ internal sealed class StudioWindow : Form
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowLimits { public Position Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
     private const int CalculateClient = 0x83, HitTest = 0x84, GetSizeLimits = 0x24;
+    private const int StyleChanging = 0x7c, StyleIndex = -16, ThickFrame = 0x00040000;
     private const int WindowCornerPreference = 33, PreferRoundedCorners = 2;
     private bool needsCornerRegion;
 
@@ -115,8 +116,7 @@ internal sealed class StudioWindow : Form
         base.OnHandleCreated(e);
         // Only the native frame needs WS_THICKFRAME for resizing. WinForms must use the
         // borderless client size when restoring a window whose non-client area is empty.
-        const int styleIndex = -16, resizable = 0x00040000;
-        SetWindowStyle(Handle, styleIndex, GetWindowStyle(Handle, styleIndex) | resizable);
+        SetWindowStyle(Handle, StyleIndex, GetWindowStyle(Handle, StyleIndex) | ThickFrame);
         int corners = PreferRoundedCorners;
         needsCornerRegion = DwmSetWindowAttribute(Handle, WindowCornerPreference, ref corners, sizeof(int)) < 0;
         UpdateCornerRegion();
@@ -164,6 +164,13 @@ internal sealed class StudioWindow : Form
             return;
         }
         base.WndProc(ref message);
+        if (message.Msg == StyleChanging && message.WParam == (IntPtr)StyleIndex && message.LParam != IntPtr.Zero)
+        {
+            // Preserve the native resize handles when WinForms reapplies its managed styles.
+            const int newStyleOffset = sizeof(int); // STYLESTRUCT.styleNew follows styleOld.
+            int style = Marshal.ReadInt32(message.LParam, newStyleOffset);
+            Marshal.WriteInt32(message.LParam, newStyleOffset, style | ThickFrame);
+        }
         if (message.Msg == GetSizeLimits && message.LParam != IntPtr.Zero)
         {
             var screen = Screen.FromHandle(message.HWnd);
