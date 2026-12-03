@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {createCanvas} from '@napi-rs/canvas';
+import {createStudioFixture} from '../test-support/ui-actions.js';
+
+const api='/v1/media/product-storyboards';
+test('product video workbench uploads authorized images, restores edits, exports and reopens its saved delivery',{
+  skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:300000,
+},async t=>{
+  const {page,open,act,read}=await createStudioFixture(t);
+  const desk=page.locator('[data-product-video]');
+  const button=name=>desk.getByRole('button',{name,exact:true});
+  const action=id=>desk.locator('[data-pv-action="'+id+'"]');
+  const step=n=>desk.locator('[data-pv-step="'+n+'"]');
+  const field=name=>desk.locator('[data-pv-stage] [name="'+name+'"]');
+  const download=async (node,filename)=>{
+    const [file]=await Promise.all([page.waitForEvent('download'),node.click()]);
+    assert.equal(file.suggestedFilename(),filename);
+    const filePath=await file.path();
+    return readFile(filePath);
+  };
+  await open('desk/video',desk);
+  assert.equal(await desk.locator('.pv-steps button').count(),5);
+  assert.equal((await read('/v1/assets')).items.length,0);
+  const canvas=createCanvas(80,100),g=canvas.getContext('2d');
+  const files=['正面','侧面','包装'].map((name,i)=>{
+    g.fillStyle=['#2b5154','#657c6c','#c9946e'][i];g.fillRect(0,0,80,100);
+    return {name:name+'.png',mimeType:'image/png',buffer:canvas.toBuffer('image/png')};
+  });
+  await desk.locator('[data-pv-files]').setInputFiles(files);
+  await field('sourceKind').selectOption('licensed');
+  await field('grant').fill('合成验收凭证-03');
+  await field('expires').fill('2099-12-31T23:59');
+  await desk.locator('[data-pv-upload]').click();
+  await desk.locator('[data-pv-role="2"]').waitFor();
+  await desk.locator('[data-pv-role="2"]').selectOption('包装');
+  const owned=(await read('/v1/assets')).items;
+  assert.equal(owned.length,3);
+  assert.ok(owned.every(a=>a.consentReference==='合成验收凭证-03'));
+  await action('next').click();
+  await field('title').fill('桌面收纳盒');
+  await field('points').fill('带盖收纳\n正面标记区');
+  await field('specs').fill('颜色：灰绿');
+  await field('cta').fill('查看详情');
+  await field('text').fill('用清晰的细节特写介绍盒盖与标签，结尾展示包装。');
+  await field('audience').fill('桌面收纳用户');
+  await field('dur').selectOption('10');
+  await act('product.video.prepare',action('next'),{method:'POST',path:api+'/generate',status:200});
+  await field('system').waitFor();
+  assert.ok(await field('user').inputValue());
+  await field('negative').fill('禁止主体变形与包装文字扭曲');
+  await act('product.video.local-script',action('generate'),{method:'POST',path:api+'/generate',status:200});
+  await field('visual').waitFor();
+  const count=await desk.locator('[data-pv-shot]').count();
+  assert.ok(count>=4);
+  await action('add').click();
+  await field('visual').fill('保留原图，用固定镜头展示包装。');
+  await field('vo').fill('查看盒盖细节');
+  await action('up').click();
+  assert.equal(await field('visual').inputValue(),'保留原图，用固定镜头展示包装。');
+  await action('remove').click();
+  assert.equal(await desk.locator('[data-pv-shot]').count(),count);
+  await field('subtitle').fill('盒盖细节');
+  await field('dur').fill('3');
+  await page.reload({waitUntil:'commit'});
+  await field('subtitle').waitFor();
+  assert.equal(await field('subtitle').inputValue(),'盒盖细节');
+  assert.equal(await field('dur').inputValue(),'3');
+  await act('product.video.check',action('next'),{method:'POST',path:api+'/check',status:200});
+  await desk.locator('[data-pv-play]').waitFor();
+  assert.equal(await desk.locator('.pv-checks li').count(),8);
+  await button('播放').click();
+  await page.waitForFunction(()=>Number(document.querySelector('[data-pv-seek]')?.value)>.15);
+  await button('暂停').click();
+  await desk.locator('[data-pv-segment="1"]').click();
+  assert.equal(await desk.locator('[data-pv-segment="1"]').getAttribute('aria-pressed'),'true');
+  const document=JSON.parse((await download(action('json'),'storyboard.json')).toString('utf8'));
+  assert.equal(document.schema,'storyboard/v1');
+  assert.deepEqual(document.shots.map(s=>s.idx),document.shots.map((_,i)=>i+1));
+  assert.equal(document.product.assets[2].role,'包装');
+  assert.equal(document.prompts.negative,'禁止主体变形与包装文字扭曲');
+  assert.ok((await download(action('txt'),'prompts.txt')).toString('utf8').includes(document.shots[0].visual));
+  const saved=await act('product.video.save',action('save'),{method:'PUT',path:/^\/v1\/media\/product-storyboards\/[\da-f-]+$/,status:200});
+  const {id}=await saved.json();
+  if(process.env.FAI_TEST_FFMPEG_PATH && process.env.FAI_TEST_FFPROBE_PATH) {
+    const response=await act('product.video.render',action('render'),{method:'POST',path:api+'/'+id+'/export',status:200});
+    const {outputs}=await response.json();
+    assert.deepEqual(outputs.map(o=>[o.ratio,o.width,o.height]),[['9:16',1080,1920],['1:1',1080,1080],['16:9',1920,1080]]);
+    await desk.locator('[data-pv-watch="0"]').click();
+    await page.waitForFunction(()=>document.querySelector('[data-pv-final-video]')?.videoWidth===1080);
+    for(const [i,entry] of outputs.entries()){
+      const bytes=await download(desk.locator('[data-pv-download="'+i+'"]'),'商品视频-'+entry.ratio.replace(':','x')+'.mp4');
+      assert.equal(bytes.toString('ascii',4,8),'ftyp');
+    }
+    const meta=JSON.parse((await download(action('meta'),'meta.json')).toString('utf8'));
+    assert.equal(meta.checks.length,6);
+  }
+  await open('media/storyboards',page.getByRole('link',{name:'编辑商品视频'}));
+  await page.getByRole('link',{name:'编辑商品视频'}).click();
+  await desk.waitFor();
+  await step(1).click();
+  await action('import').click();
+  const dialog=page.getByRole('dialog',{name:'导入商品视频分镜'});
+  await dialog.locator('input[type=file]').setInputFiles({name:'storyboard.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify(document))});
+  await dialog.getByRole('button',{name:'确认素材并导入'}).click();
+  await field('visual').waitFor();
+  assert.equal(await field('visual').inputValue(),document.shots[0].visual);
+  assert.match(await desk.locator('[data-pv-saved]').innerText(),/尚未保存到工作区/);
+});

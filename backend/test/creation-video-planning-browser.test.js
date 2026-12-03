@@ -15,7 +15,7 @@ test('video prompt planning and director retain their original uncertain tasks',
   } });
   page.setDefaultTimeout(35000);
   const prompt = page.locator('[data-video-prompt]');
-  await open('desk/video', prompt);
+  await open('desk/video/prompt', prompt);
   await prompt.locator('[data-video-mode=plan]').click();
   await prompt.locator('[name=prompt]').fill('给陶瓷杯规划一段自然光展示');
 

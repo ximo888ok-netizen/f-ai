@@ -41,7 +41,7 @@ test('the workbench sends the chosen image model and uses its saved asset as the
   assert.equal((await read('/v1/assets/' + imageResult.assetId)).mediaType, 'image/png');
 
   const video = page.locator('[data-form=video-prompt]');
-  await open('desk/video', video);
+  await open('desk/video/prompt', video);
   await video.locator('[popovertarget="video-input"]').click();
   await video.locator('[name=inputType][value=frame]').click();
   await page.keyboard.press('Escape');

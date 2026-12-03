@@ -1,4 +1,5 @@
 import { generatedAsset } from './ai-export-mark.js';
+import { storyboardSourcesAvailable } from './asset-provenance.js';
 import { requirePlugin } from './plugin-policy.js';
 import { ApiError, bool, choice, integer, invalid, notFound, object, route, uuid } from './http.js';
 import { row } from './db.js';
@@ -26,7 +27,7 @@ async function source(db,request) {
   const {workspaceId,accountId}=request.context;
   const {id}=request.params;
   const asset=await row(db,`SELECT a.media_type,a.data,${generatedAsset('a')} AS generated
-    FROM assets a WHERE a.workspace_id=$1 AND a.account_id=$2 AND a.id=$3 AND NOT a.rights_restricted`,
+    FROM assets a WHERE a.workspace_id=$1 AND a.account_id=$2 AND a.id=$3 AND NOT a.rights_restricted AND ${storyboardSourcesAvailable('a')}`,
     [workspaceId,accountId,id]);
   if (!asset) throw notFound('Asset');
   if (asset.media_type!==mp4) throw new ApiError(422,'VIDEO_EXPORT_MP4_REQUIRED','Select an MP4 asset');

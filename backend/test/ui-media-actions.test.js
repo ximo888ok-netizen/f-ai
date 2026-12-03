@@ -169,8 +169,8 @@ test('media actions edit and reorder storyboard shots, open the prompt view and 
     audio = await api('POST', '/v1/assets', { name: '分镜合成音轨.mp3', source: 'ffmpeg 合成', purpose: '分镜测试',
       mediaType: 'audio/mpeg', dataBase64: sound.stdout.toString('base64') });
   }
-  await open('media/storyboards', page.getByRole('link', { name: '新建视频分镜' }));
-  await act('media.story.create-link', page.getByRole('link', { name: '新建视频分镜' }));
+  await open('media/storyboards', page.getByRole('link', { name: '新建基础分镜' }));
+  await act('media.story.create-link', page.getByRole('link', { name: '新建基础分镜' }));
   const editor = form(page, 'storyboard-save');
   const shots = editor.locator('[data-edit-row]');
   await control(editor, 'title').fill('合成商品分镜');
@@ -273,7 +273,7 @@ test('media video export switches format controls, rejects out-of-range frames a
     consentReference: '合成视频验收授权', consentExpiresAt: '2099-01-01T00:00:00.000Z',
   });
   const prompt = form(page, 'video-prompt');
-  await open('desk/video', prompt);
+  await open('desk/video/prompt', prompt);
   await act('media.video.export.reference-mode', prompt.locator('[popovertarget=video-input]'));
   await prompt.locator('[name=inputType][value=reference]').check();
   await page.keyboard.press('Escape');

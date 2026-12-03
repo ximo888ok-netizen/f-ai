@@ -11,7 +11,7 @@ test('generation desks keep their creation controls without the shared activity 
     assert.equal(await page.locator('.live-desk-lower').count(), 0, '图片生成 · ' + mode);
     assert.equal(await page.getByText('更多图片工具', { exact: true }).count(), 1);
   }
-  await open('desk/video', '[data-form="video-prompt"]');
+  await open('desk/video/prompt', '[data-form="video-prompt"]');
   assert.equal(await page.locator('.live-desk-lower').count(), 0);
   assert.equal(await page.getByText('更多视频工具', { exact: true }).count(), 0);
   assert.equal(await page.getByRole('link', { name: '查看任务记录' }).count(), 1);

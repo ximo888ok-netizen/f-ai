@@ -49,7 +49,7 @@ test('merchant model switches govern the customer image, video and chat selector
     for (const id of ['photo','film','chat']) await toggle(id,enabled);
     await open('desk/image/advanced','.quick-image-form');
     assert.equal(await page.locator('[name=modelId] option[value=photo]').count(), Number(enabled));
-    await open('desk/video','[data-form=video-prompt]');
+    await open('desk/video/prompt','[data-form=video-prompt]');
     assert.equal(await page.locator('[name=videoModel][value=film]').count(), Number(enabled));
     await open('chat/new','.composer-model');
     await page.waitForFunction(() => !['选择模型','模型加载失败'].includes(document.querySelector('.composer-model').textContent));

@@ -336,7 +336,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     covered('导出已保存文案与分层 PSD');
 
     if (videoDelivery) {
-      await open(page, origin, 'media/storyboards/new', form(page, 'storyboard-save'));
+      await open(page, origin, 'media/storyboards/legacy-new', form(page, 'storyboard-save'));
       await form(page, 'storyboard-save').locator('[name=assetId]').selectOption(asset.id);
       await save(page, 'storyboard-save', { title: '商品展示分镜' });
       const exportButton = page.getByRole('button', { name: '合成并下载 MP4' });

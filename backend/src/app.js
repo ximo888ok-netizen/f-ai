@@ -59,6 +59,7 @@ import { registerImageStudio } from './image-studio.js';
 import { registerProductImagePlans } from './product-image-plans.js';
 import { registerImagePreflight } from './image-preflight.js';
 import { registerStoryboards } from './video-storyboards.js';
+import { registerProductStoryboards } from './product-storyboards.js';
 import { registerCopywritingReview } from './copywriting-review.js';
 import { installIntegrations, registerIntegrations } from './plugin-integrations.js';
 import { installMediaSkills, registerMediaSkills } from './media-skill-runtime.js';
@@ -224,6 +225,7 @@ export async function buildApp({
   registerStudioPsd(app, workspaceDb, videoDelivery);
   registerVideoDelivery(app, workspaceDb, videoDelivery);
   registerStoryboards(app,workspaceDb,videoDelivery);
+  registerProductStoryboards(app,workspaceDb,providers,shops,videoDelivery);
   registerListingDrafts(app, workspaceDb);
   registerShopOperations(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);

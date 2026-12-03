@@ -1,6 +1,8 @@
 import { confirmDialog } from './live-ui.js';
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, select, textarea, toast, uid } from './live.js';
 import { downloadFile } from './live-files.js';
+import { productVideoPage } from './live-product-video.js';
+import { productBoards } from './live-product-video-draft.js';
 import { assetField, editRows, imageFiles, mediaRatios, rowControls } from './live-media-controls.js';
 
 const root='/v1/media/storyboards';
@@ -26,16 +28,22 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
   const route = deskRoute ?? 'media/storyboards';
   const listRoute = deskRoute ? route + '/storyboards' : route;
   const title = deskRoute ? value => '<h3>'+h(value)+'</h3>' : heading;
+  if (id==='new') return productVideoPage(ctx,undefined,{navigation});
   if (!id) {
-    const entries=await ctx.all(root);
-    ctx.html(title('视频分镜')+navigation+link('新建视频分镜',route+'/new')+
-      panel('我的分镜',list(entries,entry=>item(entry.title,
+    const [entries,products]=await Promise.all([ctx.all(root),ctx.all(productBoards).catch(error=>{
+      if(error.status===403)return null;
+      throw error;
+    })]);
+    ctx.html(title('视频分镜')+navigation+(products?link('新建视频分镜',route+'/new'):'')+
+      panel('商品视频分镜',products?list(products,entry=>item(entry.title,'版本 '+entry.revision+' · '+date(entry.updatedAt),
+        link('编辑商品视频','desk/video/workbench/'+path(entry.id)))):notice('当前工作区未开放商品视频分镜。'))+
+      panel('基础分镜',link('新建基础分镜',route+'/legacy-new')+list(entries,entry=>item(entry.title,
         entry.configuration.shots.length+' 个镜头 · '+date(entry.updatedAt),link('编辑分镜',route+'/'+entry.id)))));
     return;
   }
   const [fileList,entry,status]=await Promise.all([
     ctx.all('/v1/assets'),
-    id==='new'?{id:uid(),revision:0,title:'',configuration:empty}:ctx.api(root+'/'+path(id)),
+    id==='legacy-new'?{id:uid(),revision:0,title:'',configuration:empty}:ctx.api(root+'/'+path(id)),
     ctx.api('/v1/video-export/status'),
   ]);
   const images=imageFiles(fileList);

@@ -118,7 +118,7 @@ test('authenticated production, workbench and management surfaces follow the act
       ...card('.quick-image-form'), ...preview('.quick-image-stage'), cost('[data-quick-cost]'),
       cost('[data-quick-wallet]'), ['.quick-image-config textarea', 'background-color', '--surface-sunken'],
     ]],
-    ['video', '/#desk/video', '.video-composer', [...card('.video-composer'), cost('[data-video-cost]')]],
+    ['video', '/#desk/video/prompt', '.video-composer', [...card('.video-composer'), cost('[data-video-cost]')]],
     ...['quick', 'director'].map(mode => ['video-' + mode, '/#desk/video/' + mode, '.video-quick-stage', [
       ...card('.video-quick-stage'), ...preview('.video-quick-preview'), cost('[data-video-quick-cost]'),
     ]]),
@@ -157,7 +157,7 @@ test('authenticated production, workbench and management surfaces follow the act
   });
   await t.test('image and video generation actions fit the three desktop sizes', async () => {
     const overflows = [];
-    for (const route of ['desk/image', 'desk/video', 'desk/video/quick', 'desk/video/director']) {
+    for (const route of ['desk/image', 'desk/video/prompt', 'desk/video/quick', 'desk/video/director']) {
       await page.goto(origin + '/#' + route, { waitUntil: 'domcontentloaded' });
       const submit = page.locator('.quick-image-footer button[type=submit], .video-prompt-footer button[type=submit]');
       await submit.waitFor();
