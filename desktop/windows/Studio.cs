@@ -58,6 +58,10 @@ internal sealed class StudioWindow : Form
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowStyle(IntPtr window, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowStyle(IntPtr window, int index, int value);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Position { public int X, Y; }
@@ -99,9 +103,9 @@ internal sealed class StudioWindow : Form
         get
         {
             var parameters = base.CreateParams;
-            const int resizable = 0x00040000, systemMenu = 0x00080000;
+            const int systemMenu = 0x00080000;
             const int minimize = 0x00020000, maximize = 0x00010000;
-            parameters.Style |= resizable | systemMenu | minimize | maximize;
+            parameters.Style |= systemMenu | minimize | maximize;
             return parameters;
         }
     }
@@ -109,6 +113,10 @@ internal sealed class StudioWindow : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        // Only the native frame needs WS_THICKFRAME for resizing. WinForms must use the
+        // borderless client size when restoring a window whose non-client area is empty.
+        const int styleIndex = -16, resizable = 0x00040000;
+        SetWindowStyle(Handle, styleIndex, GetWindowStyle(Handle, styleIndex) | resizable);
         int corners = PreferRoundedCorners;
         needsCornerRegion = DwmSetWindowAttribute(Handle, WindowCornerPreference, ref corners, sizeof(int)) < 0;
         UpdateCornerRegion();
