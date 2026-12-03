@@ -80,11 +80,11 @@ test('a completed brief makes the image or video submit button the primary actio
   } });
   await page.setViewportSize({ width: 1366, height: 768 });
   if (snapshots) await mkdir(snapshots, { recursive: true });
-  for (const [kind, field, submit] of [
-    ['image', '.quick-image-form textarea[name="notes"]', '.quick-image-footer button[type=submit]'],
-    ['video', '.video-composer textarea[name="prompt"]', '.video-prompt-footer button[type=submit]'],
+  for (const [kind, route, field, submit] of [
+    ['image', 'desk/image', '.quick-image-form textarea[name="notes"]', '.quick-image-footer button[type=submit]'],
+    ['video', 'desk/video/prompt', '.video-composer textarea[name="prompt"]', '.video-prompt-footer button[type=submit]'],
   ]) {
-    await open('desk/' + kind, field);
+    await open(route, field);
     assert.ok(await page.locator(submit).isDisabled());
     await page.locator(field).fill('展示杯身的白色釉面与手柄的轮廓。');
     assert.ok(await page.locator(submit).isEnabled());
