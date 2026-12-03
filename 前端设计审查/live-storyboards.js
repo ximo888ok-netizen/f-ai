@@ -2,7 +2,7 @@ import { confirmDialog } from './live-ui.js';
 import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, select, textarea, toast, uid } from './live.js';
 import { downloadFile } from './live-files.js';
 import { productVideoPage } from './live-product-video.js';
-import { productBoards } from './live-product-video-draft.js';
+import { localProductDrafts, productBoards } from './live-product-video-draft.js';
 import { assetField, editRows, imageFiles, mediaRatios, rowControls } from './live-media-controls.js';
 
 const root='/v1/media/storyboards';
@@ -28,13 +28,16 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
   const route = deskRoute ?? 'media/storyboards';
   const listRoute = deskRoute ? route + '/storyboards' : route;
   const title = deskRoute ? value => '<h3>'+h(value)+'</h3>' : heading;
-  if (id==='new') return productVideoPage(ctx,undefined,{navigation});
+  if (id==='new') return productVideoPage(ctx,undefined,{navigation,fresh:true});
   if (!id) {
     const [entries,products]=await Promise.all([ctx.all(root),ctx.all(productBoards).catch(error=>{
-      if(error.status===403)return null;
+      if(error.status===403 || ['PLUGIN_DISABLED','FEATURE_NOT_AVAILABLE'].includes(error.code))return null;
       throw error;
     })]);
+    const local=localProductDrafts(ctx);
     ctx.html(title('视频分镜')+navigation+(products?link('新建视频分镜',route+'/new'):'')+
+      (local.length?panel('本机未保存分镜',list(local,entry=>item(entry.title,
+        (entry.recovery?'旧草稿恢复副本 · ':'')+date(entry.updatedAt),link('继续本机草稿','desk/video/workbench/local/'+path(entry.id))))):'')+
       panel('商品视频分镜',products?list(products,entry=>item(entry.title,'版本 '+entry.revision+' · '+date(entry.updatedAt),
         link('编辑商品视频','desk/video/workbench/'+path(entry.id)))):notice('当前工作区未开放商品视频分镜。'))+
       panel('基础分镜',link('新建基础分镜',route+'/legacy-new')+list(entries,entry=>item(entry.title,

@@ -226,6 +226,6 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
   return {outputs,meta:{durationMs,fps,renderMs:Date.now()-startedAt,formats:outputs.map(({ratio,width,height})=>({ratio,width,height})),
     shots:shots.map((shot,index)=>({position:index+1,id:shot.id,durationMs:shot.durationMs,imageAssetId:shot.assetId,
       videoAssetId:shot.videoAssetId,audioAssetId:shot.audioAssetId,
-      video:shot.clip?'model_clip':'animated_image',audio:audio?'full_track':shot.voice?'voice':'silence'})),
+      video:shot.clip?'archived_clip':'animated_image',audio:audio?'full_track':shot.voice?'voice':'silence'})),
     ai_disclosure:{visible:'AI GENERATED',explicit:true,implicit_metadata:true},checks:compliance(product,shots)}};
 }

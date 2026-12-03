@@ -106,7 +106,7 @@ const styleSettings = {
   '硬核参数风':'高对比冷光，工业背景和参数浮层留白',
 };
 const lighting = style => Object.hasOwn(styleSettings,style) ? styleSettings[style] : '柔和影棚侧光，背景简洁';
-const systemPrompt = '你是电商短视频编导。保持商品形状、色彩、商标和包装文字一致，只用输入中已确认的事实。前 3 秒用钩子。每镜描述主体、动作、运镜、光线、风格、画质。口播最多 26 字，字幕最多 16 字。避免绝对化宣传和未经证实的功效。';
+const systemPrompt = '你是电商短视频编导。保持商品形状、色彩、商标和包装文字一致，只用输入中已确认的事实。前 3 秒用钩子。每镜用 120 字以内描述主体、动作、运镜、光线、风格、画质。口播最多 26 字，字幕最多 16 字。避免绝对化宣传和未经证实的功效。';
 const negativePrompt = '商品变形，比例错误，文字乱码，标志模糊，手指畸形，多余物体，低分辨率，闪烁，过度锐化';
 
 function planPrompts(p,b) {
@@ -158,9 +158,9 @@ function localShots(p,b,negative) {
     const asset=p.assets.find(a=>a.role===role) ?? (role==='场景' ? p.assets.find(a=>a.role==='模特') : undefined)
       ?? p.assets.find(a=>a.role==='主图') ?? p.assets[0];
     const camera=b.shotPref && beat==='feature' ? b.shotPref : motion;
-    const visual=[p.title,action,'运镜'+camera,lighting(b.style),b.style,b.tone && '节奏'+b.tone,
-      b.emphasis && '强调'+compact(b.emphasis,50),b.text && '导演意图：'+compact(b.text,55),'高清，保留商品原貌'].filter(Boolean).join('；');
-    return {id:'shot-'+(i+1),idx:i+1,beat,dur:durations[i],visual:compact(visual,600),negative,vo:compact(line,26),
+    const visual=[compact(p.title,18),compact(action,28),'运镜'+compact(camera,10),lighting(b.style),compact(b.style,8),'高清，保留商品原貌',
+      b.tone && compact(b.tone,8),b.emphasis && '强调'+compact(b.emphasis,10),b.text && compact(b.text,16)].filter(Boolean).join('；');
+    return {id:'shot-'+(i+1),idx:i+1,beat,dur:durations[i],visual:compact(visual,120),negative,vo:compact(line,26),
       subtitle:compact(line,16),motion:camera,asset:asset.name,assetId:asset.id};
   });
 }
@@ -187,7 +187,7 @@ export function modelStoryboard(base,result) {
   const valid=(s,max)=>typeof s==='string' && s.trim() && !s.includes('\0') && [...s].length<=max;
   if (!Array.isArray(data?.shots) || data.shots.length!==base.shots.length
     || !data.shots.every(s=>s && valid(s.visual,600) && valid(s.vo,120) && valid(s.subtitle ?? s.sub,120) && valid(s.motion,80))) return null;
-  const shots=data.shots.map((s,i)=>({...base.shots[i],visual:s.visual.trim(),vo:compact(s.vo.trim(),26),
+  const shots=data.shots.map((s,i)=>({...base.shots[i],visual:compact(s.visual.trim(),120),vo:compact(s.vo.trim(),26),
     subtitle:compact((s.subtitle ?? s.sub).trim(),16),motion:s.motion.trim()}));
   const user=valid(data.user,6000) ? data.user.trim() : base.prompts.user;
   return {...base,prompts:{...base.prompts,user},shots};

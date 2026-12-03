@@ -52,7 +52,10 @@ function videoDesk(ctx, plugin, wallet, render, planning, tasks) {
       '<div class="live-video-workflow">' + body + '</div></div>');
     if (showWorkflow) bindProductionGuide(document.querySelector('#main'));
   } };
-  if (mode === 'workbench') return productVideoPage(embedded,ctx.args[2],{planner:planning});
+  if (mode === 'workbench') {
+    const localOnly=ctx.args[2]==='local';
+    return productVideoPage(embedded,localOnly?ctx.args[3]:ctx.args[2],{planner:planning,localOnly});
+  }
   if (mode === 'director') {
     const id = ctx.args[2];
     if (!id) return videoDirectorPage(embedded, plugin, wallet, planning, tasks, route + '/storyboards');

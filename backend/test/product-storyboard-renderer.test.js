@@ -61,7 +61,8 @@ test('renders approved product shots, Chinese cards, aligned speech, silence and
         voice:{bytes:tone(.55),mediaType:'audio/wav'}}];
     const render=createVideoDelivery({ffmpeg,ffprobe,encoder}).productStoryboard;
     const {outputs,meta}=await render({shots,product});
-    assert.deepEqual(meta.shots.map(s=>[s.video,s.audio]),[['animated_image','silence'],['model_clip','voice']]);
+    assert.deepEqual(meta.shots.map(s=>[s.video,s.audio]),[['animated_image','silence'],['archived_clip','voice']]);
+    assert.deepEqual(meta.ai_disclosure,{visible:'AI GENERATED',explicit:true,implicit_metadata:true});
     assert.equal(meta.durationMs,4000);
     assert.equal(meta.checks.length,6);
     assert.deepEqual(meta.checks.map(c=>c.status),['passed','no_match',...Array(4).fill('pending_review')]);

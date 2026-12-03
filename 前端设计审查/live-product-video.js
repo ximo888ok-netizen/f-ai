@@ -8,24 +8,48 @@ import { assetStep, bindAssetStep, eligibleImage } from './live-product-video-as
 import { openProductDraft, productBoards, promptText, totalSeconds } from './live-product-video-draft.js';
 import { intentStep, promptStep, shotStep, workspaceFrame } from './live-product-video-view.js';
 import { bindPreview, previewStep, scopedMediaUrls } from './live-product-video-preview.js';
-import { importBoardDialog, loadExampleBoard } from './live-product-video-exchange.js';
+import { drawExampleCanvas, importBoardDialog, loadExampleBoard } from './live-product-video-exchange.js';
 
 const post = body=>({method:'POST',body});
-const exampleTitle='演示商品 · 合成商品图';
+const exampleTitle='示例 · 桌面收纳盒';
 
-export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
+export async function productVideoPage(ctx,id,{navigation='',planner,fresh=false,localOnly=false}={}) {
+  if(fresh){
+    const initial=openProductDraft(ctx,undefined,null,{fresh:true});
+    if(initial.write()){
+      history.replaceState(history.state,'','#desk/video');
+      return ctx.go('desk/video');
+    }
+  }
   const [library,remote,directory,catalog]=await Promise.all([ctx.all('/v1/assets'),
-    id?ctx.api(productBoards+'/'+path(id)):null,ctx.api('/v1/models?capabilityId=model.chat'),planner?null:ctx.api('/v1/plugins')]);
+    id&&!localOnly?ctx.api(productBoards+'/'+path(id)):null,ctx.api('/v1/models?capabilityId=model.chat'),planner?null:ctx.api('/v1/plugins')]);
   if (!ctx.active())return;
   planner??=catalog.models.capabilities.find(c=>c.id==='model.chat');
-  let cache=openProductDraft(ctx,id,remote), state=cache.state;
-  let busy=false, disposeStage=()=>{}, cacheError=false, assetSelection={files:[]};
+  let cache=openProductDraft(ctx,id,remote,{fresh}), state=cache.state;
+  if(localOnly&&!cache.restored)throw new Error('本机已找不到这份草稿，请从「我的分镜」重新选择。');
+  if(!remote && state.revision) {
+    try {
+      const latest=await ctx.api(productBoards+'/'+path(state.id));
+      if(!ctx.active())return;
+      cache=openProductDraft(ctx,state.id,latest);state=cache.state;
+    } catch(error) {
+      if(![403,404].includes(error.status))throw error;
+      state.delivery=null;state.conflict=true;state.dirty=true;
+      cache.message='工作区原分镜已不可用。当前显示本机草稿，可以另存为新分镜。';
+    }
+  }
+  const settings=()=>({product:state.board.product,brief:state.board.brief});
+  const signature=()=>JSON.stringify(settings());
+  if(state.board.shots.length && !state.shotInputs)state.shotInputs=state.promptInputs||signature();
+  const staleShots=()=>Boolean(state.board.shots.length && state.shotInputs!==signature());
+  let busy=false, disposeStage=()=>{}, cacheError=!cache.write(), assetSelection={files:[]};
   const getUrl=scopedMediaUrls(ctx);
   ctx.html(navigation+workspaceFrame());
   const root=document.querySelector('[data-product-video]'), stage=root.querySelector('[data-pv-stage]');
   const find=selector=>root.querySelector(selector);
   function show(message) {if(ctx.active())find('[data-pv-status]').textContent=message;}
   function summary() {
+    find('[data-pv-stale]').hidden=!staleShots();
     find('[data-pv-saved]').textContent=[state.board.product.title||'未命名商品视频',
       state.revision?'工作区版本 '+state.revision:'尚未保存到工作区',
       cacheError?'本机草稿存储不可用':state.dirty?'改动已保存在本机':''].filter(Boolean).join(' · ');
@@ -57,10 +81,11 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
     next.textContent=step===4?'预览与自检':step===2?'生成拍摄提示词':'下一步';
     save.hidden=!board.shots.length;save.textContent=state.conflict?'另存为新分镜':'保存到工作区';
     if(step===1) {
-      stage.innerHTML=assetStep(board.product.assets,library)+'<div class="pv-exchange"><div><strong>'+exampleTitle+'</strong>'+
-        '<span>使用合成示例体验素材、分镜与三比例成片。</span></div><div class="live-row">'+
+      stage.innerHTML=assetStep(board.product.assets,library)+'<div class="pv-exchange"><div class="pv-example"><canvas data-pv-example-image role="img" aria-label="灰绿色带盖收纳盒的合成示意图"></canvas><div><strong>'+exampleTitle+'</strong>'+
+        '<span>3 张合成商品图 · 20 秒分镜</span></div></div><div class="live-row">'+
         '<button type="button" class="plain" data-pv-action="example">载入示例</button>'+
         '<button type="button" class="plain" data-pv-action="import">导入 storyboard.json</button></div></div>';
+      drawExampleCanvas(find('[data-pv-example-image]'));
       disposeStage=bindAssetStep(stage,ctx,state,library,{changed,run,show,refresh:draw,getUrl,pending:assetSelection});
     }
     if(step===2)stage.innerHTML=intentStep(board);
@@ -82,7 +107,6 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
     if(!product.title.trim()||!brief.text.trim())throw new Error('请在第二步填写商品名称和创作意图。');
     if(product.points.length>12||product.points.some(v=>v.length>120))throw new Error('最多填写 12 条卖点，每条不超过 120 字。');
   }
-  const settings=()=>({product:state.board.product,brief:state.board.brief});
   async function prepare() {
     inputsReady();
     const signature=JSON.stringify(settings());
@@ -142,30 +166,40 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
     }
     state.board=result.storyboard;
     state.board.shots.forEach(s=>{s.id=uid();});
+    state.shotInputs=JSON.stringify(settings());state.promptInputs=state.shotInputs;
     state.generation=result.generation;state.selectedShot=0;state.attempt=null;state.step=4;
     changed();draw();show(result.generation.reason || (result.generation.source==='model'?'模型分镜已生成。':'本地规则分镜已生成。'));
   }
   async function save() {
     inputsReady();checkShots();
+    if(staleShots())throw new Error('请先按当前资料重新规划，或选择「保留现有镜头」。');
     if(!state.dirty && state.revision)return;
-    let boardId=state.id,revision=state.revision;
+    let boardId=state.id,revision=state.revision,submitted=state.board;
     if(state.conflict) {
-      if(!await confirmDialog('另存为新分镜','将当前本机编辑保存为独立分镜。','另存'))return false;
-      boardId=uid();revision=0;
+      if(!state.copyAttempt){
+        if(!await confirmDialog('另存为新分镜','将当前本机编辑保存为独立分镜。','另存'))return false;
+        state.copyAttempt={id:uid(),board:structuredClone(state.board)};persist();
+      }
+      boardId=state.copyAttempt.id;revision=0;submitted=state.copyAttempt.board;
     }
     const target=productBoards+'/'+path(boardId);
     let result;
-    try{result=await ctx.api(target,{method:'PUT',body:{revision,storyboard:state.board}});}
+    try{result=await ctx.api(target,{method:'PUT',body:{revision,storyboard:submitted}});}
     catch(error){if(error.status===409){state.conflict=true;persist();draw();}throw error;}
     if(!ctx.active())return false;
-    if(state.conflict){
+    const forked=state.conflict;
+    const current=state.board,hasLaterEdits=forked && JSON.stringify(current)!==JSON.stringify(submitted);
+    if(forked){
       cache.forget();cache=openProductDraft(ctx,result.id,result);
       state=Object.assign(cache.state,{step:state.step,selectedShot:state.selectedShot});
+      if(id){id=result.id;history.replaceState(history.state,'','#desk/video/workbench/'+path(id));}
     }
-    state.conflict=false;state.revision=result.revision;state.checks=result.checks;state.board=result.storyboard;
-    state.delivery=result.delivery;state.dirty=false;
+    delete state.copyAttempt;
+    state.conflict=false;state.revision=result.revision;state.checks=result.checks;state.board=hasLaterEdits?current:result.storyboard;
+    state.shotInputs=signature();
+    state.delivery=hasLaterEdits?null:result.delivery;state.dirty=hasLaterEdits;
     persist();draw();show('分镜已保存到工作区，版本 '+state.revision+'。');
-    if(boardId!==id && revision===0 && id)ctx.go('desk/video/workbench/'+path(boardId));
+    if(hasLaterEdits)return save();
     return true;
   }
   function editShot(action) {
@@ -186,7 +220,7 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
   }
   async function replaceDraft(action) {
     if(action==='example' && !await confirmDialog('载入合成示例','将合成演示图片上传至当前工作区，并在独立草稿中载入示例分镜。','上传并载入'))return;
-    if(state.dirty && !await confirmDialog('替换本机草稿？','当前编辑还未保存到工作区。继续将替换当前编辑区。','继续','返回编辑'))return;
+    if(cacheError && state.dirty && !await confirmDialog('替换当前编辑？','本机存储不可用，当前编辑还未保存到工作区。','继续','返回编辑'))return;
     let board;
     if(action==='example'){
       show('正在准备示例图片与分镜…');
@@ -196,17 +230,21 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
     }
     if(action==='import'){board=await importBoardDialog(ctx,library);if(!board||!ctx.active())return;}
     // A separate draft never writes back to the opened workspace revision.
-    cache=openProductDraft(ctx,undefined,null);
-    cache.forget();cache=openProductDraft(ctx,undefined,null);state=cache.state;assetSelection={files:[]};
+    cache=openProductDraft(ctx,undefined,null,{fresh:true});state=cache.state;assetSelection={files:[]};
     if(board){
       state.board=board;board.shots.forEach(s=>{s.id||=uid();});
-      state.promptInputs=JSON.stringify(settings());state.dirty=true;state.step=4;
+      state.shotInputs=signature();state.promptInputs=state.shotInputs;state.dirty=true;state.step=4;
     }
     persist();
-    if(id){ctx.go('desk/video');return;}
+    if(id && !cacheError){ctx.go('desk/video');return;}
     draw();show(board?'已载入分镜，可继续编辑。':'已开始新稿。');
   }
   async function command(action) {
+    if(action==='keep-shots'){state.shotInputs=signature();persist();show('已确认按当前资料沿用现有镜头。');return;}
+    if(action==='replan'){
+      await prepare();if(!ctx.active())return;
+      state.step=3;persist();draw();show('已根据新资料更新拍摄提示词，请确认后生成分镜。');return;
+    }
     if(action==='prev'||action==='next')return go(state.step+(action==='next'?1:-1));
     if(['add','remove','up','down'].includes(action))return editShot(action);
     if(['import','example','fresh'].includes(action))return replaceDraft(action);
@@ -217,6 +255,7 @@ export async function productVideoPage(ctx,id,{navigation='',planner}={}) {
     }
     if(action==='prepare'){if(!await confirmDialog('重写拍摄提示词？','将使用当前商品与意图替换原有三段提示词。','重写'))return;await prepare();draw();show('提示词已更新。');return;}
     const board=state.board,json=()=>JSON.stringify(board,null,2);
+    if(['json','copy','txt'].includes(action)&&staleShots())throw new Error('导出前请先重新规划，或选择「保留现有镜头」。');
     if(action==='json')return downloadContent('storyboard.json',json(),'application/json;charset=utf-8');
     if(action==='txt')return downloadContent('prompts.txt',promptText(board));
     if(action==='meta')return downloadContent('meta.json',JSON.stringify(state.delivery.meta,null,2),'application/json;charset=utf-8');

@@ -19,7 +19,7 @@ test('a studio user approves each model task, applies its archived result and sa
   const calls = [];
   const {page,open,read,act} = await createStudioFixture(t, { configureProviders(providers) {
     for (const track of tracks) providers.set('model:' + track.id,{
-      signature:track.id,info:{id:track.id,model:track.id,kind:track.kind,protocol:track.protocol,capabilities:[track.capability]},
+      signature:track.id,info:{id:track.id,model:track.id,kind:track.kind,protocol:track.protocol,streamText:false,capabilities:[track.capability]},
       supports:c => c.id === track.capability,
       async run(_task,payload) {
         calls.push(payload);
@@ -35,6 +35,16 @@ test('a studio user approves each model task, applies its archived result and sa
   const results = [];
   for (const [i,title] of ['镜头视频','镜头配音'].entries()) {
     const scope = page.locator('[data-pv-shot-models] fieldset').filter({has:page.locator('legend',{hasText:title})});
+    if (i === 1) {
+      await page.route('**/v1/tasks', route => route.fulfill({status:422,contentType:'application/json',
+        body:JSON.stringify({error:{code:'INVALID_INPUT',message:'测试不支持的音色'}})}),{times:1});
+      await scope.locator('[data-create]').click();
+      await act('供应商配置校验拒绝',page.getByRole('dialog').getByRole('button',{name:'确认生成'}),
+        {method:'POST',path:'/v1/tasks',status:422});
+      await scope.locator('[data-voice]').fill('fixture-corrected');
+    }
+    try { await scope.locator('[data-create]').waitFor({timeout:10000}); }
+    catch (error) { t.diagnostic(await page.locator('[data-product-video]').innerText()); throw error; }
     await scope.locator('[data-create]').click();
     const response = await act('确认' + title,page.getByRole('dialog').getByRole('button',{name:'确认生成'}),
       {method:'POST',path:'/v1/tasks',status:202});

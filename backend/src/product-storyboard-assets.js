@@ -40,7 +40,9 @@ export async function checkAssets(db,key,product,shots=[], {withBytes=false,lock
   const available=await rows(db,`SELECT id,media_type,storyboard_source_ids,octet_length(data) AS size ${predicate} ${lock?'FOR SHARE':''}`,args);
   if (available.length!==refs.size) throw notFound('可用的分镜素材');
   if (available.some(a=>!types[refs.get(a.id)].includes(a.media_type))) throw invalid('图片须为 JPEG/PNG，视频须为 MP4，音轨须为 MP3/M4A/WebM。');
-  if (available.reduce((sum,a)=>sum+a.size,0)>limit) throw new ApiError(413,'STORYBOARD_ASSET_LIMIT','去重后的分镜素材总量须在 64 MiB 以内。');
+  if (available.some(a=>a.size>10*1024*1024) || available.reduce((sum,a)=>sum+a.size,0)>limit) {
+    throw new ApiError(413,'STORYBOARD_ASSET_LIMIT','每份输入素材须在 10 MiB 以内，去重总量须在 64 MiB 以内。');
+  }
   if (!withBytes) return [...new Set(available.flatMap(a=>[a.id,...a.storyboard_source_ids]))];
   const used=[...new Set(shots.flatMap(s=>[s.assetId,s.videoAssetId,s.audioAssetId]).filter(Boolean))];
   const files=await rows(db,'SELECT id,media_type,data '+predicate,[...key.slice(0,2),used]);

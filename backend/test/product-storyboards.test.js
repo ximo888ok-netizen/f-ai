@@ -75,7 +75,8 @@ test('owned product storyboards generate, persist, re-open, render once and rech
     return {outputs:matrix.map(({ratio,w,h})=>({ratio,width:w,height:h,bytes:mp4})),meta:{fps:25,checks:[]}};
   }});
   await migrate(db);
-  const app=await buildApp({db,providers,shops,videoDelivery});
+  const cloudAssets=new Map();
+  const app=await buildApp({db,providers,shops,videoDelivery,cloudAssets});
   t.after(()=>app.close());
   const call=(who,method,url,payload)=>app.inject({method,url,payload,headers:who?.headers ?? {}});
   async function json(who,method,url,status,payload) {
@@ -91,6 +92,8 @@ test('owned product storyboards generate, persist, re-open, render once and rech
     return {workspaceId,accountId,headers:{authorization:'Bearer '+session.token,'x-workspace-id':workspaceId}};
   }
   const owner=await account(),other=await account();
+  const copies=new Map();
+  cloudAssets.set(owner.workspaceId,{fingerprint:'fixture-storyboards',write:async(k,v)=>copies.set(k,v),read:async k=>copies.get(k)});
   const upload=(name,mediaType,bytes)=>json(owner,'POST','/v1/assets',201,{
     name,mediaType,source:'Synthetic fixture',purpose:'Test',dataBase64:bytes.toString('base64'),
   });
@@ -131,7 +134,9 @@ test('owned product storyboards generate, persist, re-open, render once and rech
   const portable=structuredClone(board);
   for(const image of portable.product.assets) delete image.id;
   for(const shot of portable.shots) {delete shot.assetId; delete shot.id; delete shot.beat;}
-  assert.equal((await json(owner,'POST',root+'/check',200,{storyboard:portable})).checks.length,8);
+  const normalized=await json(owner,'POST',root+'/check',200,{storyboard:portable});
+  assert.equal(normalized.checks.length,8);
+  assert.equal(normalized.storyboard.shots[0].beat,'hook');
   board.shots[0].videoAssetId=clip.id;
   board.shots[0].audioAssetId=voice.id;
   const invalidBoard=structuredClone(board);
@@ -158,12 +163,23 @@ test('owned product storyboards generate, persist, re-open, render once and rech
   assert.equal(noop.revision,1); assert.deepEqual(noop.delivery,delivery);
   assert.deepEqual(await json(owner,'POST',path+'/export',200,{revision:1}),delivery);
   assert.equal(renders,1);
+  const removed=delivery.outputs[1].assetId;
+  assert.equal((await call(owner,'DELETE','/v1/assets/'+removed)).statusCode,204);
+  const repaired=await json(owner,'POST',path+'/export',200,{revision:1});
+  assert.equal(renders,2);
+  assert.notEqual(repaired.outputs[1].assetId,removed);
+  assert.equal(repaired.outputs[0].assetId,delivery.outputs[0].assetId);
+  assert.equal(repaired.outputs[2].assetId,delivery.outputs[2].assetId);
   const download=delivery.outputs[0].downloadUrl;
   assert.deepEqual((await call(owner,'GET',download)).rawPayload,mp4);
   await json(other,'GET',download,404);
+  const backup='/v1/cloud-assets/'+delivery.outputs[0].assetId;
+  await json(owner,'PUT',backup,200,{confirmed:true});
   await db.query("UPDATE assets SET consent_expires_at=now()-interval '1 second',consent_reference='fixture' WHERE id=$1",[a.id]);
   await json(owner,'POST',path+'/export',404,{revision:1});
   await json(owner,'GET',download,404);
+  await json(owner,'GET',backup+'/content',404);
+  await json(owner,'POST',backup+'/restore',404,{confirmed:true});
   assert.equal((await json(owner,'GET',path,200)).delivery,null);
   await db.query('UPDATE assets SET consent_expires_at=NULL,consent_reference=NULL WHERE id=$1',[a.id]);
   const update=await json(owner,'PUT',path,200,{revision:1,storyboard:long});

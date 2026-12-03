@@ -111,8 +111,8 @@ export async function importBoardDialog(ctx, library) {
   } finally { ctx.signal.removeEventListener('abort',close); dialog.remove(); }
 }
 
-async function exampleFile(name, i) {
-  const canvas = document.createElement('canvas'); canvas.width = 680; canvas.height = 680;
+export function drawExampleCanvas(canvas, i=0) {
+  canvas.width = 680; canvas.height = 680;
   const g = canvas.getContext('2d');
   g.fillStyle = ['#e4e9e6','#ded5c9','#e4e7ea'][i]; g.fillRect(0,0,680,680);
   g.save();
@@ -124,6 +124,11 @@ async function exampleFile(name, i) {
   g.fillStyle = '#dfc8a8'; g.fillRect(-76,-8,152,48);
   g.fillStyle = '#283c37'; g.font = '21px sans-serif'; g.textAlign = 'center'; g.fillText('SAMPLE',0,24);
   g.restore();
+}
+
+async function exampleFile(name, i) {
+  const canvas = document.createElement('canvas');
+  drawExampleCanvas(canvas,i);
   const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
   if (!blob) throw new Error('示例图绘制失败。');
   return new File([blob],name,{type:'image/png'});

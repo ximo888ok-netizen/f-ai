@@ -8,7 +8,7 @@ const api='/v1/media/product-storyboards';
 test('product video workbench uploads authorized images, restores edits, exports and reopens its saved delivery',{
   skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:300000,
 },async t=>{
-  const {page,open,act,read}=await createStudioFixture(t);
+  const {page,open,act,read,api:request}=await createStudioFixture(t);
   const desk=page.locator('[data-product-video]');
   const button=name=>desk.getByRole('button',{name,exact:true});
   const action=id=>desk.locator('[data-pv-action="'+id+'"]');
@@ -99,6 +99,26 @@ test('product video workbench uploads authorized images, restores edits, exports
   await open('media/storyboards',page.getByRole('link',{name:'编辑商品视频'}));
   await page.getByRole('link',{name:'编辑商品视频'}).click();
   await desk.waitFor();
+  await step(4).click();
+  await field('subtitle').fill('分镜列表中修改的字幕');
+  await open('desk/video',field('subtitle'));
+  assert.equal(await field('subtitle').inputValue(),'分镜列表中修改的字幕');
+  await open('media/storyboards',page.getByRole('link',{name:'新建视频分镜'}));
+  await page.getByRole('link',{name:'新建视频分镜'}).click();
+  await desk.locator('[data-pv-files]').waitFor();
+  assert.equal(await desk.locator('.pv-assets li').count(),0);
+  assert.match(await desk.locator('[data-pv-saved]').innerText(),/未命名商品视频.*尚未保存到工作区/);
+  assert.equal((await read(api)).items.length,1);
+  await open('desk/video/workbench/'+id,field('subtitle'));
+  assert.equal(await field('subtitle').inputValue(),'分镜列表中修改的字幕');
+  await step(2).click();
+  await field('audience').fill('调整后的受众');
+  await step(5).click();
+  await desk.locator('[data-pv-stale]').waitFor();
+  await action('json').click();
+  assert.match(await desk.locator('[data-pv-status]').innerText(),/保留现有镜头/);
+  await action('keep-shots').click();
+  assert.equal(await desk.locator('[data-pv-stale]').isHidden(),true);
   await step(1).click();
   await action('import').click();
   const dialog=page.getByRole('dialog',{name:'导入商品视频分镜'});
@@ -108,4 +128,31 @@ test('product video workbench uploads authorized images, restores edits, exports
   await field('visual').waitFor();
   assert.equal(await field('visual').inputValue(),document.shots[0].visual);
   assert.match(await desk.locator('[data-pv-saved]').innerText(),/尚未保存到工作区/);
+
+  // A different device updates A while this device has an edited version. The first copy's
+  // acknowledgement is lost after the insert, so the retry must target that same workspace UUID.
+  const previous=await read(api+'/'+id);
+  await request('PUT',api+'/'+id,{revision:previous.revision,storyboard:{...previous.storyboard,
+    product:{...previous.storyboard.product,title:'其他设备编辑'}}});
+  await open('desk/video/workbench/'+id,action('save'));
+  await action('save').click();
+  const confirm=page.getByRole('dialog',{name:'另存为新分镜'});
+  const pattern='**/v1/media/product-storyboards/*';
+  let inserted;
+  await page.route(pattern,async route=>{
+    if(!inserted && route.request().method()==='PUT'){
+      const response=await route.fetch();
+      assert.equal(response.status(),200);
+      inserted=(await response.json()).id;
+      return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'TEST_LOST_ACK',message:'模拟回执丢失'}})});
+    }
+    return route.continue();
+  });
+  await confirm.getByRole('button',{name:'另存',exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector('[data-product-video]')?.hasAttribute('aria-busy'));
+  assert.ok(inserted);assert.notEqual(inserted,id);
+  await page.unroute(pattern);
+  await open('desk/video/workbench/'+id,action('save'));
+  await act('product.video.retry-copy',action('save'),{method:'PUT',path:api+'/'+inserted,status:200});
+  assert.equal((await read(api)).items.length,2);
 });

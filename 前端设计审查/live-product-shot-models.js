@@ -127,7 +127,17 @@ function mountKind(host, ctx, board, index, onChange, identity, kind, models, ca
       receipt = { signature, source, key: retry ? uid() : 'shot:' + signature };
     }
     persist();
-    const task = await submitStudioTask(ctx, { ...payload, idempotencyKey: receipt.key });
+    let task;
+    try {
+      task = await submitStudioTask(ctx, { ...payload, idempotencyKey: receipt.key });
+    } catch (error) {
+      // A definite pre-submission rejection is safe to correct. Preserve ambiguous responses for lookup.
+      if ([400,402,403,404,413,422,429].includes(error.status) || error.code === 'INSUFFICIENT_CREDITS') {
+        receipt = null;
+        localStorage.removeItem(key);
+      }
+      throw error;
+    }
     observe(task);
   });
   bind(apply, async () => {

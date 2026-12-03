@@ -73,6 +73,10 @@ export function workspaceFrame() {
     '<button type="button" class="plain" data-pv-action="fresh">开始新稿</button></div></header>'+
     '<nav class="pv-steps" aria-label="商品视频制作步骤">'+steps.map((name,i)=>
       '<button type="button" data-pv-step="'+(i+1)+'"><small>0'+(i+1)+'</small><span>'+name+'</span></button>').join('')+'</nav>'+
+    '<aside class="pv-stale" data-pv-stale hidden><strong>镜头仍基于旧资料</strong>'+
+    '<span>商品资料或创作意图已更改。请按当前资料重新规划，或确认沿用手编镜头。</span><div class="live-row">'+
+    '<button type="button" class="plain" data-pv-action="replan">按新资料重新规划</button>'+
+    '<button type="button" class="plain" data-pv-action="keep-shots">保留现有镜头</button></div></aside>'+
     '<div class="pv-card"><div data-pv-stage></div><footer class="pv-footer"><div class="live-row">'+
     '<button type="button" class="plain" data-pv-action="prev">上一步</button><button type="button" class="primary" data-pv-action="next">下一步</button>'+
     '</div><button type="button" class="plain" data-pv-action="save">保存到工作区</button></footer></div>'+
