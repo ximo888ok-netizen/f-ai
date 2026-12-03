@@ -185,7 +185,7 @@ export async function productVideoPage(ctx,id,{navigation='',planner,fresh=false
     const target=productBoards+'/'+path(boardId);
     let result;
     try{result=await ctx.api(target,{method:'PUT',body:{revision,storyboard:submitted}});}
-    catch(error){if(error.status===409){state.conflict=true;persist();draw();}throw error;}
+    catch(error){if(error.code==='STORYBOARD_CHANGED'){state.conflict=true;persist();draw();}throw error;}
     if(!ctx.active())return false;
     const forked=state.conflict;
     const current=state.board,hasLaterEdits=forked && JSON.stringify(current)!==JSON.stringify(submitted);
