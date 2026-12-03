@@ -58,6 +58,8 @@
 .pv-screen .pv-ai { top:8px;right:8px;font-size:10px;padding:3px 5px; }
 .pv-screen p { bottom:7%;left:8%;right:8%;margin:0;padding:3px 6px;text-align:center;overflow-wrap:anywhere; }
 .pv-screen p:empty { display:none; }
+.pv-screen [data-pv-card] { position:absolute;z-index:1;top:10%;left:6%;right:6%;max-height:54%;overflow:auto;padding:5px 7px;background:#101828db;color:white;font-size:12px;line-height:1.35;white-space:pre-line;overflow-wrap:anywhere; }
+.pv-screen [data-pv-card]:empty { display:none; }
 .pv-player { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin-block:12px; }
 .pv-player output { font-size:.8rem;font-variant-numeric:tabular-nums; }
 .pv-timeline,.pv-outputs { display:flex;flex-wrap:wrap;gap:6px; }

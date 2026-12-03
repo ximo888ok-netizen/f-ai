@@ -2,7 +2,7 @@ import { stat, writeFile } from 'node:fs/promises';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import { drawAiBadge } from './ai-export-mark.js';
 import { ApiError } from './http.js';
-import { advertisingTerms, matrix } from './product-storyboard-contract.js';
+import { advertisingTerms, matrix, shotCardText } from './product-storyboard-contract.js';
 import { decodeImage, drawFitted } from './raster.js';
 
 const {w:width,h:height}=matrix.find(profile=>profile.ratio==='9:16');
@@ -46,7 +46,7 @@ function drawPanel(ctx,text,{font,size,x,y,w,maxHeight,bottom=false}) {
     lines=linesOf(ctx,text,w-2*padding);
     lineHeight=Math.ceil(size*1.4);
     if (lines.length*lineHeight+2*padding<=maxHeight) break;
-    if (size<=28) throw invalid('文字超过参数卡或字幕的可读范围，请缩短文字或拆分镜头。');
+    if (size<=24) throw invalid('文字超过参数卡或字幕的可读范围，请缩短文字或拆分镜头。');
     size-=4;
   }
   const h=2*padding+lines.length*lineHeight;
@@ -62,8 +62,8 @@ async function overlay(shot,product,font) {
   const canvas=createCanvas(width,height);
   const ctx=canvas.getContext('2d');
   const box={x:64,w:width-128,font};
-  const card=shot.cardText || (shot.kind==='spec'?product.specs:shot.kind==='cta'?product.cta:'');
-  if (card) drawPanel(ctx,card.replace(/[\r\n]+/g,'　'),{...box,y:160,size:52,maxHeight:1160});
+  const card=shotCardText(product,shot.kind);
+  if (card) drawPanel(ctx,card,{...box,y:160,size:52,maxHeight:1160});
   if (shot.caption) drawPanel(ctx,shot.caption,{...box,y:height-170,size:56,maxHeight:320,bottom:true});
   drawAiBadge(ctx,width,height);
   return canvas.encode('png');
@@ -224,7 +224,7 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
     outputs.push({ratio,width:w,height:h,bytes});
   }
   return {outputs,meta:{durationMs,fps,renderMs:Date.now()-startedAt,formats:outputs.map(({ratio,width,height})=>({ratio,width,height})),
-    shots:shots.map((shot,index)=>({position:index+1,id:shot.id,durationMs:shot.durationMs,imageAssetId:shot.assetId,
+    shots:shots.map((shot,index)=>({position:index+1,id:shot.id,durationMs:shot.durationMs,cardText:shotCardText(product,shot.kind),imageAssetId:shot.assetId,
       videoAssetId:shot.videoAssetId,audioAssetId:shot.audioAssetId,
       video:shot.clip?'archived_clip':'animated_image',audio:audio?'full_track':shot.voice?'voice':'silence'})),
     ai_disclosure:{visible:'AI GENERATED',explicit:true,implicit_metadata:true},checks:compliance(product,shots)}};

@@ -40,6 +40,8 @@ test('product video workbench uploads authorized images, restores edits, exports
   assert.ok(owned.every(a=>a.consentReference==='合成验收凭证-03'));
   await action('next').click();
   await field('title').fill('桌面收纳盒');
+  await field('price').fill('59 元');
+  await field('category').fill('桌面用品');
   await field('points').fill('带盖收纳\n正面标记区');
   await field('specs').fill('颜色：灰绿');
   await field('cta').fill('查看详情');
@@ -77,6 +79,12 @@ test('product video workbench uploads authorized images, restores edits, exports
   assert.equal(await desk.locator('[data-pv-segment="1"]').getAttribute('aria-pressed'),'true');
   const document=JSON.parse((await download(action('json'),'storyboard.json')).toString('utf8'));
   assert.equal(document.schema,'storyboard/v1');
+  const spec=document.shots.findIndex(s=>s.beat==='spec');
+  assert.ok(spec>=0);
+  await desk.locator('[data-pv-segment="'+spec+'"]').click();
+  const expectedCard='桌面收纳盒\n售价 59 元 · 品类 桌面用品\n颜色：灰绿';
+  assert.equal(await desk.locator('[data-pv-card]').textContent(),expectedCard);
+  assert.equal(document.shots[spec].cardText,expectedCard);
   assert.deepEqual(document.shots.map(s=>s.idx),document.shots.map((_,i)=>i+1));
   assert.equal(document.product.assets[2].role,'包装');
   assert.equal(document.prompts.negative,'禁止主体变形与包装文字扭曲');
@@ -95,6 +103,7 @@ test('product video workbench uploads authorized images, restores edits, exports
     }
     const meta=JSON.parse((await download(action('meta'),'meta.json')).toString('utf8'));
     assert.equal(meta.checks.length,6);
+    assert.equal(meta.shots[spec].cardText,expectedCard);
   }
   await open('media/storyboards',page.getByRole('link',{name:'编辑商品视频'}));
   await page.getByRole('link',{name:'编辑商品视频'}).click();

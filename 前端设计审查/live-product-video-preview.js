@@ -16,7 +16,7 @@ export function previewStep(state) {
   const outputs = delivery?.outputs || [];
   return '<div class="pv-columns"><section><h3>分镜预览 <small>'+h(board.brief.ratio)+' · '+total+' 秒</small></h3>'+
     '<div class="pv-screen" data-pv-screen data-ratio="'+h(board.brief.ratio)+'"><div data-pv-image></div>'+
-    '<span class="pv-ai">AI 生成</span><p data-pv-caption></p></div><audio data-pv-audio hidden></audio>'+
+    '<span class="pv-ai">AI 生成</span><div data-pv-card></div><p data-pv-caption></p></div><audio data-pv-audio hidden></audio>'+
     '<div class="pv-player"><button type="button" class="plain" data-pv-play>播放</button>'+
     '<input type="range" min="0" max="'+total+'" step="0.05" value="0" aria-label="预览进度" data-pv-seek><output data-pv-clock></output></div>'+
     '<div class="pv-timeline" aria-label="镜头时间轴">'+board.shots.map((s,i)=>'<button type="button" class="plain" data-pv-segment="'+i+'" title="'+
@@ -79,6 +79,7 @@ export function bindPreview(host, board, getUrl) {
     if(shot.videoAssetId) media.onloadedmetadata=onload;
     audio.onloadedmetadata=onload;
     voice.textContent=shot.vo?'口播：'+shot.vo:'';
+    find('[data-pv-card]').textContent=shot.cardText || '';
     caption.textContent=shot.subtitle;
     segments.forEach((node,index)=>node.setAttribute('aria-pressed',String(index===i)));
   }

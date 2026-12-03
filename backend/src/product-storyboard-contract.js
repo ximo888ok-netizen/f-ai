@@ -19,7 +19,7 @@ export const briefSpec = object({
 },['text','dur','ratio']);
 export const promptsSpec = object({system:text(2000,0),user:text(6000,0),negative:text(800,0)});
 const shotSpec = object({
-  id:text(100),idx:integer(1,24),beat:text(60),dur:integer(2,8),visual:text(600),negative:text(800,0),
+  id:text(100),idx:integer(1,24),beat:text(60),dur:integer(2,8),visual:text(600),negative:text(800,0),cardText:text(1100,0),
   vo:text(120,0),subtitle:text(120,0),motion:text(80),asset:text(200),assetId:uuid,videoAssetId:uuid,audioAssetId:uuid,
 },['dur','visual','vo','subtitle','motion','asset']);
 export const storyboardSpec = object({
@@ -49,6 +49,15 @@ export function normalizeInput(product,brief) {
   };
 }
 
+export function shotCardText(product,beat) {
+  if (beat==='cta') return product.cta?.trim() || '';
+  if (beat!=='spec') return '';
+  const clean=value=>value?.trim().replace(/\s+/gu,' ') || '';
+  const price=clean(product.price),category=clean(product.category);
+  return [clean(product.title),[price && '售价 '+price,category && '品类 '+category].filter(Boolean).join(' · '),
+    clean(product.specs)].filter(Boolean).join('\n');
+}
+
 function importedBeat(shot,index,last,product,asset) {
   if (index===0) return 'hook';
   const content=[shot.motion,shot.vo,shot.subtitle].join(' ');
@@ -68,7 +77,8 @@ export function normalizeStoryboard(input,product,brief) {
     const asset=shot.assetId ? product.assets.find(a=>a.id===shot.assetId.toLowerCase())
       : product.assets.filter(a=>a.name===shot.asset).length===1 && product.assets.find(a=>a.name===shot.asset);
     if (!asset || asset.name!==shot.asset) throw invalid('镜头所选素材与商品素材清单不一致。');
-    return {...shot,id:shot.id ?? 'shot-'+(index+1),idx:index+1,beat:shot.beat ?? importedBeat(shot,index,index===input.shots.length-1,product,asset),visual:nonblank(shot.visual,'镜头提示词'),
+    const beat=shot.beat ?? importedBeat(shot,index,index===input.shots.length-1,product,asset);
+    return {...shot,id:shot.id ?? 'shot-'+(index+1),idx:index+1,beat,cardText:shotCardText(product,beat),visual:nonblank(shot.visual,'镜头提示词'),
       motion:nonblank(shot.motion,'运镜'),negative:shot.negative ?? prompts.negative,assetId:asset.id,asset:asset.name,
       ...(shot.videoAssetId ? {videoAssetId:shot.videoAssetId.toLowerCase()} : {}),
       ...(shot.audioAssetId ? {audioAssetId:shot.audioAssetId.toLowerCase()} : {})};
@@ -141,7 +151,7 @@ function localShots(p,b,negative) {
   for(const point of points.slice(0,3).length ? points.slice(0,3) : [p.title]) {
     add('feature','细节',point,'对准参考图可见细节，展示'+point,'微距平移',3.2);
   }
-  add('spec','细节',p.specs || p.category || p.title,'商品靠右摆放，左侧留出已确认参数的展示区','固定',3);
+  add('spec','细节',p.specs || (p.price && '售价 '+p.price) || p.category || p.title,'商品靠右摆放，左侧留出已确认参数的展示区','固定',3);
   add('scene','场景',b.audience ? '走进'+compact(b.audience,16)+'的日常' : '看看日常使用场景','从场景全景转到商品，面向'+(b.audience || '使用者'),'缓慢推近',3);
   if (b.dur>=20 || p.assets.some(a=>a.role==='包装')) add('packaging','包装','再看一眼商品外观','沿参考图中可见的包装或商品外沿移动','横向平移',2.6);
   add('cta','主图',p.cta || '查看商品详情','商品居中定格，底部为行动指令留白','固定',2.4);
@@ -160,7 +170,7 @@ function localShots(p,b,negative) {
     const camera=b.shotPref && beat==='feature' ? b.shotPref : motion;
     const visual=[compact(p.title,18),compact(action,28),'运镜'+compact(camera,10),lighting(b.style),compact(b.style,8),'高清，保留商品原貌',
       b.tone && compact(b.tone,8),b.emphasis && '强调'+compact(b.emphasis,10),b.text && compact(b.text,16)].filter(Boolean).join('；');
-    return {id:'shot-'+(i+1),idx:i+1,beat,dur:durations[i],visual:compact(visual,120),negative,vo:compact(line,26),
+    return {id:'shot-'+(i+1),idx:i+1,beat,cardText:shotCardText(p,beat),dur:durations[i],visual:compact(visual,120),negative,vo:compact(line,26),
       subtitle:compact(line,16),motion:camera,asset:asset.name,assetId:asset.id};
   });
 }

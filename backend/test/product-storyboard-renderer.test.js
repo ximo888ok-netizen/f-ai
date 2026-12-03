@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { createCanvas } from '@napi-rs/canvas';
+import { localStoryboard,normalizeInput } from '../src/product-storyboard-contract.js';
 import { createVideoDelivery } from '../src/video-renderer.js';
 
 const ffmpeg=process.env.FAI_TEST_FFMPEG_PATH,ffprobe=process.env.FAI_TEST_FFPROBE_PATH;
@@ -40,6 +41,19 @@ function tone(seconds) {
 }
 
 const defaultShot={durationMs:2000,bytes:Buffer.from('placeholder')};
+test('parameter shots include only the supplied product fields, including when specifications are empty',()=>{
+  for (const [fields,expected] of [
+    [{price:'HK$79'},'随行杯\n售价 HK$79'],
+    [{category:'水具'},'随行杯\n品类 水具'],
+    [{price:'79',category:'水具',specs:'容量 500 mL'},'随行杯\n售价 79 · 品类 水具\n容量 500 mL'],
+  ]) {
+    const input=normalizeInput({title:'随行杯',assets:[{name:'杯',role:'主图'}],...fields},{dur:10,ratio:'9:16',text:'展示商品'});
+    const {shots}=localStoryboard(input.product,input.brief);
+    assert.equal(shots.find(s=>s.beat==='spec').cardText,expected);
+    assert.equal(shots[0].cardText,'');
+  }
+});
+
 test('rejects invalid product timelines and media sizes before starting native encoders',async ()=>{
   const render=createVideoDelivery({ffmpeg:process.execPath,ffprobe:process.execPath}).productStoryboard;
   for (const shots of [[],[{...defaultShot,durationMs:1001}],[{...defaultShot,clip:Buffer.alloc(11*1024*1024)}],
@@ -55,7 +69,7 @@ test('renders approved product shots, Chinese cards, aligned speech, silence and
     const clip=join(directory,'short.mp4');
     await run(ffmpeg,['-v','error','-f','lavfi','-i','color=c=0x2f6992:s=160x160:r=25','-t','0.52','-c:v',encoder,clip]);
     const source=fixtureImage();
-    const product={title:'随行杯',specs:'容量 500 毫升',cta:'查看商品详情',points:['轻巧便携']};
+    const product={title:'随行杯',price:'79 元',category:'水具',specs:'容量 500 毫升',cta:'查看商品详情',points:['轻巧便携']};
     const shots=[{...defaultShot,bytes:source,kind:'spec',caption:'随行保温杯',motion:'缓慢推近'},
       {...defaultShot,bytes:source,kind:'cta',clip:await readFile(clip),caption:'查看商品详情',
         voice:{bytes:tone(.55),mediaType:'audio/wav'}}];
@@ -63,6 +77,7 @@ test('renders approved product shots, Chinese cards, aligned speech, silence and
     const {outputs,meta}=await render({shots,product});
     assert.deepEqual(meta.shots.map(s=>[s.video,s.audio]),[['animated_image','silence'],['archived_clip','voice']]);
     assert.deepEqual(meta.ai_disclosure,{visible:'AI GENERATED',explicit:true,implicit_metadata:true});
+    assert.equal(meta.shots[0].cardText,'随行杯\n售价 79 元 · 品类 水具\n容量 500 毫升');
     assert.equal(meta.durationMs,4000);
     assert.equal(meta.checks.length,6);
     assert.deepEqual(meta.checks.map(c=>c.status),['passed','no_match',...Array(4).fill('pending_review')]);
@@ -99,6 +114,12 @@ test('renders approved product shots, Chinese cards, aligned speech, silence and
     // Compare the decoded product edges to prove the photo moves while the overlaid subtitle remains fixed.
     const frame=(at,filter)=>run(ffmpeg,['-v','error','-ss',String(at),'-i',files[0],'-frames:v','1','-vf',filter,
       '-pix_fmt','rgb24','-threads','1','-f','rawvideo','-']);
+    const spec=await frame(.1,'crop=860:220:92:188');
+    for(let row=0;row<3;row++) {
+      let ink=0;
+      for(let y=row*73;y<(row+1)*73;y++) for(let x=0;x<860;x++) if(spec[(y*860+x)*3]>190) ink++;
+      assert.ok(ink>100,'the rendered product title, price/category and specifications occupy three readable rows');
+    }
     const first=await frame(.1,'crop=1080:600:0:650,scale=270:150');
     const next=await frame(1.8,'crop=1080:600:0:650,scale=270:150');
     let changed=0;

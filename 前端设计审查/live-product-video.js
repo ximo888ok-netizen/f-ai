@@ -136,7 +136,7 @@ export async function productVideoPage(ctx,id,{navigation='',planner,fresh=false
       inputsReady();checkShots();show('正在检查当前分镜…');
       const response=await ctx.api(productBoards+'/check',post({storyboard:state.board}));
       if(!ctx.active())return;
-      state.checks=response.checks;
+      state.board=response.storyboard;state.checks=response.checks;
     }
     state.step=step;persist();draw();show('');
   }
