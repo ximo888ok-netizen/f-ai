@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -63,6 +64,8 @@ internal sealed class StudioWindow : Form
     [StructLayout(LayoutKind.Sequential)]
     private struct WindowLimits { public Position Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
     private const int CalculateClient = 0x83, HitTest = 0x84, GetSizeLimits = 0x24;
+    private const int WindowCornerPreference = 33, PreferRoundedCorners = 2;
+    private bool needsCornerRegion;
 
     private static readonly Color ChromeBackground = Color.FromArgb(24, 26, 32);
     private readonly Label status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
@@ -106,9 +109,43 @@ internal sealed class StudioWindow : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        int corners = PreferRoundedCorners;
+        needsCornerRegion = DwmSetWindowAttribute(Handle, WindowCornerPreference, ref corners, sizeof(int)) < 0;
+        UpdateCornerRegion();
         int noBorder = unchecked((int)0xfffffffe);
         DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37);
+    }
+
+    protected override void OnSizeChanged(EventArgs e)
+    {
+        base.OnSizeChanged(e);
+        UpdateCornerRegion();
+    }
+
+    // Windows 10 has no DWM corner preference. Clip the whole HWND, including the WebView child.
+    private void UpdateCornerRegion()
+    {
+        if (!needsCornerRegion || !IsHandleCreated) return;
+        if (WindowState != FormWindowState.Normal || ClientSize.IsEmpty)
+        {
+            Region = null;
+            return;
+        }
+        int diameter;
+        using (var graphics = CreateGraphics())
+            diameter = Math.Min(Math.Min(ClientSize.Width, ClientSize.Height), (int)Math.Round(24 * graphics.DpiX / 96));
+        if (diameter < 1) return;
+        int right = ClientSize.Width - diameter, bottom = ClientSize.Height - diameter;
+        using (var path = new GraphicsPath())
+        {
+            path.AddArc(0, 0, diameter, diameter, 180, 90);
+            path.AddArc(right, 0, diameter, diameter, 270, 90);
+            path.AddArc(right, bottom, diameter, diameter, 0, 90);
+            path.AddArc(0, bottom, diameter, diameter, 90, 90);
+            path.CloseFigure();
+            Region = new Region(path);
+        }
     }
 
     protected override void WndProc(ref Message message)

@@ -4,6 +4,33 @@ import { createStudioFixture } from '../test-support/ui-actions.js';
 
 const browser = { skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 120000 };
 
+test('desktop frame aligns its title bar, sidebar and content at a five pixel inset', browser, async t => {
+  const { page, open } = await createStudioFixture(t);
+  await page.setViewportSize({ width:1360, height:880 });
+  await open('chat/new', '#chatInput');
+  const title = page.locator('.titlebar');
+  const defaultTop = (await title.boundingBox()).y;
+  await page.evaluate(() => { document.documentElement.dataset.nativeWindow = 'true'; });
+  for (const style of ['glass','pro']) {
+    await page.evaluate(style => window.applyStudioStyle(style), style);
+    const rect = await title.boundingBox();
+    const rail = await page.locator('#appSidebar').boundingBox();
+    assert.deepEqual([rect.x, rect.y, 1360 - rect.x - rect.width], [5,5,5]);
+    assert.deepEqual([rail.x, rail.y - rect.y - rect.height, 880 - rail.y - rail.height], [5,5,5]);
+    assert.equal(await page.locator('.main-stage > .view-panel.active').evaluate(el => getComputedStyle(el).padding), '5px');
+  }
+  await page.setViewportSize({ width:840, height:620 });
+  await page.locator('#appSidebar[inert]').waitFor({ state:'attached' });
+  await page.locator('#studioMenu').click();
+  await page.locator('#profile').click({trial:true});
+  const drawer = await page.locator('#appSidebar').boundingBox();
+  const bar = await title.boundingBox();
+  assert.deepEqual([drawer.x, drawer.y - bar.y - bar.height, 620 - drawer.y - drawer.height], [5,5,5]);
+  await page.setViewportSize({ width:1360, height:880 });
+  await page.evaluate(() => { delete document.documentElement.dataset.nativeWindow; });
+  assert.equal((await title.boundingBox()).y, defaultTop);
+});
+
 // Resolve theme tokens through the same CSSOM serializer as the component colors.
 async function appearance(locator, property, token, pseudo = null) {
   return locator.evaluate(async (element, [property, token, pseudo]) => {

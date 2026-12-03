@@ -125,7 +125,24 @@ input, textarea, select { font-family: var(--font); }
   }
 }
 :root[data-style="glass"][data-desktop-lite] { --studio-optics: none; --card-optics: none; }
-:root[data-native-window] .titlebar { app-region: drag; }
+:root[data-native-window] { --window-inset: 5px; }
+:root[data-native-window] .titlebar {
+  margin: var(--window-inset) var(--window-inset) 0;
+  app-region: drag;
+}
+:root[data-native-window] .app-shell :is(.titlebar, .sidebar) { border-radius: 8px !important; }
+:root[data-native-window] .workspace-body > .sidebar {
+  margin: var(--window-inset) 0 var(--window-inset) var(--window-inset);
+}
+:root[data-native-window] .app-shell .workspace-body > .main-stage { margin-inline: 0; }
+:root[data-native-window] .main-stage > .view-panel { padding: var(--window-inset); }
+@media (max-width: 900px) {
+  :root[data-native-window] .workspace-body > .sidebar {
+    position: absolute;
+    inset: var(--window-inset) auto var(--window-inset) var(--window-inset);
+    margin: 0;
+  }
+}
 :root[data-native-window] .titlebar :is(a, button, input, select, .head-themes, .stage-switcher) { app-region: no-drag; }
 .desktop-window-controls {
   display: flex;
