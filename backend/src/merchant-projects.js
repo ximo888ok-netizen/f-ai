@@ -5,7 +5,7 @@ import { audit } from './merchant-audit.js';
 
 const tags = ['Projects'];
 const idParams = object({ id: uuid });
-const fields = 'id,name,archived_at AS "archivedAt",created_at AS "createdAt"';
+const fields = 'id,name,archived_at AS "archivedAt",created_at AS "createdAt",updated_at AS "updatedAt"';
 const canManage = context => context.role !== 'member';
 const projectState = choice('active', 'archived');
 
@@ -63,7 +63,7 @@ export function registerProjects(app, db, withMemberEligibility) {
     const wasArchived = Boolean(current.archivedAt);
     const archive = state === undefined ? wasArchived : state === 'archived';
     if (nextName === current.name && archive === wasArchived) return current;
-    const updated = await row(tx, `UPDATE projects SET name=$3,archived_at=CASE
+    const updated = await row(tx, `UPDATE projects SET name=$3,updated_at=now(),archived_at=CASE
       WHEN $4 THEN COALESCE(archived_at,now()) ELSE NULL END WHERE workspace_id=$1 AND id=$2 RETURNING ` + fields,
     [...lookup, nextName, archive]);
     await audit(tx, request, 'workspace', 'project.updated', updated.id, { archived: archive, renamed: current.name !== nextName });

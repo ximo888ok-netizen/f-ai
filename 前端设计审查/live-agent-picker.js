@@ -10,7 +10,7 @@ const categories = [
 ];
 const button = (attr, name, glyph) => '<button type="button" ' + attr + '>' +
   (glyph ? studioIcon(glyph) : '') + '<span>' + h(name) + '</span></button>';
-const categoryButtons = () => categories.map(([key,name,glyph]) => button('data-category="' + key + '"',name,glyph)).join('');
+const categoryButtons = prefs => categories.filter(([key])=>key!=='skills' || prefs?.chatSkillShortcuts!==false).map(([key,name,glyph]) => button('data-category="' + key + '"',name,glyph)).join('');
 
 export function contextPicker() {
   return '<button type="button" class="smallbtn composer-add" popovertarget="composer-context" aria-label="添加上下文">' + studioIcon('plus') + '</button>' +
@@ -29,7 +29,7 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
   function home() {
     generation++;
     heading.textContent = '添加上下文';
-    body.innerHTML = categoryButtons();
+    body.innerHTML = categoryButtons(ctx.chatPreferences);
     back = undefined;
     position();
   }
@@ -40,7 +40,7 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
     heading.textContent = title;
     const prefix = button('data-back', '返回') + (category === 'files' ?
       button('data-context-text', '引用本地文件', 'document') + button('data-context-upload','上传本地图片','image') +
-      button('data-context-pick','引用素材库图片','image') : category === 'skills' ?
+      button('data-context-pick','引用素材库图片','image')+button('data-context-resources','从资料库选择','document') : category === 'skills' ?
       '<div class="popover-heading">运行制作技能</div>' +
       button('data-run-media="image" aria-haspopup="dialog"','商品图片技能','image') +
       button('data-run-media="video" aria-haspopup="dialog"','商品视频技能','video') +
@@ -73,6 +73,9 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
       panel.hidePopover();
       return onMediaSkill(target.dataset.runMedia);
     }
+    if (target.hasAttribute('data-context-resources')){
+      panel.hidePopover();openResources(ctx,onAdd,()=>trigger.focus());return;
+    }
     if (target.hasAttribute('data-context-pick')) return browse('images','素材库图片',{});
     if (target.hasAttribute('data-context-upload') || target.hasAttribute('data-context-text')) {
       panel.hidePopover();
@@ -91,4 +94,44 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
     input.value = '';
     if (selected) void callback(selected);
   });
+}
+
+
+function openResources(ctx,add,restoreFocus){
+  const dialog=document.createElement('dialog');
+  dialog.className='ui-dialog agent-history-dialog';dialog.setAttribute('aria-label','引用资料库');
+  dialog.innerHTML='<header class="ui-dialog-header"><h2>引用资料库</h2><button type="button" class="plain" data-close>关闭</button></header>'+
+    '<div class="ui-dialog-body"><label>范围<select><option value="recent">最近访问</option><option value="mine">我的资料</option>'+
+    '<option value="shared">与我共享</option><option value="favorites">收藏</option></select></label>'+
+    '<label>搜索资料<input type="search" maxlength="160"></label><button type="button" class="plain" data-up hidden>上一级</button>'+
+    '<div data-threads></div><p role="status"></p></div><footer class="ui-dialog-footer"><button class="primary" type="button" data-attach disabled>添加引用</button></footer>';
+  document.body.append(dialog);dialog.showModal();
+  const query=dialog.querySelector('input'),scope=dialog.querySelector('select'),up=dialog.querySelector('[data-up]');
+  const list=dialog.querySelector('[data-threads]'),status=dialog.querySelector('p'),attach=dialog.querySelector('[data-attach]');
+  const selected=new Map(),trail=[];let rows=[],epoch=0,timer;
+  function count(){attach.disabled=!selected.size;attach.textContent=selected.size?'引用已选 '+selected.size+' 项':'添加引用';}
+  async function load(){
+    const generation=++epoch,params=new URLSearchParams({view:scope.value});
+    if(query.value.trim())params.set('q',query.value.trim());else if(trail.length)params.set('parentId',trail.at(-1));
+    up.hidden=!trail.length;rows=[];list.replaceChildren();status.textContent='正在读取资料…';
+    try{
+      const result=await ctx.all('/v1/resources?'+params);
+      if(!dialog.open || generation!==epoch)return;
+      rows=result;
+      list.innerHTML=rows.map((row,index)=>row.kind==='folder'?'<button class="plain" type="button" data-folder="'+index+'">'+h(row.name)+' /</button>':
+        '<label><input type="checkbox" data-pick="'+index+'"'+(selected.has(row.id)?' checked':'')+'> '+h(row.name)+'</label>').join('');
+      status.textContent=result.length?'':'此范围内没有匹配的资料。';
+    }catch(error){if(dialog.open && generation===epoch)status.textContent=describeError(error);}
+  }
+  query.oninput=()=>{epoch++;clearTimeout(timer);timer=setTimeout(load,180);};
+  scope.onchange=()=>{trail.length=0;void load();};up.onclick=()=>{trail.pop();query.value='';void load();};
+  list.onclick=e=>{const button=e.target.closest('[data-folder]');if(button){trail.push(rows[Number(button.dataset.folder)].id);scope.value='mine';query.value='';void load();}};
+  list.onchange=e=>{const item=rows[Number(e.target.dataset.pick)];if(!item)return;
+    if(e.target.checked)selected.set(item.id,{kind:'resource',id:item.id,name:item.name});else selected.delete(item.id);count();};
+  const close=()=>{if(dialog.open)dialog.close();};
+  attach.onclick=()=>{if(add([...selected.values()]))close();else status.textContent='未添加，请检查输入框已有的引用数量。';};
+  dialog.querySelector('[data-close]').onclick=close;
+  ctx.signal.addEventListener('abort',close,{once:true});
+  dialog.onclose=()=>{clearTimeout(timer);ctx.signal.removeEventListener('abort',close);dialog.remove();if(ctx.active())restoreFocus();};
+  void load();query.focus();
 }

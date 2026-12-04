@@ -38,7 +38,7 @@
 .in-chat .agent-mark { width: 32px; height: 32px; border-radius: 10px; }
 .in-chat .agent-mark svg { width: 20px; }
 .agent-thread-tools { display: flex; align-items: center; gap: 7px; }
-.agent-thread-tools:has(.agent-history[hidden]):has(.agent-new[hidden]) { display: none; }
+.agent-thread-tools { flex-wrap: wrap; justify-content: center; }
 .in-chat .agent-thread-tools { margin-left: auto; }
 .agent-history { max-width: min(185px, 28vw); font-size: 12px; }
 .agent-log { min-height: 0; }
@@ -127,3 +127,38 @@
   .agent-composer:focus-within { outline: 1px solid Highlight; }
   .agent-send:disabled { color: GrayText; }
 }
+
+#chatStage .agent-message-body {font-size: var(--agent-message-size,15px);}
+#chatStage .agent-thread-tools a {color: var(--sub); font-size: .82rem; text-decoration: none;}
+#chatStage .agent-thread-tools a:hover {text-decoration: underline;}
+#chatStage :is(.agent-undo,.agent-find,.agent-queue,.agent-starters,.suggestions-list)[hidden] {display:none;}
+#chatStage .agent-bar {flex-wrap:wrap;}
+#chatStage .agent-bar-end {margin-inline-start:auto; max-width:100%; flex-wrap:wrap;}
+#chatStage .agent-bar select {width:auto;max-width:100%;font:inherit;font-size:.8rem;color:var(--ink);}
+#chatStage .agent-reply-more summary {color:var(--sub);font-size:.8rem;cursor:pointer;}
+#chatStage .agent-reply-more [aria-pressed="true"] {color:var(--accent);font-weight:650;}
+#chatStage .agent-queue {max-height:min(22vh,10rem);overflow:auto;margin-block:.25rem;}
+#chatStage .agent-queue-row,.agent-find {display:flex;align-items:center;gap:.6rem;min-width:0;padding:.4rem .55rem;border-bottom:1px solid var(--line);}
+#chatStage .agent-queue-row span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#chatStage .agent-queue-row button {font-size:.78rem;}
+#chatStage .agent-find input {flex:1;min-width:0;}
+#chatStage .agent-hit {outline:2px solid var(--accent);outline-offset:3px;border-radius:4px;}
+#chatStage .agent-connections {color:var(--sub);font-size:.82rem;}
+#studio #main #chatStage.agent-assistant:not(.in-chat) {min-height:calc(100dvh - 135px);padding:20px 12px;justify-content:flex-start;}
+#chatStage.agent-assistant:not(.in-chat) .agent-log {flex:1;display:block;}
+.agent-history-dialog {width:min(33rem,calc(100vw - 2rem));max-height:85dvh;overflow:auto;}
+.agent-history-dialog label,.agent-history-dialog fieldset,.agent-history-dialog [data-threads] {display:grid;gap:.4rem;}
+.agent-history-dialog .ui-dialog-body {display:grid;gap:.8rem;}
+.agent-history-dialog fieldset {border:1px solid var(--line);border-radius:10px;padding:.8rem;}
+.agent-history-dialog [data-threads] {max-height:30vh;overflow:auto;}
+.agent-history-dialog [data-thread] {text-align:start;overflow-wrap:anywhere;}
+@media(max-width:650px) {
+  #chatStage .agent-thread-tools {max-width:100%;gap:4px;}
+  #chatStage.in-chat .agent-heading {flex-wrap:wrap;}
+  #chatStage .agent-bar .agent-bar-end {flex-basis:100%;justify-content:flex-end;}
+  #chatStage .agent-find {flex-wrap:wrap;}
+}
+.agent-history-dialog label:has(> input[type="checkbox"]) {display:flex;align-items:center;gap:.5rem;}
+#chatStage .agent-queue-row[draggable="true"] {cursor:grab;}
+#chatStage .agent-queue-row button {cursor:pointer;}
+#chatStage .agent-project-choice {max-inline-size:min(16ch,38vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}

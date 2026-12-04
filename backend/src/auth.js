@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { canonicalEmail, canonicalPhone, canonicalUsername } from './auth-identifiers.js';
 import { consumeCaptcha, registerAuthVerification, verifyContactCodes } from './auth-verification.js';
 import { row, rows } from './db.js';
+import { recordMemberEvent } from './workspace-database.js';
 import { ApiError, choice, invalid, notFound, object, route, text, uuid } from './http.js';
 
 const derive = promisify(scrypt);
@@ -230,6 +231,25 @@ export function registerAuth(app, db, verification, desktopTrial = false) {
       return { account: request.account, workspaces,
         preferredWorkspaceId: workspaces.find(workspace => workspace.id === saved?.id)?.id ?? null };
     });
+
+  route(app, 'PATCH', '/v1/auth/me', {tenant:false,tags,summary:'Change the signed-in account display name',
+    body:object({displayName:text(100)}), response:{200:object({displayName:text(100)})}}, async request => {
+    const displayName=request.body.displayName.trim();
+    if (!displayName) throw invalid('displayName cannot be blank');
+    return db.transaction(async tx=>{
+      const saved=await row(tx,'UPDATE accounts SET display_name=$2 WHERE id=$1 AND display_name<>$2 RETURNING id',
+        [request.account.id,displayName]);
+      if(saved){
+        const workspaces=await rows(tx,'SELECT r.workspace_id FROM workspace_database_routes r JOIN memberships m USING(workspace_id) WHERE m.account_id=$1 ORDER BY r.workspace_id',[saved.id]);
+        for(const w of workspaces)await recordMemberEvent(tx,w.workspace_id,saved.id,'member.profile-updated',randomUUID(),{});
+      }
+      return {displayName};
+    });
+  });
+
+  route(app,'GET','/v1/auth/sessions',{tenant:false,tags,summary:'List active sign-ins for your account',
+    response:{200:object({items:{type:'array',items:object({current:{type:'boolean'},expiresAt:{type:'string',format:'date-time'}})}})}},
+    async req=>({items:await rows(db,'SELECT token_hash=$2 AS current,expires_at AS "expiresAt" FROM sessions WHERE account_id=$1 AND expires_at>now() ORDER BY expires_at DESC',[req.account.id,req.sessionHash])}));
 
   route(app, 'PUT', '/v1/auth/workspace', { tenant: false, tags, summary: 'Set the preferred Studio workspace',
     body: object({ workspaceId: uuid }) }, async (request, reply) => {

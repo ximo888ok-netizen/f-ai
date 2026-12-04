@@ -1,4 +1,5 @@
 import { studioIcon } from './studio-icons.js';
+import { shortcutEnabled } from './live-settings-shortcuts.js';
 import { dividedMenu, h } from './live-ui.js';
 
 export const findNavigation = '<button type="button" class="smallbtn" data-find-navigation aria-haspopup="dialog">' + studioIcon('search') + '<span>查找功能</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
@@ -108,7 +109,7 @@ export function bindNavigationSearch(nav, { current = () => null, pages = () => 
 
   document.addEventListener('click', event => { if (event.target.closest('[data-find-navigation]')) void open(); });
   document.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k' && usable() && !event.isComposing) {
+    if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k' && usable() && !event.isComposing && shortcutEnabled(current(),'find')) {
       if (!document.querySelector('dialog[open]') || dialog?.open) { event.preventDefault(); void open(); }
     }
   });

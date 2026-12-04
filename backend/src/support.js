@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { capabilityId } from './catalog.js';
+import { registerReleaseCheck } from './version-help.js';
 import { registerMemoryChanges } from './memory-changes.js';
 import { ApiError, array, bool, choice, integer, invalid, notFound, object, page, paginate, requireEnterprise, requireManager, route, text, uuid } from './http.js';
 
@@ -16,11 +17,24 @@ const preferenceSchema = object({
   studioStyle: choice('glass', 'pro'),
   favoriteCapabilities: { ...array(capabilityId, capabilityId.enum.length), uniqueItems: true },
   locale: choice('zh-CN', 'en-US'),
+  chatFontSize: integer(1,6), chatWelcome: bool, chatShowChanges: bool,
+  chatSendBehavior: choice('queue','interrupt'), chatDetail: choice('compact','detailed'),
+  chatStarters: bool, chatFollowups: bool, userNickname: text(80,0), assistantNickname: text(80,0),
+  replyStyle: choice('default','professional','friendly','direct','creative','practical','witty','coaching'),
+  standingInstructions: text(1500,0), auxiliaryModelId: text(128,0), cloudMemory:bool, chatSkillShortcuts:bool,
   onboardingStep: integer(0, 6),
   doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool, syncAgentConversations: bool,
 }, []);
 
 export function registerSupport(app, db, runtimeModelSettings = false) {
+  registerReleaseCheck(app);
+  route(app,'GET','/v1/settings/activity',{tags:settingsTags,summary:'Summarize your task activity by UTC day',
+    response:{200:object({items:array(object({day:{type:'string',format:'date'},tasks:integer(0,2147483647),
+      complete:integer(0,2147483647)}),366)})}},async r=>({items:await rows(db,`
+      SELECT to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,count(*)::int AS tasks,
+        count(*) FILTER(WHERE state='succeeded')::int AS complete FROM tasks
+      WHERE workspace_id=$1 AND account_id=$2 AND created_at>=((now() AT TIME ZONE 'UTC')::date-364) AT TIME ZONE 'UTC'
+      GROUP BY day ORDER BY day DESC`,[r.context.workspaceId,r.context.accountId])}));
   route(app, 'GET', '/v1/notifications', {
     tags: notificationTags, summary: 'List notifications and unread count', querystring: page,
   }, async request => {
@@ -99,6 +113,10 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
           if(!existing)throw new ApiError(410,'MEMORY_REMOVED','This memory is no longer present');
           return existing;
         }
+      }
+      if(request.body.requestId && scope==='personal'){
+        const settings=await row(tx,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',[workspaceId,accountId]);
+        if(settings?.preferences.cloudMemory===false)throw new ApiError(403,'MEMORY_DISABLED','助理保存个人记忆已在设置中关闭');
       }
       const saved=await row(tx,'INSERT INTO memory_items (id,workspace_id,account_id,scope,content) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING RETURNING '+memoryFields,
         [id,workspaceId,accountId,scope,content.trim()]);

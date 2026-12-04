@@ -25,6 +25,10 @@ const errorLabels = {
   EMAIL_IN_USE: '该邮箱已注册', DATABASE_UNAVAILABLE: '服务端数据库暂未就绪',
 };
 Object.assign(errorLabels, {
+  TASK_ACTIVE:'执行中的任务需先结束或取消，才能删除记录。',
+  SCHEDULE_CHANGED:'计划已更新，请重新打开并核对后再保存。',
+  SCHEDULE_EXPIRED:'原执行时间或有效期已过，请编辑计划后恢复。',
+  SCHEDULE_RESOLVED:'计划已结束，无法再修改派发。',
   CREDIT_LIMIT_CHANGED:'成员额度已被其他管理员修改，请刷新后重新设置。',
   AI_VIDEO_REQUIRED:'请选择已归档的 AI 视频任务结果。',
   VIDEO_EXPORT_INVALID:'请使用可读取的 MP4。时长最多 60 秒，每边最多 1920 像素，总像素不超过 1080p，帧率最多 60。',

@@ -30,7 +30,7 @@ export async function recentTasks(ctx, state) {
   ]);
   const names = new Map([...catalog.items, catalog.models].flatMap(plugin => plugin.capabilities.map(c => [c.id, cardTitle(c)])));
   return { text: data.items.length ? '这是最近' + (taskStates[state] ?? '') + '的 ' + data.items.length + ' 个任务。' : '当前没有符合条件的任务。',
-    items: data.items.map(t => ({ title: names.get(t.capabilityId) ?? t.capabilityId,
+    items: data.items.map(t => ({ title: t.title || names.get(t.capabilityId) || t.capabilityId,
       detail: (taskStates[t.state] ?? t.state) + ' · ' + date(t.updatedAt), route: 'tasks/' + encodeURIComponent(t.id) })) };
 }
 
@@ -59,4 +59,20 @@ export async function renderCover(ctx, job) {
   const output = batch.items[0];
   if (output?.state !== 'succeeded' || !output.assetId) throw new Error('图片处理未成功，请检查素材后重试。');
   return { id: output.assetId, name: job.width + ' × ' + job.height + ' 主图' };
+}
+
+export function requireMemoryScope(ctx,scope){
+  if(scope==='personal' && ctx.chatPreferences?.cloudMemory===false)throw new Error('已在记忆设置中关闭助理保存个人记忆。');
+  if(scope==='enterprise' && (!ctx.enterprise || !ctx.manager))throw new Error('企业记忆需要企业工作区的所有者或管理员。');
+}
+
+export function scopedToolDefinitions(ctx,definitions){
+  if(ctx.chatPreferences?.cloudMemory!==false)return definitions;
+  return definitions.flatMap(definition=>{
+    if(definition.name!=='remember')return [definition];
+    if(!ctx.enterprise || !ctx.manager)return [];
+    const params=definition.parameters;
+    return [{...definition,parameters:{...params,required:['content','scope'],
+      properties:{...params.properties,scope:{type:'string',enum:['enterprise']}}}}];
+  });
 }

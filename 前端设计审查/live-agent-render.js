@@ -1,3 +1,4 @@
+import { addReplyTools,modes } from './live-agent-session-ui.js';
 import { agentStepKey } from './live-agent-loop.js';
 import { createAgentTools } from './live-agent-actions.js';
 import { mediaImageArgs, openMediaVideo } from './live-agent-media.js';
@@ -21,6 +22,17 @@ export function paintAgentResult(node,content) {
   body.innerHTML=renderAgentMarkdown(content.text);
   node.querySelector('.agent-message-results').innerHTML='<div class="agent-results">'+
     (content.items ?? []).map(relatedLink).join('')+(content.footer?relatedLink(content.footer):'')+'</div>';
+  if(content.mode==='plan' && content.status==='complete'){
+    const plan=node.querySelector('.agent-message-results');
+    plan.insertAdjacentHTML('beforeend','<button type="button" class="smallbtn" data-plan-preview>查看计划</button>');
+    plan.querySelector('[data-plan-preview]').onclick=()=>{
+      const dialog=document.createElement('dialog');dialog.className='ui-dialog';
+      dialog.setAttribute('aria-label','执行计划');
+      dialog.innerHTML='<header class="ui-dialog-header"><h2>执行计划</h2><button class="plain" type="button">关闭</button></header>'+
+        '<div class="ui-dialog-body agent-message-body">'+renderAgentMarkdown(content.text)+'</div>';
+      node.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.querySelector('button').onclick=()=>dialog.close();dialog.showModal();
+    };
+  }
   const cost=node.querySelector('[data-agent-cost]');
   if(cost)cost.textContent=content.credits?(content.creditPending?'本轮提交的积分额度 ':'本轮消耗 ')+content.credits+' 积分':'';
 }
@@ -31,7 +43,7 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   const entry=document.createElement('article');
   entry.className='agent-message '+(user?'from-user':'from-agent');
   entry.dataset.requestId=message.requestId;
-  entry.innerHTML='<strong class="agent-author">'+(user?'你':message.role==='tool'?'操作结果':'<svg class="agent-author-orb" aria-hidden="true"></svg>工作台助手')+'</strong>'+
+  entry.innerHTML='<strong class="agent-author">'+(user?h(ctx.chatPreferences?.userNickname || '你'):message.role==='tool'?'操作结果':'<svg class="agent-author-orb" aria-hidden="true"></svg>'+h(ctx.chatPreferences?.assistantNickname || '工作台助手'))+(user && content.mode && content.mode!=='act'?' · '+h(modes[content.mode]):'')+'</strong>'+
     '<div class="agent-thinking-slot"></div><div class="agent-message-body"></div><div class="agent-message-results"></div>'+
     '<div class="agent-message-cards"></div>';
   const pictures=user?content.pictures ?? []:[];
@@ -50,19 +62,25 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   }
   let thinking=null;
   if (!user && (live || content.thinking)) thinking=createThinking(entry.querySelector('.agent-thinking-slot'),
-    { ...(live?{}:{saved:content.thinking}),signal:ctx.signal });
+    { ...(live?{}:{saved:content.thinking}),signal:ctx.signal,detail:ctx.chatPreferences?.chatDetail });
   if (message.role==='assistant') {
     const actions=document.createElement('div');
     actions.className='agent-message-actions';
     actions.innerHTML='<button type="button" class="plain" data-agent-copy>复制</button>'+
       '<button type="button" class="plain" data-agent-regenerate hidden>重新生成</button>'+
       '<button type="button" class="plain" data-agent-resume hidden>继续接收</button><small data-agent-cost></small>';
-    entry.append(actions);
+    entry.append(actions);addReplyTools(ctx,actions,message,callbacks);
     actions.querySelector('[data-agent-copy]').addEventListener('click',()=>callbacks.copy?.(message));
     actions.querySelector('[data-agent-regenerate]').addEventListener('click',()=>callbacks.regenerate?.(message));
     const resume=actions.querySelector('[data-agent-resume]');
     resume.hidden=live || content.status!=='running' || !(content.taskId || content.turnId);
     resume.addEventListener('click',()=>callbacks.resume?.(message));
+  }
+  if(message.role==='tool' && ctx.chatPreferences?.chatShowChanges && content.pictures?.length){
+    const files=document.createElement('details');
+    files.innerHTML='<summary>文件修改记录 · '+content.pictures.length+'</summary>'+
+      content.pictures.map(pic=>relatedLink({title:pic.name,route:'assets/'+encodeURIComponent(pic.id)})).join('');
+    entry.append(files);
   }
   paintAgentResult(entry,content);
   if (!live && content.status==='running' && content.taskId) {
@@ -71,7 +89,7 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
     if(route)results.insertAdjacentHTML('beforeend','<div class="agent-results">'+
       relatedLink({title:'打开上次提交的模型任务',detail:'会话页面已断开',route})+'</div>');
   }
-  return {element:entry,thinking,body:entry.querySelector('.agent-message-body'),
+  return {message,element:entry,thinking,body:entry.querySelector('.agent-message-body'),
     cards:entry.querySelector('.agent-message-cards'),orb:entry.querySelector('.agent-author-orb')};
 }
 
@@ -146,4 +164,23 @@ export function createAgentCardRenderer(ctx, {currentThread, store, patchEntry, 
   }
 
   return mountCards;
+}
+
+export function refreshAgentActions(thread,shown,{idleOrb,running,busy,preferences}) {
+  const assistant=thread.messages.findLast(message=>message.role==='assistant');
+  idleOrb.moveTo(running?null:shown.get(assistant?.requestId)?.orb);
+  for(const [id,display] of shown) {
+    const ready=!busy && assistant?.requestId===id && assistant.content.mode==='plan' && assistant.content.status==='complete' &&
+      thread.messages.at(-1)===assistant;
+    for(const action of display.element.querySelectorAll('[data-plan-start],[data-plan-edit]'))action.hidden=!ready;
+    const feedback=display.message.content;
+    for(const btn of display.element.querySelectorAll('[data-rate]'))btn.setAttribute('aria-pressed',String(feedback?.rating===btn.dataset.rate));
+    const next=display.element.querySelector('[data-followup]');
+    if(next)next.hidden=busy || id!==assistant?.requestId || assistant.content.status!=='complete' || assistant.content.mode==='plan' || preferences.chatFollowups===false;
+    const button=display.element.querySelector('[data-agent-regenerate]');
+    if(button)button.hidden=busy || id!==assistant?.requestId ||
+      (assistant.content.status==='running' && (assistant.content.turnId || assistant.content.taskId)) ||
+      (assistant.content.cards ?? []).some(card=>card.status!=='pending') ||
+      !assistant.content.replyTo;
+  }
 }

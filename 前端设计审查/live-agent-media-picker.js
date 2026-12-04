@@ -1,3 +1,4 @@
+import { openMediaSkillCall } from './media-skill-call.js';
 import { h } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { mediaCapabilityStatus, selectedMediaPrompt } from './live-agent-media.js';
@@ -106,3 +107,21 @@ export function mountMediaPicker(slot, {ctx, guide, brief, onSelect, onVideo, au
     });
   }
 }
+
+export function callAgentMediaSkill(ctx,view,target,kind,preferred,{store,shown,renderMessage,sync,refreshHistory,status,active}) {
+    const input=view.querySelector('textarea');
+    const trigger=view.querySelector('.composer-add');
+    return openMediaSkillCall(ctx,trigger,kind,{preferred,
+      initial:{prompt:input.value,assetIds:target.references.filter(ref=>ref.kind==='image').map(ref=>ref.id)},
+      async onSubmitted(task,skill) {
+        try {
+          const receipt=await store.append(target,'tool',{text:'已提交「'+skill.title+'」。',
+            items:[{title:'查看技能任务',route:'tasks/'+task.id}]},task.id);
+          if(active()){
+            if(!shown.has(receipt.requestId))renderMessage(target,receipt);
+            sync();
+            await refreshHistory();
+          }
+        } catch(error){if(ctx.active())status.textContent='技能任务已提交，对话记录保存失败。'+describeError(error);}
+      }});
+  }

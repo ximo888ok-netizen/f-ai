@@ -1,11 +1,13 @@
 import { row, rows } from './db.js';
-import { ApiError, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { ApiError, choice, bool, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { lockKnowledgeBase } from './knowledge-categories.js';
+import { accessibleProject } from './merchant-projects.js';
 import { accessibleBase } from './workspace.js';
 
 const root = '/v1/agent/conversations';
 const tags = ['Agent conversations'];
-const conversationFields = `id, title, knowledge_base_id AS "knowledgeBaseId", summary,
+const channels = choice('chat', 'assistant');
+const conversationFields = `id, title, channel, pinned, archived, project_id AS "projectId", knowledge_base_id AS "knowledgeBaseId", summary,
   summary_through AS "summaryThrough", revision, created_at AS "createdAt", updated_at AS "updatedAt"`;
 const messageFields = `sequence, request_id AS "requestId", role, content, revision, created_at AS "createdAt"`;
 const owned = 'workspace_id = $1 AND account_id = $2 AND id = $3';
@@ -72,27 +74,28 @@ async function latestSequence(db, scope) {
 }
 
 export function registerAgentConversations(app, db) {
-  route(app, 'GET', root, { tags, summary: 'List the current account’s Agent conversations', querystring: page }, async request => ({
+  route(app, 'GET', root, { tags, summary: 'List the current account’s Agent conversations', querystring: object({ ...page.properties, channel: channels }, []) }, async request => ({
     items: await rows(db, `SELECT ${conversationFields} FROM agent_conversations
-      WHERE workspace_id = $1 AND account_id = $2 ORDER BY updated_at DESC, id LIMIT $3 OFFSET $4`,
-    [...owner(request.context), ...paginate(request.query)]),
+      WHERE workspace_id = $1 AND account_id = $2 AND ($5::text IS NULL OR channel = $5) ORDER BY updated_at DESC, id LIMIT $3 OFFSET $4`,
+    [...owner(request.context), ...paginate(request.query), request.query.channel ?? null]),
   }));
 
   route(app, 'POST', root, { tags, summary: 'Create or replay a private Agent conversation',
-    body: object({ id: uuid, title, knowledgeBaseId: uuid }, ['id']),
+    body: object({ id: uuid, title, knowledgeBaseId: uuid, channel: channels, projectId: uuid }, ['id']),
   }, (request, reply) => db.transaction(async tx => {
-    const { id, title: name = '', knowledgeBaseId = null } = request.body;
+    const { id, title: name = '', knowledgeBaseId = null, channel = 'chat', projectId = null } = request.body;
     const scope = [...owner(request.context), id];
     await enableHistoryWrite(tx, scope);
     const existing = await row(tx, `SELECT ${conversationFields} FROM agent_conversations WHERE ${owned}`, scope);
     if (existing) return existing;
+    await accessibleProject(tx, request.context, projectId, true, true);
     if (knowledgeBaseId) {
       await lockKnowledgeBase(tx, request.context.workspaceId, knowledgeBaseId);
       await accessibleBase(tx, request.context, knowledgeBaseId);
     }
-    const created = await row(tx, `INSERT INTO agent_conversations (workspace_id, account_id, id, title, knowledge_base_id)
-      VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING RETURNING ${conversationFields}`,
-    [...scope, name.trim(), knowledgeBaseId]);
+    const created = await row(tx, `INSERT INTO agent_conversations (workspace_id, account_id, id, title, knowledge_base_id, channel, project_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING RETURNING ${conversationFields}`,
+    [...scope, name.trim(), knowledgeBaseId, channel, projectId]);
     if (!created) return conversation(tx, scope);
     reply.code(201);
     return created;
@@ -160,22 +163,24 @@ export function registerAgentConversations(app, db) {
   }));
 
   route(app, 'PATCH', root + '/:id', { tags, params, summary: 'Rename an Agent conversation or advance its summary',
-    body: object({ revision, title, summary: text(6000), summaryThrough: integer(1, maxMessages) }, ['revision']),
+    body: object({ revision, title, pinned: bool, archived: bool, projectId: { anyOf: [uuid, {type:'null'}] }, summary: text(6000), summaryThrough: integer(1, maxMessages) }, ['revision']),
   }, request => db.transaction(async tx => {
     const scope = [...owner(request.context), request.params.id];
     const existing = await conversation(tx, scope, ' FOR UPDATE');
     await enableHistoryWrite(tx, scope);
-    const { title: name, summary, summaryThrough } = request.body;
+    const { title: name, pinned, archived, projectId, summary, summaryThrough } = request.body;
     if (existing.revision !== request.body.revision) throw revisionConflict();
-    if ((summary === undefined) !== (summaryThrough === undefined) || (!summary && name === undefined) ||
-        (summary !== undefined && !summary.trim())) throw invalid('Supply a title or both summary and summaryThrough');
+    if ((summary === undefined) !== (summaryThrough === undefined) || (!summary && name === undefined && pinned === undefined && archived === undefined && projectId === undefined) ||
+        (summary !== undefined && !summary.trim())) throw invalid('Supply conversation changes or both summary and summaryThrough');
     if (summaryThrough !== undefined && (summaryThrough <= existing.summaryThrough || summaryThrough > await latestSequence(tx, scope))) {
       throw invalid('Summary must advance through an existing message');
     }
-    return row(tx, `UPDATE agent_conversations SET title = COALESCE($4, title), summary = COALESCE($5, summary),
+    await accessibleProject(tx, request.context, projectId, true, true);
+    return row(tx, `UPDATE agent_conversations SET pinned = COALESCE($7, pinned), archived = COALESCE($10, archived),
+      project_id = CASE WHEN $8::boolean THEN $9::uuid ELSE project_id END, title = COALESCE($4, title), summary = COALESCE($5, summary),
       summary_through = COALESCE($6, summary_through), revision = revision + 1, updated_at = clock_timestamp()
       WHERE ${owned} RETURNING ${conversationFields}`,
-    [...scope, name?.trim() ?? null, summary?.trim() ?? null, summaryThrough ?? null]);
+    [...scope, name?.trim() ?? null, summary?.trim() ?? null, summaryThrough ?? null, pinned ?? null, projectId !== undefined, projectId ?? null, archived ?? null]);
   }));
 
   route(app, 'DELETE', root + '/:id', { tags, params, summary: 'Delete an Agent conversation and its messages' }, async (request, reply) => {

@@ -2,7 +2,7 @@ import { path, uid } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { imageTypes, mainImageCapabilityId, platforms, quickRecipes, sizePresets } from './image-generation/options.js';
 import { deliverImageJob, imageTaskPending, newImageJob, readImageJob, submitImageJob } from './image-generation/jobs.js';
-import { findImages, productMatches, recentDrafts, recentTasks, renderCover, saveDraft, taskStates } from './live-agent-tools.js';
+import { findImages, productMatches, recentDrafts, recentTasks, renderCover, saveDraft, taskStates,requireMemoryScope,scopedToolDefinitions } from './live-agent-tools.js';
 import { mediaChoiceTool } from './live-agent-media.js';
 
 const text = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
@@ -199,9 +199,7 @@ async function readTool(ctx, thread, name, args) {
 async function writeCard(ctx, thread, call, args, operationId) {
   const card = { id: operationId ?? uid(), callId: call.id, name: call.name, args, status: 'pending' };
   if (call.name === 'generate_image') card.references = args.referenceImages.map(ref => pictureByRef(thread, ref));
-  if (call.name === 'remember' && args.scope === 'enterprise' && (!ctx.enterprise || !ctx.manager)) {
-    throw new Error('企业记忆需要企业工作区的所有者或管理员。');
-  }
+  if (call.name === 'remember') requireMemoryScope(ctx,args.scope);
   if (call.name === 'create_listing_draft' || call.name === 'resize_image') card.image = pictureByRef(thread, args.image);
   if (call.name === 'create_listing_draft' && args.productRef) {
     const saved = thread.products?.find(product => product.ref === args.productRef);
@@ -316,7 +314,7 @@ async function completeWrite(ctx, thread, card) {
       items: [routeItem(picture.ref + ' · ' + picture.name, '查看成品', 'assets/' + path(picture.id))],
     });
   }
-  if (card.args.scope === 'enterprise' && (!ctx.enterprise || !ctx.manager)) throw new Error('企业记忆需要企业工作区的所有者或管理员。');
+  requireMemoryScope(ctx,card.args.scope);
   const memory = await ctx.api('/v1/memory', { method: 'POST', body: { ...card.args, requestId:card.id } });
   return readResult({ status: 'saved', scope: card.args.scope }, {
     text: '已记住', ...(card.args.scope === 'personal' ? { undo: { id: memory.id } } : {}),
@@ -337,7 +335,7 @@ async function saveWrite(ctx, thread, card, save) {
 
 export function createAgentTools(ctx, thread) {
   return {
-    definitions: agentTools,
+    definitions: scopedToolDefinitions(ctx,agentTools),
     async perform(call, operationId) {
       const args = parseAgentTool(call);
       if (call.name === mediaChoiceTool.name) return { kind: 'choice', directions: args, model: '{"status":"awaiting_selection"}' };
@@ -347,6 +345,7 @@ export function createAgentTools(ctx, thread) {
     },
     async confirm(card, { save, prompt, modelId, title, target }) {
       if (!['pending', 'retry'].includes(card.status)) return;
+      if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       if (card.name === 'generate_image') {
         const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId) : {};
         await save({ status: 'running', ...initial });

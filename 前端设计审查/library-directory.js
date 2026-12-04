@@ -35,7 +35,8 @@ function catalogCard(entry) {
 
 function actions(ctx, skills) {
   const label = skills ? '技能' : '专家';
-  const links = [link('capabilities/favorites','我的收藏')];
+  const links = [link('capabilities/favorites','我的收藏'),link('capabilities/catalog','插件市场'),link('capabilities/harness','Harness 插件')];
+  if(skills) links.unshift(link('capabilities/markets','技能套件与来源'));
   if (skills) links.unshift(link('copy-review','平台文案校验'));
   if (ctx.manager) {
     if (skills) links.unshift(link('skills/new','新增技能'));
@@ -73,13 +74,13 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
   ctx.html('<section class="lib-directory" aria-label="专家库与技能库"><h1 class="lib-sr">能力中心</h1>' +
     '<div class="lib-top">' + libraryTabs(tab) + '<div class="lib-tools"><label class="lib-search">' + icon('search') +
     '<input type="search" maxlength="100" aria-label="搜索' + label + '" placeholder="搜索' + label + '" value="' +
-    h(state.query) + '"></label>' + actions(ctx,skills) + '</div></div>' +
+    h(state.query) + '"></label><a class="smallbtn" href="#capabilities/'+(skills?'installed':'mine')+'">'+(skills?'已安装技能':'我的专家')+'</a>' + actions(ctx,skills) + '</div></div>' +
     '<div class="lib-features" role="group" aria-label="主题分类">' + collections.map(featureCard).join('') + '</div>' +
     '<div class="lib-catalog-top"><div class="lib-kinds" role="group" aria-label="条目类型">' +
     kinds.map(([id,title]) => choice('kind',id,title)).join('') + '</div><div class="lib-sorts" role="group" aria-label="排序">' +
     sorts.map(([id,title]) => choice('sort',id,title)).join('') + '</div></div>' +
     '<div class="lib-filters" role="group" aria-label="分类筛选">' + filters.map(([id,title]) => choice('group',id,title)).join('') +
-    '</div>' + notices.map(message => '<p role="status">'+h(message)+'</p>').join('') +
+    '<label><input type="checkbox" data-lib-usable'+(state.usable?' checked':'')+'> 仅可用</label></div>' + notices.map(message => '<p role="status">'+h(message)+'</p>').join('') +
     '<div class="lib-records"></div><div class="lib-empty" hidden><p role="status">没有符合条件的条目。</p>' +
     '<button type="button" class="smallbtn" data-lib-reset>重置筛选</button></div></section>');
   const root = document.querySelector('.lib-directory');
@@ -88,7 +89,7 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
   const menu = root.querySelector('#library-menu');
   bindPopover(root.querySelector('[popovertarget]'),menu,{end:true,signal:ctx.signal});
   function update() {
-    const matches = matchingRecords(records,state);
+    const matches = matchingRecords(records,state).filter(e=>!state.usable || ['已启用','可运行'].includes(e.status));
     grid.innerHTML = matches.map(catalogCard).join('');
     root.querySelector('.lib-empty').hidden = matches.length > 0;
     for (const key of ['kind','sort','group']) {
@@ -104,9 +105,11 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
     state.group = 'all';
     state.kind = skills ? 'skill' : 'expert';
     state.sort = 'default';
+    state.usable = root.querySelector('[data-lib-usable]').checked = false;
     update();
     search.focus();
   });
   search.addEventListener('input',() => { state.query = search.value; update(); });
+  root.querySelector('[data-lib-usable]').onchange=event=>{state.usable=event.target.checked;update();};
   update();
 }

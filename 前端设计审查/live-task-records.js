@@ -1,3 +1,4 @@
+import { bindTaskRows, selectingTasks, taskRow } from './live-task-management.js';
 import { cardTitle, platforms } from './live-task-fields.js';
 import { getCatalog } from './live-catalog.js';
 import { action, date, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
@@ -8,34 +9,43 @@ export const states = { queued:'排队中', running:'执行中', succeeded:'成�
   pending:'待派发', submitted:'已派发' };
 export const pending = v => v.state === 'queued' || v.state === 'running';
 const getManagersShops = async ctx => ctx.manager ? (await ctx.api('/v1/shops')).items : [];
-const taskRoute = id => 'tasks/' + id;
-const stateLine = (state, details) => '<p class="live-muted"><span class="task-state-dot" data-state="' +
-  h(state) + '">' + h(states[state] ?? state) + '</span> · ' + h(details) + '</p>';
+
 
 export async function tasks(ctx) {
   const [id, filter, pageNumber] = ctx.args;
-  if (id && id !== 'state') {
+  if (id && !['state','archived','project'].includes(id)) {
     const { taskDetails } = await import('./live-task-details.js');
     if (ctx.active()) await taskDetails(ctx, id);
     return;
   }
   const allowed=['queued','running','succeeded','failed','cancelled'];
-  const state = allowed.includes(filter) ? filter : 'all';
+  const archived = id==='archived', project = id==='project' ? filter : null;
+  const state = !project && allowed.includes(filter) ? filter : 'all';
   const page = /^\d{1,6}$/.test(pageNumber ?? '') ? Math.min(Number(pageNumber), 25000) : 0;
   const pageSize = 40;
   const query = new URLSearchParams({limit: String(pageSize + 1), offset: String(page * pageSize)});
   if (state !== 'all') query.set('state', state);
+  if (archived) query.set('archived','true');
+  if (project) query.set('groupProjectId',project);
   const endpoint = '/v1/tasks?' + query;
-  const choices='<div class="live-row">'+link('全部任务','tasks')+allowed.map(k=>link(states[k],'tasks/state/'+k)).join('')+'</div>';
-  const [result, plugins] = await Promise.all([ctx.api(endpoint), getCatalog(ctx)]);
+  const choices='<div class="live-row">'+link('全部任务','tasks')+allowed.map(k=>link(states[k],'tasks/state/'+k)).join('')+
+    link('已归档','tasks/archived')+link('项目分组','projects')+'</div>';
+  const [result, plugins, projects] = await Promise.all([ctx.api(endpoint),getCatalog(ctx),ctx.all('/v1/projects?state=all')]);
   const items = result.items.slice(0, pageSize);
-  const pageRoute = 'tasks/state/' + state + '/';
+  const pageRoute = project ? 'tasks/project/'+path(project)+'/' : 'tasks/'+(archived?'archived/':'state/')+state+'/';
   const pagination = '<div class="live-row">' +
     (page ? link('上一页', pageRoute + (page - 1)) : '') +
     (page < 25000 && result.items.length > pageSize ? link('下一页', pageRoute + (page + 1)) : '') + '</div>';
   const names = new Map(plugins.flatMap(plugin => plugin.capabilities.map(capability => [capability.id, cardTitle(capability)])));
-  ctx.html(heading(workbenchLabels.tasks) + choices + panel('当前工作区任务', list(items, task => item(names.get(task.capabilityId) ?? task.capabilityId,
-    '', stateLine(task.state, date(task.createdAt)) + link('查看任务', taskRoute(task.id)))) + pagination));
+  if (!ctx.active()) return;
+  const records=items.map(task=>({...task,name:task.title||names.get(task.capabilityId)||task.capabilityId,
+    detail:(states[task.state]??task.state)+' · '+date(task.createdAt)}));
+  const projectName=projects.find(p=>p.id===project)?.name;
+  ctx.html(heading(archived?'已归档任务':workbenchLabels.tasks) + choices +
+    '<section class="card live-panel record-page" data-task-pane><div class="record-actions"><h2>'+h(projectName||'当前工作区任务')+'</h2>'+
+    action('批量管理','record-enter')+'</div>'+list(records,task=>taskRow(task,task.name),'当前条件下没有任务。')+
+    '<div data-record-toolbar></div>'+pagination+'</section>');
+  bindTaskRows(ctx,document.querySelector('[data-task-pane]'),records,projects);
   const snapshot = data => data.items.map(task => task.id + task.state).join(',');
   if (items.some(pending)) watch(ctx, endpoint, snapshot, snapshot(result));
 }
@@ -46,7 +56,7 @@ export function watch(ctx, endpoint, snapshot, original, onUpdate) {
     if (!ctx.active()) return;
     try {
       const data = await ctx.api(endpoint);
-      if (snapshot(data) !== original && !document.querySelector('[data-pending]')) { ctx.reload(); return; }
+      if (snapshot(data) !== original && !selectingTasks(ctx) && !document.querySelector('[data-pending],dialog[open],.record-menu[open]')) { ctx.reload(); return; }
       if (ctx.active()) onUpdate?.(data);
     } catch (error) { if (ctx.active()) ctx.notify(error.message, 'error'); }
     if (ctx.active()) timer = setTimeout(check, 2500);
@@ -55,16 +65,7 @@ export function watch(ctx, endpoint, snapshot, original, onUpdate) {
   ctx.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
 }
 
-export async function schedules(ctx) {
-  const records = await ctx.all('/v1/schedules');
-  ctx.html(heading('定时任务', '在创作表单选择定时运行时间即可创建计划。') + panel('执行计划', list(records, schedule =>
-    item(schedule.request.capabilityId, '', stateLine(schedule.state, date(schedule.runAt) + (schedule.errorCode ? ' · ' + schedule.errorCode : '')) +
-      (schedule.state === 'pending' ? action('取消计划', 'cancel-schedule', schedule.id) : '') +
-      (schedule.taskId ? link('查看任务', taskRoute(schedule.taskId)) : '')))) + link('创建定时任务', 'create'));
-  ctx.click('cancel-schedule', async id => { await ctx.api('/v1/schedules/' + path(id) + '/cancel', { method: 'POST' }); ctx.reload(); });
-  if (records.some(record => record.state === 'pending')) watch(ctx, '/v1/schedules?limit=100',
-    data => data.items.map(record => record.id + record.state).join(','), records.slice(0, 100).map(record => record.id + record.state).join(','));
-}
+export { schedules } from './live-schedule-list.js';
 
 export async function shops(ctx) {
   const [plugins, shops] = await Promise.all([getCatalog(ctx), getManagersShops(ctx)]);

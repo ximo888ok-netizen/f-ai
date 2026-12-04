@@ -124,6 +124,15 @@ export function registerWallet(app, db, localDesktopTestAccount = null) {
     });
   });
 
+  route(app,'GET','/v1/credits/usage',{tags,summary:'Page through settled requests and their selected models',querystring:page,
+    response:{200:object({items:{type:'array',items:object({reference:text(250),taskId:{anyOf:[uuid,{type:'null'}]},
+      modelId:{anyOf:[text(160),{type:'null'}]},amount:integer(0,2147483647),createdAt:{type:'string',format:'date-time'}})}})}},
+    async r=>({items:await rows(db,`SELECT l.reference,l.amount,l.created_at AS "createdAt",t.id AS "taskId",
+      CASE WHEN t.provider_id LIKE 'model:%' THEN substr(t.provider_id,7) END AS "modelId"
+      FROM ledger l LEFT JOIN tasks t ON l.reference=t.id::text AND t.workspace_id=l.workspace_id AND t.account_id=l.account_id
+      WHERE l.workspace_id=$1 AND l.account_id=$2 AND l.operation='settle' ORDER BY l.id DESC LIMIT $3 OFFSET $4`,
+      [r.context.workspaceId,r.context.accountId,...paginate(r.query)])}));
+
   route(app, 'GET', '/v1/credits/ledger', { tags, summary: 'List current wallet entries', querystring: page }, async request => ({
     items: await rows(db, 'SELECT id::text, reference, operation, amount, created_at AS "createdAt" FROM ledger WHERE workspace_id = $1 AND account_id = $2 ORDER BY id DESC LIMIT $3 OFFSET $4', [request.context.workspaceId, request.context.accountId, ...paginate(request.query)]),
   }));

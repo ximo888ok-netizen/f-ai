@@ -55,8 +55,8 @@ function rebuildReferences(thread) {
   return thread;
 }
 
-export function createAgentStore(ctx,remember,sync=true) {
-  const key=agentSelectionKey(ctx);
+export function createAgentStore(ctx,remember,sync=true,channel='chat') {
+  const key=agentSelectionKey(ctx)+(channel==='chat'?'':':assistant');
   const endpoint=thread=>root+'/'+encodeURIComponent(thread.id);
   let session;
   try {session=globalThis.sessionStorage;} catch {}
@@ -75,7 +75,7 @@ export function createAgentStore(ctx,remember,sync=true) {
   }
   function saveTab(thread){
     if(!remember || !session)return;
-    const entry={id:thread.id,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
+    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
     session.setItem(tabKey(thread.id),JSON.stringify(thread));
     const list=read(indexKey,[]).filter(item=>item.id!==thread.id);
     if(thread.messages.length || thread.input)list.unshift(entry);
@@ -89,6 +89,7 @@ export function createAgentStore(ctx,remember,sync=true) {
     if(!thread.persisted && !thread.messages.length)saveTab(thread);
   }
   function select(thread){
+    thread.channel=channel;
     selectedId=thread.id;
     if(remember){
       if(!sync)thread.local=true;
@@ -104,7 +105,8 @@ export function createAgentStore(ctx,remember,sync=true) {
   function migrateTab(){
     const legacy='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;
     if(!remember){
-      if(session)for(const item of Object.keys(session))if(item===key || item.startsWith(key+':') || item===legacy || item===legacy+':history')session.removeItem(item);
+      const scope=agentSelectionKey(ctx);
+      if(session)for(const item of Object.keys(session))if(item===scope || item.startsWith(scope+':') || item===legacy || item===legacy+':history')session.removeItem(item);
       return;
     }
     if(!session?.getItem(legacy) && !session?.getItem(legacy+':history'))return;
@@ -144,7 +146,7 @@ export function createAgentStore(ctx,remember,sync=true) {
     }
     session.removeItem(legacy);session.removeItem(legacy+':history');
   }
-  migrateTab();
+  if(channel==='chat' || !remember)migrateTab();
   if(remember)privateThreads.delete(key);
   async function list(){
     if(!remember)return [];
@@ -152,7 +154,7 @@ export function createAgentStore(ctx,remember,sync=true) {
     if(!sync)return local;
     const entries=[];
     for(let offset=0;;offset+=100){
-      const page=await ctx.api(root+'?limit=100&offset='+offset);
+      const page=await ctx.api(root+'?limit=100&offset='+offset+'&channel='+channel);
       entries.push(...page.items);
       if(page.items.length<100)break;
     }
@@ -160,6 +162,7 @@ export function createAgentStore(ctx,remember,sync=true) {
   }
   async function load(id){
     const local=read(tabKey(id),null);
+    if(!remember || (!sync && !local))throw Object.assign(new Error('当前历史记录设置下无法加载这个对话。'),{status:404});
     let thread;
     if(local && (!sync || local.local || !local.persisted)){
       thread={...newAgentThread(),...local};
@@ -174,6 +177,7 @@ export function createAgentStore(ctx,remember,sync=true) {
       }
       thread=rebuildReferences({...newAgentThread(),...conversation,persisted:true,messages:items});
     }
+    if(thread.channel && thread.channel!==channel)throw Object.assign(new Error('此对话属于其他入口。'),{status:404});
     thread.input=session?.getItem(draftKey(id)) ?? thread.input;
     return select(thread);
   }
@@ -189,7 +193,7 @@ export function createAgentStore(ctx,remember,sync=true) {
     let entry;
     if(remote(thread)){
       if(!thread.persisted){
-        const created=await sendWithRetry(root,'POST',{id:thread.id,title:Array.from(content.text?.trim() || '未命名对话').slice(0,60).join(''),
+        const created=await sendWithRetry(root,'POST',{id:thread.id,channel,...(thread.projectId?{projectId:thread.projectId}:{}),title:Array.from(content.text?.trim() || '未命名对话').slice(0,60).join(''),
           ...(thread.knowledgeBaseId?{knowledgeBaseId:thread.knowledgeBaseId}:{})});
         Object.assign(thread,created,{persisted:true});
         session?.removeItem(tabKey(thread.id));
@@ -222,7 +226,22 @@ export function createAgentStore(ctx,remember,sync=true) {
       Object.assign(thread,await ctx.api(endpoint(thread),{method:'PATCH',body:{revision:current.revision,...data}}));
     }else {Object.assign(thread,data);changed(thread);}
   }
-  return {list,load,initial,append,patch,select,summarize,saveInput,remember};
+  async function updateThread(thread,patch,references=thread.references){
+    if(remote(thread) && thread.persisted){
+      const {conversation}=await ctx.api(endpoint(thread));
+      Object.assign(thread,await ctx.api(endpoint(thread),{method:'PATCH',body:{revision:conversation.revision,...patch}}));
+    }else Object.assign(thread,patch);
+    thread.references=references;changed(thread);
+  }
+  async function remove(thread){
+    if(remote(thread) && thread.persisted)await ctx.api(endpoint(thread),{method:'DELETE'});
+    if(session){
+      session.removeItem(tabKey(thread.id));session.removeItem(draftKey(thread.id));session.removeItem(agentSelectionKey(ctx)+':queue:'+thread.id);
+      session.setItem(indexKey,JSON.stringify(read(indexKey,[]).filter(item=>item.id!==thread.id)));
+    }
+    if(thread.id===selectedId)privateThreads.delete(key);
+  }
+  return {remove,updateThread,list,load,initial,append,patch,select,summarize,saveInput,remember};
 }
 
 export function summarizeMessages(previous,messages) {

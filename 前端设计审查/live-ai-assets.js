@@ -37,7 +37,7 @@ export async function aiAssets(ctx) {
   const empty = page ? '这一页没有作品。' : kind==='all' ? '还没有生成的图片或视频。' : '还没有生成的' + (kind==='image'?'图片':'视频') + '。';
   ctx.html(heading('AI资产','当前工作区中，你生成的图片和视频会自动记录在这里。') +
     '<div class="live-row ai-assets-toolbar"><nav class="quick-mode-switch" aria-label="作品类型">'+tabs+'</nav>' +
-    '<button class="smallbtn" type="button" data-refresh-works>刷新</button>' + link('工作区素材','assets') + '</div>' +
+    '<button class="smallbtn" type="button" data-refresh-works>刷新</button>' + link('工作区素材','assets') + link('资料库','resources/directory') + '</div>' +
     (works.length ? '<div class="ai-works-grid">'+works.map(workCard).join('')+'</div>' :
       '<section class="card ai-works-empty"><p>'+empty+'</p><div class="live-row">' +
       (page ? link('返回第一页',route(kind,0)) : link('生成图片','desk/image')+link('生成视频','desk/video'))+'</div></section>') +

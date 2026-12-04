@@ -101,3 +101,29 @@
 .ai-work-info p {margin:8px 0}
 .ai-works-empty p {margin:0 0 12px;color:var(--ink-3);font-size:13px;line-height:20px}
 .ai-works-pages:not(:empty) {margin-top:16px}
+.resource-directory,.catalog-directory,.owned-directory,.harness-directory {min-width:0;color:var(--ink)}
+.resource-directory .resource-toolbar,.catalog-directory .catalog-toolbar,.owned-directory .resource-toolbar,.harness-directory .catalog-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0}
+:is(.resource-toolbar,.catalog-toolbar) input[type=search] {flex:1 1 190px;min-width:0}
+:is(.resource-toolbar,.catalog-toolbar) select {width:auto;max-width:100%}
+.resource-directory :is(button[aria-pressed=true],a[aria-current=page]),.owned-directory [aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.resource-collection {padding:12px;min-width:0}
+.resource-row {display:grid;grid-template-columns:minmax(140px,1fr) minmax(75px,15%) auto auto;gap:12px;align-items:center;padding:10px 4px}
+.resource-row + .resource-row {border-top:1px solid var(--line)}
+.resource-row > a {color:var(--ink);text-decoration:none;min-width:0;display:flex;align-items:center;gap:12px}
+.resource-row a strong,.resource-row small {display:block;overflow-wrap:anywhere}
+.resource-row small,.resource-row time,.resource-row > span {color:var(--sub);font-size:var(--caption-size)}
+.resource-glyph {display:grid;place-items:center;background:var(--control);padding:9px;border-radius:var(--control-radius)}
+.resource-glyph .studio-icon {width:20px;height:20px}
+.resource-collection[data-layout=grid] {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));gap:8px}
+.resource-collection[data-layout=grid] .resource-row {display:flex;align-items:flex-start;flex-direction:column;min-width:0;padding:12px;border:1px solid var(--line);border-radius:var(--control-radius)}
+:is(.resource-directory,.catalog-directory,.owned-directory,.harness-directory) [hidden] {display:none}
+.harness-package,.owned-directory article,.resource-directory pre {overflow-wrap:anywhere}
+.lib-directory .lib-filters label {display:inline-flex;align-items:center;gap:5px;font-size:var(--caption-size)}
+.lib-directory .lib-filters input[type=checkbox] {width:auto;min-height:0}
+@media(max-width:640px) {
+  .resource-row {grid-template-columns:minmax(0,1fr) auto;gap:4px}
+  .resource-row > a {grid-column:1 / -1}
+  .resource-row > button {justify-self:start}
+  .resource-row time {text-align:end}
+  .lib-top .lib-tools {flex-wrap:wrap}
+}

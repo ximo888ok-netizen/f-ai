@@ -15,6 +15,7 @@ import { matchingProviders, providerFor } from './providers.js';
 import { selectTaskProvider } from './task-model-selection.js';
 import { finishCredits, reserveCredits } from './wallet.js';
 import { accessibleProject } from './merchant-projects.js';
+import { groupColumn, recordFields, registerTaskRecords } from './task-records.js';
 import { guidedMessages } from './workspace-library.js';
 import { notify } from './notifications.js';
 import { imageDelivery, imagePlanRetryUrl } from './product-image-contract.js';
@@ -35,7 +36,7 @@ const taskFields = [
 ].join(', ');
 const stateSchema = choice('queued', 'running', 'succeeded', 'failed', 'cancelled');
 const unknownProviderOutcome = 'PROVIDER_OUTCOME_UNKNOWN';
-const taskReadFields = taskFields + `, COALESCE((SELECT MAX(e.id) FROM task_events e WHERE e.task_id=tasks.id),0)::text AS "eventCursor",
+const taskReadFields = taskFields + ', ' + recordFields + `, COALESCE((SELECT MAX(e.id) FROM task_events e WHERE e.task_id=tasks.id),0)::text AS "eventCursor",
   (SELECT jsonb_build_object('planId',a.plan_id,'position',a.position,'attempt',a.attempt,'assetId',asset.id,'latest',
     NOT EXISTS(SELECT 1 FROM product_image_attempts successor WHERE successor.workspace_id=a.workspace_id
       AND successor.account_id=a.account_id AND successor.plan_id=a.plan_id AND successor.position=a.position
@@ -96,7 +97,7 @@ function bindingFor(shops, context, capability, parameters) {
 }
 
 async function findTask(db, context, id, fields = taskFields, lock = false) {
-  const task = await row(db, 'SELECT ' + fields + ' FROM tasks WHERE workspace_id = $1 AND account_id = $2 AND id = $3' + (lock ? ' FOR UPDATE' : ''), [context.workspaceId, context.accountId, id]);
+  const task = await row(db, 'SELECT ' + fields + ' FROM tasks WHERE workspace_id = $1 AND account_id = $2 AND id = $3 AND record_deleted_at IS NULL' + (lock ? ' FOR UPDATE' : ''), [context.workspaceId, context.accountId, id]);
   if (!task) throw notFound('Task');
   return task;
 }
@@ -211,7 +212,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
       ...plugin, enabled: featureAllowed(settings.get(plugin.id)), platformDisabled: settings.get(plugin.id)?.platformDisabled === true,
       capabilities: [...catalog.values()].filter(capability => capability.pluginId === plugin.id).map(capability => {
         const { execution, ...contract } = capability;
-        return { ...contract, available: featureAllowed(settings.get(plugin.id), capability.id) &&
+        return { ...contract, schedulable:!capability.requiresConfirmation && ['local','gateway'].includes(execution), available: featureAllowed(settings.get(plugin.id), capability.id) &&
           (execution === 'endpoint' || matchingProviders(availableProviders, capability).length > 0) };
       }),
     });
@@ -272,11 +273,18 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
     return result.task;
   });
 
+  registerTaskRecords(app, db);
   route(app, 'GET', '/v1/tasks', {
     tags, summary: 'List tasks for the authenticated member',
-    querystring: object({ ...page.properties, state: stateSchema, idempotencyKey:keySchema }, []),
+    querystring: object({ ...page.properties, state: stateSchema, idempotencyKey:keySchema, archived:bool, groupProjectId:uuid }, []),
   }, async request => ({
-    items: (await rows(db, 'SELECT ' + taskReadFields + ' FROM tasks WHERE workspace_id = $1 AND account_id = $2 AND ($3::text IS NULL OR state = $3) AND ($6::text IS NULL OR idempotency_key=$6) ORDER BY created_at DESC, id LIMIT $4 OFFSET $5', [request.context.workspaceId, request.context.accountId, request.query.state ?? null, ...paginate(request.query),request.query.idempotencyKey ?? null])).map(presentTask),
+    items: (await rows(db, `SELECT ${taskReadFields} FROM tasks WHERE workspace_id=$1 AND account_id=$2
+      AND ($3::text IS NULL OR state=$3) AND ($6::text IS NULL OR idempotency_key=$6)
+      AND ($6 IS NOT NULL OR (record_deleted_at IS NULL AND (record_archived_at IS NOT NULL)=$7))
+      AND ($8::uuid IS NULL OR ${groupColumn}=$8)
+      ORDER BY record_pinned DESC,created_at DESC,id LIMIT $4 OFFSET $5`, [request.context.workspaceId,request.context.accountId,
+      request.query.state ?? null,...paginate(request.query),request.query.idempotencyKey ?? null,request.query.archived ?? false,
+      request.query.groupProjectId ?? null])).map(presentTask),
   }));
 
   route(app, 'GET', '/v1/tasks/:id', { tags, summary: 'Read task status, error and output', params: idParams },

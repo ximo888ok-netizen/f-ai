@@ -5,8 +5,9 @@ import { syncWorkspaceIdentity } from './workspace-database.js';
 const byWorkspace = 'workspace_id=$1';
 const related = (column, parent) => column + ' IN (SELECT id FROM ' + parent + ' WHERE workspace_id=$1)';
 const segments = [
+  ['workspace_resources'], ['workspace_resource_marks'], ['workspace_skill_markets'],
   ['wallets'], ['ledger'], ['realtime_voice_sessions'], ['projects'], ['project_members'],
-  ['knowledge_bases'], ['knowledge_grants'], ['knowledge_categories'], ['documents'], ['document_chunks',related('document_id','documents')],
+  ['knowledge_bases'], ['workspace_knowledge_bookmarks'], ['knowledge_grants'], ['knowledge_categories'], ['documents'], ['document_chunks',related('document_id','documents')],
   ['assets'], ['plugin_settings'], ['tasks'], ['task_events',related('task_id','tasks')], ['task_text_chunks',related('task_id','tasks')],
   ['notifications'], ['account_settings'], ['memory_items'], ['memory_changes',related('item_id','memory_items')], ['wechat_messages'], ['shop_previews'],
   ['agent_memory_requests'], ['agent_conversations'], ['agent_messages',related('conversation_id','agent_conversations')],
@@ -57,7 +58,7 @@ async function fingerprint(db,{table,filter},workspaceId) {
 
 async function copySegment(source,target,segment,workspaceId,expected) {
   const {table,filter} = segment;
-  const take = table === 'assets' ? 1 : 40;
+  const take = ['assets','workspace_resources'].includes(table) ? 1 : 40;
   // Parent tasks must be inserted before their descendants for the self-reference.
   const sourceSql = table === 'tasks' ? `
     WITH RECURSIVE tree AS (

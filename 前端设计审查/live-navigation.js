@@ -113,6 +113,14 @@ export function workspaceNavigation(pages) {
     } else {
       const items = nav.querySelector('[data-rail-items]'), count = nav.querySelector('[data-recent-count]');
       items.replaceChildren(); count.textContent = '';
+      if (['tasks','schedules','projects'].includes(route)) {
+        const sheet=document.createElement('link');
+        sheet.rel='stylesheet';sheet.href='/studio/live-record-controls.css';document.head.append(sheet);
+        ctx.signal.addEventListener('abort',()=>sheet.remove(),{once:true});
+        import('./live-project-rail.js').then(({mountProjectRail})=>ctx.active() && mountProjectRail(ctx,items,count))
+          .catch(()=>{if(ctx.active())items.textContent='分组与任务读取失败';});
+        return;
+      }
       import('./live-agent-tools.js').then(({ recentTasks }) => ctx.active() && recentTasks(ctx)).then(data => {
         if (!ctx.active()) return;
         const tasks = data.items.slice(0,3);

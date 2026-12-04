@@ -24,6 +24,12 @@ const scripts = ['merchant-credential-dialog.js', 'merchant-member-picker.js','m
   'live-rights.js', 'live-skills.js', 'live-copy-review.js', 'live-copy-drafts.js', 'live-files.js', 'live-media.js', 'live-media-controls.js', 'live-image-presets.js',
   'live-image-studio.js', 'live-storyboards.js', 'live-task-stream.js', 'live-knowledge-tools.js', 'live-experts.js', 'merchant-credit-limit.js', 'merchant-readiness.js', 'live-copy-suggestions.js', 'live-record-tools.js', 'live-task-intake.js', 'live-task-edit.js', 'live-onboarding.js', 'live-text-delivery.js', 'live-nav-search.js', 'live-commerce-report.js', 'live-settings.js', 'live-model-settings.js', 'live-task-trace.js', 'live-voice.js', 'liquid-glass.js', 'studio-wallpaper.js', 'dot-matrix-switch.js'];
 const types = new Map([
+  ...['resource-directory.js','resource-detail.js','live-harness-plugins.js','capability-catalog.js','capability-owned.js',
+    'live-agent-session-ui.js','live-agent-queue.js','live-agent-execution.js','live-agent-history.js',
+    'live-settings-directory.js','live-settings-sections.js','live-settings-feedback.js','live-settings-tools.js','live-settings-shortcuts.js',
+    'live-schedule-list.js','live-schedule-editor.js','live-task-management.js','live-project-rail.js',
+    'live-project-folders.js','live-project-management.js','live-skill-markets.js'].map(name => [name,'text/javascript; charset=utf-8']),
+  ...['live-record-controls.css','live-settings.css'].map(name => [name,'text/css; charset=utf-8']),
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
   ...[...styles, 'scene-desk.css','media-skills.css'].map(name => [name, 'text/css; charset=utf-8']),

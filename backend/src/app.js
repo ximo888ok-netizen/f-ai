@@ -43,6 +43,9 @@ import { registerWallet } from './wallet.js';
 import { registerWorkspaceAdmin } from './workspace-admin.js';
 import { registerWorkspace } from './workspace.js';
 import { registerWorkspaceLibrary } from './workspace-library.js';
+import { registerWorkspaceResources } from './workspace-resources.js';
+import { registerSkillMarkets } from './skill-markets.js';
+import { registerHarnessPlugins } from './harness-plugins.js';
 import { registerWorkspaceDiagnostics } from './workspace-diagnostics.js';
 import { registerVersionHelp } from './version-help.js';
 import { registerWebSearch } from './web-search.js';
@@ -92,7 +95,7 @@ export async function buildApp({
   db, authVerification = createAuthDelivery(), providers = createProviders(), shops = new Map(), origins = [], logger = false, webSearch = null,
   dedicatedDatabases = new Map(), packagedStudio = false, trustProxy = [], publicOpenApi = true,
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
-  videoDelivery = null, customerAnswer = null, loopbackOnly = false,
+  videoDelivery = null, customerAnswer = null, loopbackOnly = false, harnessPlugins = null,
   platformOperatorIds = platformOperators(), stateDir = null, desktopTrial = false,
   requestRateLimitMax = 600,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
@@ -195,6 +198,7 @@ export async function buildApp({
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
   registerAuth(app, db, authVerification, trialEnabled);
+  registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
   const platform = {control:db,router:databaseRouter,requireOperator:platformOperator(platformOperatorIds),providers,realtimeVoice};
   registerPlatformControls(app, platform);
   registerPlatformDirectory(app, platform);
@@ -231,6 +235,8 @@ export async function buildApp({
   registerAgency(app,workspaceDb);
   registerWorkspace(app, workspaceDb);
   registerWorkspaceLibrary(app, workspaceDb);
+  registerWorkspaceResources(app, workspaceDb);
+  registerSkillMarkets(app, workspaceDb);
   registerSkillRuns(app,workspaceDb,providers,shops);
   registerRightsNotices(app,workspaceDb);
   registerWorkspaceDiagnostics(app, workspaceDb, requiredMigrations);
@@ -260,6 +266,6 @@ export async function buildApp({
   registerRealtimeVoice(app, workspaceDb, realtimeVoice);
   if (modelVault) registerRuntimeModels(app, workspaceDb, providers, modelVault, webSearchRegistry);
   registerTasks(app, workspaceDb, providers, shops, retryProductImageTask);
-  registerSchedules(app, workspaceDb, providers);
+  registerSchedules(app, workspaceDb, providers, loopbackOnly && Boolean(stateDir));
   return app;
 }

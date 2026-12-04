@@ -19,7 +19,7 @@ function orb(svg,look,size) {
   return {set,destroy(){handle?.destroy();handle=current=null;}};
 }
 
-export function createThinking(container,{saved,signal}={}) {
+export function createThinking(container,{saved,signal,detail='compact'}={}) {
   const root=container.appendChild(document.createElement('section'));
   root.className='agent-thinking';
   root.innerHTML='<button type="button" class="agent-thinking-head" aria-expanded="false">'+
@@ -30,11 +30,11 @@ export function createThinking(container,{saved,signal}={}) {
   const icon=orb(head.querySelector('svg'),'still',18);
   const steps=new Map();
   let reasoning=saved?.reasoning ?? '', elapsed=saved?.durationMs ?? 0, failed=saved?.failed ?? '';
-  let since=null, timer, phase='queued';
+  let since=null,timer,phase='queued',activeStep;
   const duration=()=>elapsed+(since===null?0:Date.now()-since);
   function render() {
     const seconds=Math.max(1,Math.round(duration()/1000))+' 秒';
-    title.textContent=since!==null?titles[phase]+' · '+seconds:failed?'已中断 · '+failed:
+    title.textContent=since!==null?(activeStep?.label ?? titles[phase])+' · '+seconds:failed?'已中断 · '+seconds+' · '+failed:
       reasoning?'已思考 '+seconds:'已完成 '+steps.size+' 个步骤';
     root.hidden=Boolean(saved && since===null && !steps.size && !reasoning && !failed && !elapsed);
   }
@@ -43,6 +43,7 @@ export function createThinking(container,{saved,signal}={}) {
       since=Date.now();failed='';
       clearInterval(timer);timer=setInterval(render,1000);
     }
+    if(!['searching','working'].includes(next))activeStep=null;
     phase=next;icon.set(next);render();
   }
   function settle() {
@@ -53,13 +54,17 @@ export function createThinking(container,{saved,signal}={}) {
     const current={...(steps.get(value.id) ?? {element:list.appendChild(document.createElement('li'))}),...value};
     steps.set(value.id,current);
     current.element.dataset.state=current.state;
-    current.element.textContent=current.label+(current.detail?' · '+current.detail:'');
+    if(detail==='detailed' && current.detail){
+      const details=document.createElement('details'),header=document.createElement('summary'),note=document.createElement('p');
+      header.textContent=current.label;note.textContent=current.detail;details.append(header,note);current.element.replaceChildren(details);
+    }else current.element.textContent=current.label+(current.detail?' · '+current.detail:'');
   }
   head.addEventListener('click',()=>{
     const open=body.hidden;
     head.setAttribute('aria-expanded',String(open));
     body.hidden=!open;
   });
+  if(detail==='detailed'){head.setAttribute('aria-expanded','true');body.hidden=false;}
   const api={
     phase:activate,
     appendReasoning(delta) {
@@ -69,9 +74,9 @@ export function createThinking(container,{saved,signal}={}) {
       summary.append(more);
     },
     addStep({id,label,tool}) {
-      step({id,label,state:'running',detail:''});activate(search.has(tool)?'searching':'working');
+      activeStep={id,label};step({id,label,state:'running',detail:''});activate(search.has(tool)?'searching':'working');
     },
-    completeStep(id,value){if(steps.has(id))step({id,...value});render();},
+    completeStep(id,value){if(steps.has(id))step({id,...value});if(activeStep?.id===id)activeStep=null;render();},
     finish:settle,
     fail(message){failed=message;settle();},
     snapshot:()=>({reasoning,durationMs:duration(),...(failed?{failed}:{}),

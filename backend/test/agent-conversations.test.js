@@ -203,3 +203,17 @@ test('model.chat sends only opted-in, scoped and bounded long-term memories to t
   assert.ok(JSON.parse(serialized)[0].content.length > 3000);
   assert.equal(JSON.parse(serialized)[0].content.isWellFormed(), true);
 });
+
+test('conversation groups verify a member’s project access and retain channel, archive and pin metadata',async t=>{
+  const {send,owner,member}=await fixture(t);
+  await send('PATCH','/v1/settings',200,member,{syncAgentConversations:true});
+  const {id:projectId}=await send('POST','/v1/projects',201,owner,{name:'仅项目成员可见'});
+  await send('POST',root,404,member,{id:randomUUID(),channel:'assistant',projectId});
+  const {id,revision}=await send('POST',root,201,member,{id:randomUUID(),channel:'assistant'});
+  await send('PATCH',root+'/'+id,404,member,{revision,projectId});
+  const changed=await send('PATCH',root+'/'+id,200,member,{revision,pinned:true,archived:true,title:'我的助理'});
+  assert.equal(changed.channel,'assistant');
+  assert.equal(changed.archived,true);assert.equal(changed.pinned,true);
+  assert.deepEqual((await send('GET',root+'?channel=chat',200,member)).items,[]);
+  assert.deepEqual((await send('GET',root+'?channel=assistant',200,member)).items,[changed]);
+});

@@ -61,6 +61,7 @@ connectionInfo.properties.credentialRevision = { ...nullable(count), description
 connectionInfo.properties.credentialsUpdatedAt = { ...nullable(date), description:'Registration or last rotation timestamp. Null for deployed models and legacy registrations without a recorded date.' };
 for (const key of ['protocol','capabilities','videoOptions']) connectionInfo.properties[key] = modelInfo.properties[key];
 const project = shape({ id: uuid, name: string, archivedAt: nullable(date), createdAt: date });
+project.properties.updatedAt = date;
 const base = shape({ id: uuid, name: string, createdAt: date });
 export const customerScope = { anyOf: [
   { ...shape({ productId: uuid }), additionalProperties: false },
@@ -79,11 +80,14 @@ const task = shape({
 });
 task.properties.imagePlan = nullable(imagePlanTask);
 task.properties.eventCursor = eventCursor;
+const taskOrganization = {title:nullable(string), pinned:bool, archivedAt:nullable(date), groupProjectId:nullable(uuid)};
+Object.assign(task.properties,taskOrganization);
 const pluginCapability = shape({
   id: string, name: string, pluginId: string, available: bool, cost: count, modes: items(string),
   minAssets: count, requiresConsent: bool, requiresConfirmation: bool, parameters: anyObject,
 });
 pluginCapability.properties.endpoint = string;
+pluginCapability.properties.schedulable = bool;
 const plugin = shape({
   id: string, name: string, enabled: bool, platformDisabled: bool, capabilities: items(pluginCapability),
 });
@@ -105,7 +109,7 @@ const studioPortableProduct = shape({ sku: string, name: string, description: st
 const studioRoi = shape({ revenueMinor: count, productCostMinor: count, contributionMinor: count, roas: { type: 'number' } });
 const notification = shape({ id: string, type: string, data: anyObject, readAt: nullable(date), createdAt: date });
 const memory = shape({ id: uuid, scope: enumOf('personal', 'enterprise'), content: string, revision: count, createdAt: date });
-const agentConversation = shape({ id: uuid, title: string, knowledgeBaseId: nullable(uuid), summary: string,
+const agentConversation = shape({ id: uuid, title: string, channel: enumOf('chat','assistant'), archived: bool, pinned: bool, projectId: nullable(uuid), knowledgeBaseId: nullable(uuid), summary: string,
   summaryThrough: count, revision: count, createdAt: date, updatedAt: date });
 const agentMessage = shape({ sequence: count, requestId: uuid, role: enumOf('user', 'assistant', 'tool'),
   content: anyObject, revision: count, createdAt: date });
@@ -124,6 +128,7 @@ const message = shape({
 const schedule = shape({
   id: uuid, runAt: date, request: anyObject, state: enumOf('pending', 'submitted', 'failed', 'cancelled'),
   taskId: nullable(uuid), errorCode: nullable(string), createdAt: date, updatedAt: date,
+  title:nullable(string), recurrence:nullable(anyObject), validUntil:nullable(date), paused:bool, lastTaskId:nullable(uuid), revision:count, source:enumOf('project','local','cloud'),
 });
 const quickReply = shape({ id: uuid, title: string, scenario: string, content: string, revision: count, updatedAt: date });
 const failure = shape({ error: shape({ code: string, message: string, requestId: string }) });
@@ -183,6 +188,11 @@ export const contracts = new Map([
   ['/v1/tasks/:id/cancel', { POST: { 200: task } }],
   ['/v1/tasks/:id/regenerate', { POST: { 200: task, 202: task } }],
   ['/v1/schedules', { GET: { 200: collection(schedule) }, POST: { 200: schedule, 201: schedule } }],
+  ['/v1/tasks/:id/record', {PATCH:{200:shape({id:uuid,projectId:nullable(uuid),...taskOrganization})}}],
+  ['/v1/tasks/records/batch',{POST:{200:shape({count})}}],
+  ['/v1/schedules/:id',{GET:{200:schedule},PATCH:{200:schedule}}],
+  ['/v1/schedules/:id/pause',{POST:{200:schedule}}],
+  ['/v1/schedules/delete',{POST:{200:shape({count})}}],
   ['/v1/schedules/:id/cancel', { POST: { 200: schedule } }],
   ['/v1/notifications', { GET: { 200: shape({ items: items(notification), unread: count }) } }],
   ['/v1/notifications/:id/read', { POST: { 204: none } }],

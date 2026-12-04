@@ -5,6 +5,7 @@ import { builtinEntries } from './library-defaults.js';
 import { auditWorkspaceResource } from './merchant-audit.js';
 import { maxChatMessages } from './catalog.js';
 import { chatText } from './model-chat.js';
+import { readSkillPackage } from './skill-package.js';
 
 const root = '/v1/library';
 const tags = ['Expert and skill library'];
@@ -15,9 +16,9 @@ const relatedIds = { ...array(uuid, 6), uniqueItems: true };
 const skillActions = ['copy-review','sku-review','model-chat'];
 const definition = { name: text(100), description: text(500,0), instructions: text(2000), relatedIds };
 const skillAction = { anyOf:[choice(...skillActions),{type:'null'}] };
-const record = object({ ...definition, skillAction, id: uuid, kind: choice(...kinds), builtin: bool, enabled: bool,
+const record = object({ ...definition, skillAction, id: uuid, kind: choice(...kinds), builtin: bool, enabled: bool, createdBy:{anyOf:[uuid,{type:'null'}]},
   revision, updatedAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] } });
-const columns = 'id, kind, name, description, instructions, related_ids AS "relatedIds", skill_action AS "skillAction", enabled, revision, updated_at AS "updatedAt", false AS builtin';
+const columns = 'id, kind, name, description, instructions, related_ids AS "relatedIds", skill_action AS "skillAction", enabled, revision, updated_at AS "updatedAt", false AS builtin, created_by AS "createdBy"';
 const limit = 200;
 const conflict = message => new ApiError(409, 'LIBRARY_CONFLICT', message);
 
@@ -26,7 +27,7 @@ async function libraryEntries(db, workspace) {
   const states = await rows(db, 'SELECT entry_id, enabled FROM workspace_library_builtin_state WHERE workspace_id=$1', [workspace]);
   const enabled = new Map(states.map(state => [state.entry_id, state.enabled]));
   return [...builtinEntries.map(entry => ({
-    skillAction:null, ...entry, builtin: true, enabled: enabled.get(entry.id) ?? true, revision: 1, updatedAt: null,
+    skillAction:null, ...entry, builtin: true, enabled: enabled.get(entry.id) ?? true, revision: 1, updatedAt: null, createdBy:null,
   })), ...custom];
 }
 
@@ -92,7 +93,59 @@ export async function guidedMessages(db, workspace, ids, messages) {
   return [{ role: 'system', content }, ...(hasSystem ? rest : messages)];
 }
 
+async function setState(tx, request, entry, enabled) {
+  const workspace=request.context.workspaceId;
+  if (entry.enabled === enabled) return entry;
+  let updated;
+  if (entry.builtin) {
+    await tx.query(`INSERT INTO workspace_library_builtin_state(workspace_id,entry_id,enabled) VALUES($1,$2,$3)
+      ON CONFLICT(workspace_id,entry_id) DO UPDATE SET enabled=excluded.enabled`, [workspace,entry.id,enabled]);
+    updated = { ...entry, enabled };
+  } else {
+    updated = await row(tx, `UPDATE workspace_library_entries SET enabled=$3,revision=revision+1,updated_at=now()
+      WHERE workspace_id=$1 AND id=$2 RETURNING ${columns}`, [workspace,entry.id,enabled]);
+  }
+  await auditWorkspaceResource(tx, request, 'library-entry.state-changed', entry.id, {kind:entry.kind,enabled,revision:updated.revision});
+  return updated;
+}
+
 export function registerWorkspaceLibrary(app, db) {
+  const packageOptions={tags,manager:true,accountRateLimit:20,body:object({format:choice('markdown','zip'),dataBase64:text(349528)})};
+  route(app,'POST',root+'/import/preview',{...packageOptions,summary:'Inspect skill definitions before importing'},request=>({
+    items:readSkillPackage(request.body).map(({name,description})=>({name,description})),
+  }));
+  route(app,'POST',root+'/import',{...packageOptions,summary:'Atomically install declarative skills'},async(request,reply)=>{
+    const definitions=readSkillPackage(request.body);
+    const items=await updateLibrary(db,request.context.workspaceId,async(tx,entries)=>{
+      if(entries.length+definitions.length>limit+builtinEntries.length)throw conflict('Workspace library is full');
+      const created=[];
+      for(const skill of definitions){
+        const values=validateDefinition('skill',skill,entries);
+        const saved=await row(tx,`INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action,created_by)
+          VALUES($1,$2,'skill',$3,$4,$5,$6,$7,$8) RETURNING ${columns}`,[request.context.workspaceId,randomUUID(),...values,request.context.accountId]);
+        entries.push(saved);created.push(saved);
+        await auditWorkspaceResource(tx,request,'library-entry.created',saved.id,{kind:'skill',revision:saved.revision});
+      }
+      return created;
+    });
+    reply.code(201);return {items};
+  });
+  route(app,'PUT',root+'/skills/batch',{tags,manager:true,summary:'Enable, disable or uninstall selected workspace skills',
+    body:object({ids:{...array(uuid,200,1),uniqueItems:true},operation:choice('enable','disable','remove')})},async(request,reply)=>{
+    const workspace=request.context.workspaceId;
+    await updateLibrary(db,workspace,async(tx,entries)=>{
+      const selected=request.body.ids.map(id=>findEntry(entries,id));
+      for(const entry of selected){
+        if(entry.kind!=='skill')throw invalid('只能批量管理技能。');
+        if(request.body.operation==='remove'){
+          if(entry.builtin || entries.some(e=>e.relatedIds.includes(entry.id)))throw conflict('内置技能或仍被专家引用的技能无法卸载。');
+          await tx.query('DELETE FROM workspace_library_entries WHERE workspace_id=$1 AND id=$2',[workspace,entry.id]);
+          await auditWorkspaceResource(tx,request,'library-entry.deleted',entry.id,{kind:'skill',revision:entry.revision});
+        }else await setState(tx,request,entry,request.body.operation==='enable');
+      }
+    });
+    reply.code(204).send();
+  });
   route(app, 'GET', root, { tags, summary: 'Search experts, teams and skills in the current workspace',
     querystring: object({ ...page.properties, kind: choice(...kinds), q: text(100), enabled: bool }, []),
     response: { 200: object({ items: array(record,100) }) } }, async request => {
@@ -115,8 +168,8 @@ export function registerWorkspaceLibrary(app, db) {
     const entry = await updateLibrary(db, workspace, async (tx, entries) => {
       if (entries.length >= limit + builtinEntries.length) throw conflict('Workspace library is full');
       const values = validateDefinition(kind, request.body, entries);
-      const created = await row(tx, `INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${columns}`, [workspace,randomUUID(),kind,...values]);
+      const created = await row(tx, `INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action,created_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${columns}`, [workspace,randomUUID(),kind,...values,request.context.accountId]);
       await auditWorkspaceResource(tx, request, 'library-entry.created', created.id, {kind,revision:created.revision});
       return created;
     });
@@ -145,19 +198,7 @@ export function registerWorkspaceLibrary(app, db) {
     const workspace = request.context.workspaceId;
     return updateLibrary(db, workspace, async (tx, entries) => {
       const entry = findEntry(entries, request.params.id);
-      const { enabled } = request.body;
-      if (entry.enabled === enabled) return entry;
-      let updated;
-      if (entry.builtin) {
-        await tx.query(`INSERT INTO workspace_library_builtin_state(workspace_id,entry_id,enabled) VALUES($1,$2,$3)
-          ON CONFLICT(workspace_id,entry_id) DO UPDATE SET enabled=excluded.enabled`, [workspace,entry.id,enabled]);
-        updated = { ...entry, enabled };
-      } else {
-        updated = await row(tx, `UPDATE workspace_library_entries SET enabled=$3,revision=revision+1,updated_at=now()
-          WHERE workspace_id=$1 AND id=$2 RETURNING ${columns}`, [workspace,entry.id,enabled]);
-      }
-      await auditWorkspaceResource(tx, request, 'library-entry.state-changed', entry.id, {kind:entry.kind,enabled,revision:updated.revision});
-      return updated;
+      return setState(tx,request,entry,request.body.enabled);
     });
   });
 

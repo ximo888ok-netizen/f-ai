@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { resolveReferences } from '../../前端设计审查/live-agent-sources.js';
 import { localAgentReply, localIntent } from '../../前端设计审查/live-agent-dialogue.js';
 import { referencedChat } from '../../前端设计审查/live-agent-model.js';
 
@@ -39,4 +40,17 @@ test('gateway enhancement sends a real chat task without a named provider overri
     return {id:'gateway-task',state:'succeeded',result:{text:'写一段突出材质的主图说明。'}};
   }};
   assert.equal(await referencedChat(ctx,{},null,{draft:'写主图说明'}),'写一段突出材质的主图说明。');
+});
+
+test('references to library resources read currently authorized content and propagate access revocation',async()=>{
+  let accessible=true;
+  const ctx={api:async (url,opts)=>{
+    if(!accessible)throw new Error('资源不可访问');
+    if(url.endsWith('/content')){assert.equal(opts.raw,true);return new Response('真实文件正文');}
+    return {name:'工作手册.md',kind:'file',sizeBytes:20,format:'md'};
+  }};
+  const refs=[{kind:'resource',id:'file-id',name:'工作手册.md'}];
+  assert.match((await resolveReferences(ctx,refs)).excerpts[0],/真实文件正文/);
+  accessible=false;
+  await assert.rejects(resolveReferences(ctx,refs),/不可访问/);
 });

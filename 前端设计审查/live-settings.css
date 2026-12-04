@@ -1,0 +1,25 @@
+.settings-shell {display:grid;grid-template-columns:minmax(148px,205px) minmax(0,1fr);align-items:start;gap:clamp(14px,2.4vw,28px);max-width:1150px;margin-inline:auto}
+.settings-rail {padding:18px 12px;position:sticky;top:10px}
+.settings-rail h1 {font-size:1.3rem;margin:0 6px 14px}
+.settings-rail input {width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid var(--line,#8994a1);border-radius:10px;color:inherit;background:transparent}
+.settings-rail nav {display:grid;max-height:68vh;overflow-y:auto;gap:2px;margin-top:12px}
+.settings-rail nav a {text-decoration:none;color:inherit;border:1px solid transparent;padding:7px 12px;border-radius:9px}
+.settings-rail nav a[aria-current],.settings-rail nav a:hover {background:color-mix(in srgb,currentColor 9%,transparent);border-color:color-mix(in srgb,currentColor 15%,transparent)}
+.settings-shell [hidden] {display:none!important}
+.settings-detail {min-width:0;display:grid;gap:14px}
+.settings-detail > h2 {margin:0;font-size:1.5rem}
+.settings-detail .card {margin:0}
+.settings-detail .live-row {flex-wrap:wrap}
+.settings-detail .live-form input[type=checkbox] {width:18px;min-height:18px}
+.settings-preview {min-height:125px;padding:24px;display:grid;align-content:end;gap:6px;border-radius:14px;background:linear-gradient(120deg,color-mix(in srgb,currentColor 8%,transparent),transparent);border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+.settings-preview strong {font-size:1.5rem}
+.settings-detail [data-guide-content] {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin-block:12px}
+.settings-themes {display:flex;gap:8px;flex-wrap:wrap;max-height:160px;overflow:auto;padding:8px 0}
+.settings-table {width:100%;border-collapse:collapse}
+.settings-table :is(th,td){text-align:start;padding:10px 4px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.settings-shots {display:flex;gap:8px;flex-wrap:wrap}
+.settings-shots figure {margin:0;display:grid;gap:4px;max-width:110px}
+.settings-shots img,.settings-screenshot {max-width:100%;height:auto}
+.settings-feedback-dialog {width:min(620px,94vw);max-height:88vh;overflow:auto}
+.settings-profile-name {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){.settings-shell{grid-template-columns:1fr}.settings-rail{position:static}.settings-rail nav{grid-template-columns:repeat(auto-fit,minmax(90px,1fr));max-height:150px}.settings-rail nav a{text-align:center;padding:5px}}

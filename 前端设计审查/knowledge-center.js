@@ -42,16 +42,17 @@ export async function knowledgeCenter(ctx) {
     await ctx.switchWorkspace(spaceId);
     return;
   }
-  const bases = await ctx.all(endpoint);
-  const base = requested && requested !== 'space' ? bases.find(item => item.id === requested) : bases[0];
-  if (requested && requested !== 'space' && !base) throw new Error('当前工作区无法访问这个知识库。');
+  const [bases,bookmarks] = await Promise.all([ctx.all(endpoint),ctx.api('/v1/resources/knowledge-bookmarks')]);
+  const selectedId=requested==='space'?ctx.args[2]:requested;
+  const base = selectedId ? bases.find(item=>item.id===selectedId) : bases[0];
+  if (selectedId && !base) throw new Error('当前工作区无法访问这个知识库。');
   const docsUrl = base && endpoint + '/' + path(base.id) + '/documents';
   const docs = docsUrl ? await ctx.all(docsUrl) : [];
   if (!ctx.active()) return;
 
   const personal = ctx.workspace.kind === 'personal';
   const title = base?.name ?? (personal ? '个人知识库' : ctx.enterprise ? '企业知识库' : ctx.workspace.name);
-  const topMenu = [anchor('resources/manage/search', '检索知识库'), anchor('resources/web', '联网检索'),
+  const topMenu = [anchor('resources/directory', '资料库'), anchor('resources/manage/search', '检索知识库'), anchor('resources/web', '联网检索'),
     anchor('resources/memory/personal', '个人记忆')];
   if (ctx.enterprise) topMenu.push(anchor('resources/memory/enterprise', '企业记忆'));
   topMenu.push(anchor('resources/manage', '知识库管理'));
@@ -60,7 +61,9 @@ export async function knowledgeCenter(ctx) {
   if (ctx.manager) actions.push(iconButton(base ? '添加文档' : '新建知识库', 'plus', 'data-kb-add="' + (base ? 'doc' : 'base') + '"'));
   if (base) {
     const route = baseRoute(base.id);
-    const links = [anchor(route + '/categories', '文档分类'), anchor('resources/manage/search/' + path(base.id), '检索文档')];
+    const links = [anchor(route + '/categories', '文档分类'), anchor('resources/manage/search/' + path(base.id), '检索文档'),
+      '<button type="button" data-kb-bookmark>'+ (bookmarks.items.some(item=>item.id===base.id)?'取消收藏知识库':'收藏知识库')+'</button>',
+      '<button type="button" data-kb-copy>复制知识库链接</button>'];
     if (ctx.manager) links.push(anchor(route + '/manage', ctx.enterprise ? '库设置与授权' : '库设置'));
     actions.push(menu('kb-library-menu', '知识库操作', links),
       '<a class="primary kb-to-task" href="#chat/new/knowledge/' + path(base.id) + '">' + icon('tasks') + '添加到任务</a>');
@@ -76,7 +79,7 @@ export async function knowledgeCenter(ctx) {
     iconButton('列表视图', 'lines', 'data-kb-view="list" aria-pressed="' + !gridView + '"') +
     iconButton('网格视图', 'features', 'data-kb-view="grid" aria-pressed="' + gridView + '"') + '</div>';
   ctx.html('<section class="card kb-center" aria-label="知识库中心"><header class="kb-top"><h1>知识库中心</h1>' +
-    menu('kb-global-menu', '知识库中心操作', topMenu) + '</header><div class="kb-layout"><nav class="kb-rail" aria-label="知识库空间">' +
+    '<div class="live-row">' + anchor('resources/directory', '浏览资料库') + menu('kb-global-menu', '知识库中心操作', topMenu) + '</div></header><div class="kb-layout"><nav class="kb-rail" aria-label="知识库空间">' +
     spaces + '</nav><section class="kb-content">' + libraries + '<header class="kb-summary"><div class="kb-mark">' + icon('book') +
     '</div><div class="kb-title"><h2>' + h(title) + '</h2><p>' +
     (ctx.enterprise ? h(ctx.workspace.name) + ' · 仅已授权的成员可见' : personal ? '个人空间 · 仅你自己可见' : h(ctx.workspace.name)) +
@@ -84,6 +87,16 @@ export async function knowledgeCenter(ctx) {
     '<div class="kb-collection"><h3>所有知识</h3>' + viewSwitch + '</div>' + documentsView(base, docs, ctx.manager, gridView) +
     '</section></div><dialog class="kb-dialog" aria-labelledby="kb-dialog-title"></dialog></section>');
   const root = document.querySelector('.kb-center');
+  if (base) {
+    ctx.click('kb-bookmark',async()=>{
+      await ctx.api('/v1/resources/knowledge-bookmarks/'+path(base.id),{method:'PUT',body:{favorite:!bookmarks.items.some(item=>item.id===base.id)}});
+      ctx.reload();
+    });
+    ctx.click('kb-copy',async()=>{
+      const url=new URL(location.pathname,location.origin);url.hash='resources/space/'+path(ctx.workspace.id)+'/'+path(base.id);
+      await navigator.clipboard.writeText(url.href);ctx.notify('已复制知识库链接。');
+    });
+  }
   for (const trigger of root.querySelectorAll('[popovertarget]')) {
     bindPopover(trigger, root.querySelector('#' + trigger.getAttribute('popovertarget')), { end: true, signal: ctx.signal });
   }

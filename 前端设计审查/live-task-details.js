@@ -80,7 +80,7 @@ export async function taskDetails(ctx, id) {
   const revise=!awaitingVerification&&!task.imagePlan&&!pending(task)&&capability&&!voice?link('修改参数再提交','create/'+capability.pluginId+'/'+capability.id+'/revise/'+path(id)):'';
   const follow=task.capabilityId==='model.chat'&&task.state==='succeeded'&&output?.text?link('继续这段对话','models/follow/'+path(id)):'';
   if (!ctx.active()) return;
-  ctx.html(heading(capability ? cardTitle(capability) : task.capabilityId, task.id) +
+  ctx.html(heading(task.title || (capability ? cardTitle(capability) : task.capabilityId), task.id) +
     panel('执行状态', '<div id="execution-state">' + item(awaitingVerification ? '待核实' : states[task.state], date(task.updatedAt) + ' · ' +
       (awaitingVerification ? '工作台已释放 ' : '') + task.cost + ' 积分' + (task.featureVersion ? ' · 功能版本 ' + task.featureVersion : '') + (task.errorCode ? ' · ' + task.errorCode : ''), controls+revise+follow+parent+(task.imagePlan ? link('查看整组方案', 'image-plans/' + path(task.imagePlan.planId)) : '')) + '</div>' +
       '<div data-task-trace>' + notice('正在读取执行轨迹…') + '</div>'+journalPanel()) +

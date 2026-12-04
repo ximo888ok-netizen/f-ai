@@ -1,3 +1,4 @@
+import { readAgentFile } from './live-agent-file.js';
 import { availableGuidance } from './library-collections.js';
 
 const path = encodeURIComponent;
@@ -67,6 +68,22 @@ export async function resolveReferences(ctx, references, image) {
   const products = entries.some(r => r.kind === 'product') ? ctx.all('/v1/studio/products') : null;
   const excerpts = await Promise.all(entries.map(async r => {
     switch (r.kind) {
+      case 'resource': {
+        const url='/v1/resources/'+path(r.id),item=await ctx.api(url);
+        if(item.kind==='link')return '资料链接《'+item.name+'》：'+item.url;
+        if(item.kind==='file' && item.sizeBytes>0 && item.sizeBytes<=200*1024){
+          if(['md','txt','csv','html'].includes(item.format)){
+            const response=await ctx.api(url+'/content',{raw:true});
+            return '资料文件《'+item.name+'》：'+(await response.text()).slice(0,4000);
+          }
+          if(['pdf','docx','xlsx'].includes(item.format)){
+            const response=await ctx.api(url+'/content',{raw:true});
+            const parsed=await readAgentFile(ctx,new File([await response.blob()],item.name));
+            return '资料文件《'+item.name+'》：'+parsed.content.slice(0,4000);
+          }
+        }
+        return '资料名称（仅元数据）：'+item.name+'，类型：'+(item.format || item.kind);
+      }
       case 'document': {
         const doc = await ctx.api(documents(r.baseId) + '/' + path(r.id));
         return '知识库文件《' + doc.name + '》\n' + doc.content;
@@ -87,4 +104,10 @@ export async function resolveReferences(ctx, references, image) {
     }
   }));
   return {guidanceIds, excerpts, projectId:entries.find(r => r.kind === 'project')?.id};
+}
+
+export function storedReference(ref) {
+  const {kind,id,name,baseId,content,excerpted}=ref;
+  if(kind!=='text')return {kind,id,name,...(baseId?{baseId}:{})};
+  return {kind,id,name,content:content.slice(0,1400).toWellFormed(),excerpted:excerpted || content.length>1400};
 }

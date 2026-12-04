@@ -1,55 +1,55 @@
-import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
-import { action, confirmDialog, date, field, form, grid, h, heading, input, item, link, list, notice, panel, retryKey, select, textarea } from './live-ui.js';
-import { describeError } from './studio-errors.js';
+import { preferenceLabels } from './studio-nav-labels.js';
+import { action, confirmDialog, date, field, form, h, heading, link, modelLabel, notice, panel, select } from './live-ui.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
+import { bindDirectory, categories, settingsFrame } from './live-settings-directory.js';
+import { settingsSection } from './live-settings-sections.js';
+import { appearance, bindAppearance, bindDiagnostic, bindPreferenceForms, bindProfile, conversationForm, diagnosticPanel,
+  personalizationForm, preferencesForm, profile } from './live-settings-tools.js';
+import { bindShortcuts, shortcutPanel } from './live-settings-shortcuts.js';
+import { bindFeedback, feedbackFields, feedbackHistory } from './live-settings-feedback.js';
+import { describeError } from './studio-errors.js';
 
-const label = value => ({ ok:'正常', degraded:'需检查', unavailable:'不可用' }[value] ?? value);
-function metrics(d) {
-  const values = [['数据库',label(d.database)],['文件系统',label(d.filesystem)],['运行时',d.runtime ?? d.nodeVersion],
-    ['本地存储', d.storage],['运行时长', d.uptimeSeconds == null ? null : d.uptimeSeconds + ' 秒'],
-    ['常驻内存', d.memoryBytes == null ? null : (Number(d.memoryBytes)/1048576).toFixed(1)+' MiB'],
-    ['累计 CPU 时间', d.cpuMilliseconds == null ? null : d.cpuMilliseconds+' 毫秒']];
-  return '<dl class="live-facts">'+values.filter(([,v])=>v!=null).map(([k,v])=>'<dt>'+h(k)+'</dt><dd>'+h(v)+'</dd>').join('')+'</dl>';
-}
-
-function feedbackHistory(records) {
-  return list(records, f => item(f.category === 'issue' ? '使用问题' : '功能建议',
-    date(f.createdAt) + ' · ' + (f.sharedWithMerchant ? '已发给商家' : '仅本人可见'), notice(f.message) +
-    (f.merchantReply ? '<p><strong>商家回复</strong> · '+h(date(f.repliedAt))+'</p>'+notice(f.merchantReply) : '')), '暂无反馈。');
-}
-
-function feedbackContent(records, enterprise) {
-  return form('feedback', field('类别', select('category', [['issue','使用问题'],['suggestion','功能建议']])) +
-    field('内容', textarea('message','required maxlength="4000"')) +
-    (enterprise ? field('发给商家，允许本企业管理员查看和回复', input('share','type="checkbox"')) : ''), '提交反馈') +
-    '<output data-feedback-status role="status"></output><h3>最近提交</h3><div data-feedback-history>' + feedbackHistory(records) + '</div>';
-}
-
-function bindFeedback(ctx, records) {
-  let key = retryKey();
-  ctx.submit('feedback', async (data, node) => {
-    const status = document.querySelector('[data-feedback-status]');
-    const values = { category: data.get('category'), message: data.get('message').trim() };
-    if (ctx.enterprise && data.has('share')) values.sharedWithMerchant = true;
-    if (!values.message) {
-      status.textContent = '请填写反馈内容。';
-      node.elements.message.focus();
-      return;
-    }
-    status.textContent = '正在提交…';
+function bindInlineFeedback(ctx) {
+  const details=document.querySelector('[data-general-feedback]');
+  const body=details.querySelector('div');
+  let loading=false;
+  details.addEventListener('toggle',async()=>{
+    if(!details.open||loading||body.querySelector('form'))return;
+    loading=true;body.textContent='正在读取反馈…';
     try {
-      const saved = await ctx.api('/v1/feedback', { method:'POST', body:{ ...values, id:key(values) } });
-      if (!ctx.active()) return;
-      records = [saved, ...records.filter(record => record.id !== saved.id)].slice(0,10);
-      document.querySelector('[data-feedback-history]').innerHTML = feedbackHistory(records);
-      if (node.elements.message.value.trim() === values.message && node.elements.category.value === values.category &&
-          Boolean(node.elements.share?.checked) === Boolean(values.sharedWithMerchant)) node.reset();
-      key = retryKey();
-      status.textContent = '反馈已提交。';
-    } catch (error) {
-      if (ctx.active()) status.textContent = describeError(error);
-    }
+      const {items}=await ctx.api('/v1/feedback?limit=10');
+      if(!ctx.active())return;
+      body.innerHTML=feedbackFields(ctx.enterprise)+'<h3>最近提交</h3><div data-feedback-history>'+feedbackHistory(items)+'</div>';
+      bindFeedback(ctx,items);
+    }catch(error){if(ctx.active())body.textContent=describeError(error);}
+    finally{loading=false;}
   });
+}
+
+async function feedbackPage(ctx,direct){
+  const {items}=await ctx.api('/v1/feedback?limit=10');
+  const fields=feedbackFields(ctx.enterprise);
+  const dialog='<dialog class="ui-dialog settings-feedback-dialog" aria-labelledby="feedback-dialog-title"><header class="ui-dialog-header">'+
+    '<h2 id="feedback-dialog-title">填写反馈</h2><button class="ui-icon-button" type="button" data-close-feedback aria-label="关闭反馈">×</button></header>'+
+    '<div class="ui-dialog-body">'+fields+'</div></dialog>';
+  return {html:panel('意见反馈',direct?fields:action('填写反馈','open-feedback')+dialog)+panel('最近提交','<div data-feedback-history>'+feedbackHistory(items)+'</div>'),
+    bind(){
+      bindFeedback(ctx,items);
+      const modal=document.querySelector('.settings-feedback-dialog');
+      if(!modal)return;
+      ctx.click('open-feedback',()=>modal.showModal());
+      ctx.click('close-feedback',()=>modal.close());
+      ctx.signal.addEventListener('abort',()=>{if(modal.open)modal.close();},{once:true});
+    }};
+}
+
+async function storageUsage(ctx) {
+  const node=document.querySelector('[data-settings-storage]');
+  if(!node)return;
+  try {
+    const info=await navigator.storage?.estimate();
+    if(ctx.active())node.textContent=typeof info?.usage==='number'?(info.usage/1048576).toFixed(2)+' MiB':'当前设备未提供站点存储用量。';
+  }catch{if(ctx.active())node.textContent='当前设备未提供站点存储用量。';}
 }
 
 export async function settings(ctx) {
@@ -73,61 +73,55 @@ export async function settings(ctx) {
     });
     return;
   }
-  if (ctx.args[0] === 'feedback') {
-    const {items} = await ctx.api('/v1/feedback?limit=10');
-    if (!ctx.active()) return;
-    ctx.html(heading('意见反馈') + '<section class="card live-panel">' + feedbackContent(items,ctx.enterprise) + '</section>');
-    bindFeedback(ctx, items);
-    return;
-  }
-  const [{preferences, runtimeModelSettings}, feedback] = await Promise.all([ctx.api('/v1/settings'),ctx.api('/v1/feedback?limit=10')]);
-  if (!ctx.active()) return;
-  const showModels = ctx.manager && runtimeModelSettings;
-  ctx.html(heading(workbenchLabels.settings)+'<div class="live-row">'+link(workbenchLabels.account,'account')+link('个人记忆','resources/memory/personal')+action('查找功能（Ctrl / ⌘ + K）','find-navigation')+'</div>'+
-    grid(panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>field(name,
-      input(key,'type="checkbox" '+((preferences[key]??(key!=='syncAgentConversations'))?'checked':'')))).join(''))+link('管理账号对话记录','settings/agent-history')),
-      window.studioStyleOptions ? panel('外观', window.studioStyleOptions()) : '') +
-    '<details class="card live-panel live-fold" data-advanced-settings' +
-    (['models', 'diagnostics'].includes(ctx.args[0]) ? ' open' : '') + '><summary>高级设置</summary>' +
-    panel('服务诊断', action('检查服务和数据库','check') + '<div id="checks" aria-live="polite"></div>') +
-    (showModels ? modelSettingsPanel() : '') + '</details>' +
-    '<details class="card live-panel live-fold"><summary>意见反馈</summary>'+
-    feedbackContent(feedback.items,ctx.enterprise)+'</details>');
-  const [section, preference] = ctx.args;
-  if (section === 'appearance') document.querySelector('[data-studio-style][aria-pressed="true"]')?.focus();
-  if (section === 'diagnostics') document.querySelector('[data-check]')?.focus();
-  if (section === 'preferences' && Object.hasOwn(preferenceLabels, preference)) {
-    document.querySelector('[data-form=settings]')?.elements.namedItem(preference)?.focus();
-  }
-  if (showModels) {
-    void bindModelSettings(ctx, preferences.defaultModels).then(() => {
-      if (!ctx.active() || section !== 'models') return;
-      const models = document.querySelector('[data-model-settings-host]');
-      models.tabIndex = -1;
-      models.focus();
-    });
-  }
-  ctx.submit('settings',async data=>{
-    const values=Object.fromEntries(Object.keys(preferenceLabels).map(k=>[k,data.has(k)]));
-    if (!values.rememberConversations) values.syncAgentConversations=false;
-    await ctx.api('/v1/settings',{method:'PATCH',body:values});
-    if (!values.rememberConversations) {
-      const key='fai.agent.home.v1:'+ctx.account.id+':'+ctx.workspace.id;
-      try {
-        sessionStorage.removeItem(key);sessionStorage.removeItem(key+':history');
-        const prefix='fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id;
-        for(const entry of Object.keys(sessionStorage))if(entry===prefix || entry.startsWith(prefix+':'))sessionStorage.removeItem(entry);
-      } catch {}
+  const [route,sub]=ctx.args;
+  const key=({preferences:'general',diagnostics:'security',feedback:'help'}[route]??route)||'general';
+  const {preferences:p,runtimeModelSettings}=await ctx.api('/v1/settings');
+  if(!ctx.active())return;
+  let view;
+  switch(key){
+    case 'general':
+      view={html:preferencesForm(p)+appearance()+panel('当前工作区',notice(ctx.workspace.name)+
+        '<p>本设备站点存储用量 · <output data-settings-storage>正在读取…</output></p>')+
+        '<details class="card live-panel live-fold" data-advanced-settings><summary>高级设置</summary>'+
+        diagnosticPanel()+link('模型与 API 接入','settings/models')+'</details>'+
+        '<details class="card live-panel live-fold" data-general-feedback><summary>意见反馈</summary><div></div></details>'+
+        action('查找功能（Ctrl / ⌘ + K）','find-navigation'),
+        bind(){bindPreferenceForms(ctx);bindDiagnostic(ctx);bindAppearance(ctx,p);bindInlineFeedback(ctx);void storageUsage(ctx);
+          if(route==='preferences'&&Object.hasOwn(preferenceLabels,sub))document.querySelector('[data-form=settings]')?.elements.namedItem(sub)?.focus();
+        }};
+      break;
+    case 'profile':view={html:profile(ctx),bind:()=>bindProfile(ctx)};break;
+    case 'appearance':view={html:appearance(),bind(){bindAppearance(ctx,p);document.querySelector('#main [data-studio-style][aria-pressed="true"]')?.focus();}};break;
+    case 'shortcuts':view={html:panel('快捷键',shortcutPanel()),bind:()=>bindShortcuts(ctx)};break;
+    case 'personalization':view={html:personalizationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
+    case 'conversation':view={html:conversationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
+    case 'models':{
+      const catalog=await ctx.api('/v1/models');
+      const models=catalog.items.filter(m=>m.kind==='text'&&m.capabilities.includes('model.chat'));
+      const options=[['','跟随当前对话模型'],...models.map(m=>[m.id,modelLabel(m)])];
+      if(p.auxiliaryModelId&&!models.some(m=>m.id===p.auxiliaryModelId))options.push([p.auxiliaryModelId,'已停用的模型，请重新选择']);
+      const custom=ctx.manager&&runtimeModelSettings;
+      view={html:panel('辅助任务模型',form('auxiliary-model',field('提示词增强模型',select('model',options,p.auxiliaryModelId??'')),'保存增强模型'))+
+        (custom?modelSettingsPanel():panel('模型与 API 接入',notice(ctx.manager?'当前部署通过服务配置管理模型。':'自定义模型需要工作区管理权限。')+link('可用模型与对话','models'))),
+        bind(){
+          ctx.submit('auxiliary-model',async data=>{
+            const id=data.get('model');
+            if(id&&!models.some(m=>m.id===id))throw Error('请选择可用的增强模型。');
+            await ctx.api('/v1/settings',{method:'PATCH',body:{auxiliaryModelId:id}});ctx.notify('增强模型已保存。');
+          });
+          if(custom)return bindModelSettings(ctx,p.defaultModels);
+        }};
+      break;
     }
-    ctx.reload();
-  });
-  bindFeedback(ctx, feedback.items);
-  ctx.click('check',async()=>{
-    const requests=[['运行状态','/health'],['数据库与迁移','/ready']];
-    if(ctx.manager)requests.push(['资源诊断','/v1/diagnostics'],['工作区数据库','/v1/workspace/database']);
-    const area=document.querySelector('#checks');area.textContent='正在检查…';
-    const results=await Promise.allSettled(requests.map(([,url])=>ctx.api(url,url.startsWith('/v1/')?{}:{auth:false})));
-    if(ctx.active())area.innerHTML=results.map((r,i)=>r.status==='rejected'?item(requests[i][0],describeError(r.reason)):
-      i===2?metrics(r.value):i===3?item('工作区数据库',({shared:'共享实例',dedicated:'独立实例',local:'本机数据库'}[r.value.mode]??r.value.mode)+' · '+({ready:'就绪',preparing:'准备中',unavailable:'不可用'}[r.value.state]??r.value.state)):item(requests[i][0],label(r.value.status))).join('');
-  });
+    case 'help':view=await feedbackPage(ctx,route==='feedback');break;
+    default:view=await settingsSection(ctx,key,sub,p);
+  }
+  if(!ctx.active())return;
+  if(!view){ctx.html(panel('无法找到设置项',link('返回通用设置','settings/general')));return;}
+  const title=categories.find(([id])=>id===key)?.[1];
+  const sectionHeading=view.html.startsWith('<section class="card live-panel"><h2>'+h(title)+'</h2>')?'':'<h2>'+h(title)+'</h2>';
+  ctx.html(settingsFrame(key,sectionHeading+view.html));
+  bindDirectory();
+  await view.bind?.();
+  if(ctx.active()&&route==='diagnostics')document.querySelector('[data-check]')?.focus();
 }

@@ -18,8 +18,9 @@ export async function experts(ctx) {
   const updatable=ctx.manager&&!entry.builtin;
   const usable=availableGuidance(entries).some(other=>other.id===entry.id);
   ctx.html(heading(fresh?'新建'+kinds[entry.kind]:entry.name)+link('返回专家库',base)+
-    (!fresh?panel('工作要求',notice(entry.instructions)+list(related.filter(e=>entry.relatedIds.includes(e.id)),e=>item(e.name,kinds[e.kind]??'技能'),'无关联条目。')+
-      (usable?link('带入模型对话','models/expert/'+entry.id):notice(guidanceStatus(entry,false)))+
+    (!fresh?panel('工作要求',notice('版本 '+entry.revision+' · '+(entry.builtin?'内置':'工作区自建'))+notice(entry.instructions)+
+      list(related.filter(e=>entry.relatedIds.includes(e.id)),e=>item(e.name,kinds[e.kind]??'技能',link('查看详情',e.kind==='skill'?'skills/'+path(e.id):base+'/'+path(e.id))),'无关联条目。')+
+      (usable?link('在助理中调用','chat/new/'+entry.kind+'/'+entry.id)+link('带入模型对话','models/expert/'+entry.id):notice(guidanceStatus(entry,false)))+
       (ctx.manager?action(entry.enabled?'停用':'启用','expert-state'):'') ):'')+
     (updatable?panel('定义',form('expert-edit',libraryFields(entry,related),'保存')+(!fresh?action('删除自定义定义','expert-delete'):'')):''));
   if(updatable)ctx.submit('expert-edit',async data=>{

@@ -241,3 +241,18 @@ test('an external image can be archived on retry without a second generation or 
   assert.equal(card.jobs[0].picture.id,'final-image');
   assert.equal(card.jobs[0].external,undefined);
 });
+
+test('turning off assistant personal memory also guards existing cards and keeps enterprise memory scoped',async()=>{
+  const {ctx,thread}=fixture();
+  ctx.chatPreferences={cloudMemory:false};
+  const call=toolCall('remember',{scope:'personal',content:'测试偏好'});
+  const tools=createAgentTools(ctx,thread);
+  assert.ok(!tools.definitions.some(def=>def.name==='remember'));
+  await assert.rejects(tools.perform(call),/关闭/);
+  await assert.rejects(tools.confirm({name:'remember',status:'pending',args:{scope:'personal'}},
+    {save:()=>assert.fail('must not write a disabled memory')}),/关闭/);
+  ctx.enterprise=ctx.manager=true;
+  const def=createAgentTools(ctx,thread).definitions.find(def=>def.name==='remember');
+  assert.deepEqual(def.parameters.properties.scope.enum,['enterprise']);
+  assert.ok(def.parameters.required.includes('scope'));
+});

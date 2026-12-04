@@ -77,6 +77,10 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     assert.match(JSON.stringify(calls.at(-1).messages),/本季主打亚麻和苔绿色/);
     assert.equal(calls.at(-1).id,'writer-b');
     assert.equal(await page.locator('.agent-log article').count(),0);
+    await page.getByRole('button',{name:'撤销强化',exact:true}).click();
+    assert.equal(await input.inputValue(),'做个推广方案');
+    assert.equal(await page.locator('.composer-references button').count(),3);
+    await input.fill(answer);
     await api('DELETE','/v1/knowledge/bases/'+base.id+'/documents/'+doc.id);
     await enhance.click();
     await page.locator('.agent-status').getByText(/强化未完成/).waitFor();
@@ -88,6 +92,14 @@ test('composer attaches workspace records to the chosen model and keeps prompt e
     await page.locator('.agent-log').getByText(answer,{exact:true}).waitFor();
     assert.equal(calls.length,2);
     assert.equal(calls[1].id,'writer-b');
+    await api('PATCH','/v1/settings',{auxiliaryModelId:'writer-a'});
+    await page.goto(origin+'/#chat/new');
+    await page.locator('.composer-model').click();
+    await page.locator('[data-model-id=writer-b]').click();
+    await input.fill('独立的辅助模型来润色');
+    const [helperRequest]=await Promise.all([page.waitForRequest(r=>r.method()==='POST' && r.url().endsWith('/v1/tasks')),enhance.click()]);
+    assert.equal(helperRequest.postDataJSON().modelId,'writer-a');
+    await page.waitForFunction(value=>document.querySelector('#chatInput').value===value,answer);
   });
 
 test('a gateway-only workspace can enhance a draft with the server-selected chat provider',

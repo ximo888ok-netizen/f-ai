@@ -155,6 +155,8 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
         renderSavedList(discovered) + '</details>' : '') +
       renderBuiltinList(data.builtin ?? []) +
       '<h3>' + (editing ? '编辑配置：' + h(editing.id) : '新增或更新模型 / 检索 API') + '</h3>' +
+      field('搜索供应商',input('presetSearch','type="search" placeholder="供应商、区域或预设名称"'))+
+      '<output data-preset-count role="status"></output>'+
       field('快速套用预设模板', select('preset', [
         ['', '选择常见厂商预设（自动填充地址与协议）'],
         ...presets.map(p => [p.id, p.label]),
@@ -229,6 +231,15 @@ export async function bindModelSettings(ctx, initialDefaults = {}) {
     });
 
     if (presetSelect) {
+      const search=host.querySelector('[name=presetSearch]');
+      search.addEventListener('input',()=>{
+        const term=search.value.trim().toLowerCase();
+        const matches=presets.filter(p=>(p.label+' '+p.id).toLowerCase().includes(term));
+        const chosen=presetSelect.value;
+        presetSelect.replaceChildren(new Option('选择常见厂商预设（自动填充地址与协议）',''),
+          ...matches.map(p=>new Option(p.label,p.id,false,p.id===chosen)));
+        host.querySelector('[data-preset-count]').textContent=term?(matches.length?'匹配 '+matches.length+' 项':'没有匹配的供应商'):'';
+      });
       presetSelect.addEventListener('change', () => {
         const chosen = presets.find(p => p.id === presetSelect.value);
         if (!chosen) return;

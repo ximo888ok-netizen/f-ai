@@ -1,3 +1,4 @@
+import { projects } from './live-project-management.js';
 import { workbenchLabels } from './studio-nav-labels.js';
 import { downloadAsset, uploadMedia } from './live-files.js';
 export { uploadMedia } from './live-files.js';
@@ -14,9 +15,7 @@ import { rightsActions } from './live-rights.js';
 
 const body = data => Object.fromEntries(data);
 const post = (ctx, endpoint, fields) => ctx.api(endpoint, { method: 'POST', body: fields });
-const patch = (ctx, endpoint, fields) => ctx.api(endpoint, { method: 'PATCH', body: fields });
 const memberOptions = members => members.map(member => [member.id, member.displayName + ' · ' + member.email]);
-const nameField = (label = '名称', value = '') => field(label, input('name', 'required maxlength="120" value="' + h(value) + '"'));
 const pickMember = members => field('成员', select('memberId', memberOptions(members), undefined, 'required'));
 
 async function members(ctx) {
@@ -27,34 +26,6 @@ function deleteButton(ctx, attr, endpoint, warning) {
   ctx.click(attr, async id => {
     if (!await confirmDialog('确认操作', warning)) return;
     await ctx.api(endpoint(id), { method: 'DELETE' });
-    ctx.reload();
-  });
-}
-
-async function projects(ctx) {
-  const [id] = ctx.args;
-  const base = '/v1/projects';
-  const manage = ctx.manager && !ctx.enterprise;
-  if (!id) {
-    const entries = await ctx.all(base + '?state=all');
-    ctx.html(heading('我的项目') + (manage ? panel('新建项目', form('project', nameField('项目名称'), '创建项目')) : '') +
-      panel('项目清单', list(entries, project => item(project.name, project.archivedAt ? '已归档' : '进行中',
-        link('项目详情', 'projects/' + project.id)))));
-    ctx.submit('project', async data => {
-      const project = await post(ctx, base, body(data));
-      ctx.go('projects/' + project.id);
-    });
-    return;
-  }
-  const endpoint = base + '/' + path(id);
-  const project = await ctx.api(endpoint);
-  ctx.html(heading(project.name, project.archivedAt ? '已归档 · ' + date(project.archivedAt) : '创建于 ' + date(project.createdAt)) +
-    (manage ? panel('项目设置', form('rename', nameField('项目名称', project.name), '保存名称') +
-      action(project.archivedAt ? '恢复项目' : '归档项目', 'project-state')) : '') +
-    link('返回项目清单', 'projects'));
-  ctx.submit('rename', async data => { await patch(ctx, endpoint, body(data)); ctx.reload(); });
-  ctx.click('project-state', async () => {
-    await patch(ctx, endpoint, { state: project.archivedAt ? 'active' : 'archived' });
     ctx.reload();
   });
 }
@@ -71,6 +42,11 @@ async function team(ctx) {
 
 async function resources(ctx) {
   const [id, documentId] = ctx.args;
+  if (id === 'directory') {
+    const {resourceDirectory} = await import('./resource-directory.js');
+    if (ctx.active()) return resourceDirectory(ctx);
+    return;
+  }
   const basesPath = '/v1/knowledge/bases';
   if (id === 'web') return webSearch(ctx);
   if (id === 'memory') { await memory(ctx, documentId === 'enterprise' && ctx.enterprise ? 'enterprise' : 'personal'); return; }

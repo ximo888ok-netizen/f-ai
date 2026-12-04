@@ -133,3 +133,18 @@ test('restoring sparse picture numbers and saving background card updates preser
   await storage.patch(old,old.messages[0],{text:'后台写回'});
   assert.equal(saved.get(agentSelectionKey(ctx)),'b');
 });
+
+test('ask and plan modes never enter commerce shortcuts or accept a tool result from a provider',async()=>{
+  for(const mode of ['ask','plan']){
+    let launches=0;
+    const ctx={workspace:{name:'测试'},signal,api:async(url,{body}={})=>{
+      assert.equal(url,'/v1/tasks');assert.equal(body.parameters.tools,undefined);launches++;
+      assert.match(body.parameters.messages[0].content,mode==='plan'?/可审阅的执行计划/:/仅问答/);
+      return {id:'model-task',state:'succeeded',result:{toolCalls:[invocation]}};
+    }};
+    await assert.rejects(runTurn(ctx,thread,{turnId:'mode-'+mode,user,mode,model:agent,tools:{
+      definitions:[invocation],perform:()=>assert.fail('restricted modes cannot execute tool calls'),
+    }}),/超出本轮权限/);
+    assert.equal(launches,1);
+  }
+});
