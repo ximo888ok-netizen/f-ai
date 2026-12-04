@@ -68,18 +68,17 @@ export async function capabilityCenter(ctx) {
   ctx.html('<section class="studio-directory lib-directory"><h1 class="lib-sr">能力中心</h1><div class="lib-top">' +
     libraryTabs(tab) + '<div class="lib-tools"><label class="lib-search">' + studioIcon('search') +
     '<input type="search" aria-label="搜索连接器" placeholder="搜索连接器"></label></div></div>' +
-    '<div class="lib-filters"><label><input type="checkbox" data-connected-only> 仅已接入</label></div>'+
-    '<div class="directory-grid">' + entries.map(entry => '<a class="card directory-card" data-connected="'+(entry.state==='已接入')+'" href="#capabilities/connections/' + entry.id +
-      '"><div class="directory-card-head"><span class="directory-icon">' + studioIcon('connections') + '</span><small>' +
-      h(entry.state) + '</small></div><h2>' + h(entry.name) + '</h2><div class="directory-card-detail">' +
-      notice(entry.description) + studioIcon('outward') + '</div></a>').join('') +
+    '<div class="lib-connections-title"><h2>工作区连接器</h2><div class="lib-filters"><label><input type="checkbox" data-connected-only> 仅已接入</label></div></div>'+
+    '<div class="lib-connections">' + entries.map(entry => '<a class="card lib-connection" data-connected="'+(entry.state==='已接入')+'" href="#capabilities/connections/' + entry.id +
+      '"><span class="lib-avatar">'+studioIcon(({webdav:'data',feishu:'service',wechat:'service',wecom:'members'})[entry.id])+'</span>'+
+      '<div><h3>'+h(entry.name)+'</h3><p>'+h(entry.description)+'</p><small>'+h(entry.state)+'</small></div>'+studioIcon('arrow')+'</a>').join('') +
     '</div><p class="live-muted" data-directory-empty hidden>没有符合条件的连接器。</p></section>');
   const root = document.querySelector('.studio-directory');
   const input = root.querySelector('input');
   const only=root.querySelector('[data-connected-only]');
   function filter() {
     const query = input.value.trim().toLowerCase();
-    const cards = [...root.querySelectorAll('.directory-card')];
+    const cards = [...root.querySelectorAll('.lib-connection')];
     for (const card of cards) card.hidden = !card.textContent.toLowerCase().includes(query) || (only.checked && card.dataset.connected!=='true');
     root.querySelector('[data-directory-empty]').hidden = cards.some(card => !card.hidden);
   }

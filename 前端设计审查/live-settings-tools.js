@@ -2,34 +2,55 @@ import { action, field, form, h, input, item, link, panel, select, textarea } fr
 import { describeError } from './studio-errors.js';
 import { preferenceLabels } from './studio-nav-labels.js';
 
-export const checkbox=(name,label,value)=>field(label,input(name,'type="checkbox" '+(value?'checked':'')));
+function settingRow(name,title,control,description='',wide=false) {
+  const id='setting-'+name;
+  const attrs=' id="'+id+'"'+(description?' aria-describedby="'+id+'-help"':'');
+  return '<div class="settings-row'+(wide?' settings-row-wide':'')+'"><div class="settings-row-copy"><label for="'+id+'">'+h(title)+'</label>'+
+    (description?'<p id="'+id+'-help">'+h(description)+'</p>':'')+'</div>'+
+    control.replace(' name=',attrs+' name=')+'</div>';
+}
+export const checkbox=(name,title,value,description='')=>settingRow(name,title,
+  input(name,'type="checkbox" '+(value?'checked':'')),description);
+function group(title,rows){
+  return '<section class="settings-group card live-panel"><h2>'+h(title)+'</h2>'+rows+'</section>';
+}
+function preferenceForm(name,sections){
+  return '<form class="live-form settings-preferences" data-form="'+name+'">'+sections+
+    '<div class="settings-save"><button class="primary" type="submit">保存</button></div></form>';
+}
 const styles=[['default','默认'],['professional','专业严谨'],['friendly','亲和友善'],['direct','直言不讳'],
   ['creative','天马行空'],['practical','高效务实'],['witty','毒舌吐槽'],['coaching','启发引导']];
 const sizeLabels=['小','较小','标准','较大','大','特大'];
 
 export function preferencesForm(p){
-  return panel('工作区偏好',form('settings',Object.entries(preferenceLabels).map(([key,name])=>
-    checkbox(key,name,p[key]??(key!=='syncAgentConversations'))).join('')+
-    checkbox('rightsNotifications','接收权利通知',p.rightsNotifications!==false)+
-    field('对话字号',select('chatFontSize',sizeLabels.map((name,i)=>[String(i+1),name]),String(p.chatFontSize??3))))+
-    link('管理账号对话记录','settings/agent-history'));
+  return preferenceForm('settings',group('通知',
+    checkbox('taskNotifications',preferenceLabels.taskNotifications,p.taskNotifications!==false,'在消息中心接收任务完成、失败和取消的通知。')+
+    checkbox('memberNotifications',preferenceLabels.memberNotifications,p.memberNotifications!==false)+
+    checkbox('rightsNotifications','接收权利通知',p.rightsNotifications!==false))+
+    group('对话记录',
+      checkbox('rememberConversations','记住当前对话',p.rememberConversations!==false,'在这个标签页保留对话和输入草稿。')+
+      checkbox('syncAgentConversations','同步至账号历史',p.syncAgentConversations===true,'同步后的新对话可在同一账号的工作区内查看。')+
+      '<div class="settings-group-action">'+link('管理账号对话记录','settings/agent-history')+'</div>')+
+    group('阅读',settingRow('chatFontSize','对话字号',select('chatFontSize',sizeLabels.map((name,i)=>[String(i+1),name]),String(p.chatFontSize??3)),'仅调整对话消息中的文字大小。')));
 }
 
 export function conversationForm(p) {
-  return panel('对话流',form('conversation',
-    checkbox('chatWelcome','显示欢迎语',p.chatWelcome!==false)+checkbox('chatShowChanges','显示文件修改过程',p.chatShowChanges===true)+
-    field('运行时发送',select('chatSendBehavior',[['queue','排队'],['interrupt','立即发送']],p.chatSendBehavior??'queue'))+
-    field('过程展示',select('chatDetail',[['compact','简洁'],['detailed','详细']],p.chatDetail??'compact'))));
+  return preferenceForm('conversation',group('会话与发送',
+    checkbox('chatWelcome','显示欢迎语',p.chatWelcome!==false,'进入新对话时显示欢迎内容。')+
+    settingRow('chatSendBehavior','运行时发送',select('chatSendBehavior',[['queue','排队'],['interrupt','立即发送']],p.chatSendBehavior??'queue'),
+      '排队会等待当前回复结束。立即发送会中断当前回复。'))+
+    group('过程显示',settingRow('chatDetail','过程展示',select('chatDetail',[['compact','简洁'],['detailed','详细']],p.chatDetail??'compact'),'选择助理执行步骤的展示详略。')+
+      checkbox('chatShowChanges','显示文件修改过程',p.chatShowChanges===true,'在对话中展示工具产生的文件变更。')));
 }
 
 export function personalizationForm(p){
-  return panel('称呼与回复',form('personalization',
-    field('助理如何称呼你',input('userNickname','maxlength="80" value="'+h(p.userNickname)+'"'))+
-    field('助理的称呼',input('assistantNickname','maxlength="80" value="'+h(p.assistantNickname)+'"'))+
-    field('回复风格',select('replyStyle',styles,p.replyStyle??'default'))+
-    checkbox('chatStarters','新建任务时推荐问题',p.chatStarters!==false)+
-    checkbox('chatFollowups','对话结束后显示后续推荐',p.chatFollowups!==false)+
-    field('长期指令',textarea('standingInstructions','maxlength="1500" rows="4"',p.standingInstructions??''))));
+  return preferenceForm('personalization',group('称呼',
+    settingRow('userNickname','助理如何称呼你',input('userNickname','maxlength="80" value="'+h(p.userNickname)+'"'))+
+    settingRow('assistantNickname','助理的称呼',input('assistantNickname','maxlength="80" value="'+h(p.assistantNickname)+'"')))+
+    group('回复偏好',settingRow('replyStyle','回复风格',select('replyStyle',styles,p.replyStyle??'default'))+
+    settingRow('standingInstructions','长期指令',textarea('standingInstructions','maxlength="1500" rows="4"',p.standingInstructions??''),'在后续对话中持续使用的要求。',true))+
+    group('推荐',checkbox('chatStarters','新建任务时推荐问题',p.chatStarters!==false)+
+      checkbox('chatFollowups','对话结束后显示后续推荐',p.chatFollowups!==false)));
 }
 
 export function bindPreferenceForms(ctx) {
@@ -95,12 +116,17 @@ export function bindDiagnostic(ctx) {
 }
 
 export function profile(ctx) {
-  return panel('个人主页','<div class="settings-profile-name" data-name-preview><strong>'+h(ctx.account.displayName)+'</strong>'+action('编辑昵称','edit-name')+'</div>'+
-    '<form data-form="profile-name" class="settings-profile-name" hidden>'+field('昵称',input('displayName','required maxlength="100" value="'+h(ctx.account.displayName)+'"'))+
+  const name=ctx.account.displayName;
+  const initial=Array.from(name?.trim()||'我')[0];
+  const identity='<section class="settings-identity card live-panel"><div class="settings-avatar" aria-hidden="true">'+h(initial)+'</div><div class="settings-identity-info">'+
+    '<div class="settings-profile-name" data-name-preview><strong>'+h(name)+'</strong>'+action('编辑昵称','edit-name')+'</div>'+
+    '<form data-form="profile-name" class="settings-profile-name" hidden>'+field('昵称',input('displayName','required maxlength="100" value="'+h(name)+'"'))+
     '<button class="primary" type="submit">保存昵称</button>'+action('取消','cancel-name')+'</form>'+
-    item(ctx.workspace.name,ctx.workspace.kind==='enterprise'?'企业工作区':'个人工作区')+
-    (ctx.account.email?item('登录邮箱',ctx.account.email):'')+
-    '<div class="live-row">'+link('工作区连接','capabilities/connections')+link('积分与额度','account')+action('退出登录','profile-logout')+'</div>');
+    (ctx.account.email?'<p class="settings-email">'+h(ctx.account.email)+'</p>':'')+'</div></section>';
+  return identity+group('当前工作区','<dl class="settings-account-facts"><div><dt>名称</dt><dd>'+h(ctx.workspace.name)+'</dd></div>'+
+    '<div><dt>类型</dt><dd>'+h(ctx.workspace.kind==='enterprise'?'企业工作区':ctx.workspace.kind==='agent'?'代理工作区':'个人工作区')+'</dd></div></dl>'+
+    '<div class="settings-group-action live-row">'+link('工作区连接','capabilities/connections')+link('积分与额度','account')+'</div>')+
+    '<div class="settings-account-exit">'+action('退出登录','profile-logout')+'</div>';
 }
 export function bindProfile(ctx){
   const node=document.querySelector('[data-form=profile-name]');

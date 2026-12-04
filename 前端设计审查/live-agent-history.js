@@ -1,3 +1,4 @@
+import { studioIcon } from './studio-icons.js';
 import { h,confirmDialog } from './live-ui.js';
 import { addReference,sourceChoices } from './live-agent-sources.js';
 import { describeError } from './studio-errors.js';
@@ -86,6 +87,17 @@ function bindProjectChoice(ctx,view,{thread,store,busy,refresh}){
   };
 }
 
+function styleAssistantActions(tools,history){
+  for(const [item,icon,compact] of [[tools.querySelector('.agent-new'),studioIcon('plus'),true],
+    [tools.querySelector('[data-find]'),studioIcon('search'),true],[tools.querySelector('a'),studioIcon('service'),false],
+    [history,studioIcon('clock'),false]]){
+    const label=item.textContent;
+    item.setAttribute('aria-label',label);item.title=label;
+    item.innerHTML=icon+'<span>'+h(label)+'</span>';
+    item.classList.add('assistant-action');item.classList.toggle('assistant-action-icon',compact);
+  }
+}
+
 export function bindAgentHistory(ctx,view,{store,thread,entries,select,refresh,reset,busy,remember,assistant}){
   const syncProject=bindProjectChoice(ctx,view,{thread,store,busy,refresh});
   const tools=view.querySelector('.agent-thread-tools');
@@ -94,11 +106,19 @@ export function bindAgentHistory(ctx,view,{store,thread,entries,select,refresh,r
   tools.append(trigger);
   const connections=document.createElement('p');
   if(assistant){
-    connections.className='agent-connections';connections.textContent='正在读取工作区连接…';
-    view.querySelector('.agent-heading').after(connections);
+    styleAssistantActions(tools,trigger);
+    connections.className='agent-connections';connections.setAttribute('role','status');
+    const channelStatus=(state,label,detail=label)=>{
+      connections.dataset.state=state;connections.textContent=label;connections.title=detail;
+    };
+    channelStatus('loading','正在读取渠道…');
+    view.querySelector('.assistant-heading-text').append(connections);
     sourceChoices(ctx,'connections').then(rows=>{
-      if(ctx.active())connections.textContent=rows.length?'已连接 · '+rows.map(row=>row.name).join('、'):'当前工作区尚未接入消息或网盘连接器。';
-    }).catch(error=>{if(ctx.active())connections.textContent=describeError(error);});
+      if(!ctx.active())return;
+      const names=rows.map(row=>row.name).join('、');
+      if(rows.length)channelStatus('connected','已连接 · '+names);
+      else channelStatus('empty','渠道未连接','当前工作区尚未接入消息或网盘连接器。');
+    }).catch(error=>{if(ctx.active())channelStatus('error','渠道状态读取失败 · '+describeError(error));});
   }
   trigger.addEventListener('click',async()=>{
     if(busy())return;

@@ -3,7 +3,7 @@ import { getCatalog } from './live-catalog.js';
 import { restoreInputs } from './live-task-edit.js';
 import { recordDialog } from './live-task-management.js';
 import { cardTitle, parametersFrom, schemaFields } from './live-task-fields.js';
-import { action, confirmDialog, field, form, grid, h, heading, input, link, modelLabel, notice, panel, path, retryKey, select } from './live-ui.js';
+import { action, confirmDialog, field, h, heading, input, link, modelLabel, notice, panel, path, retryKey, select } from './live-ui.js';
 
 const prefix = '/v1/schedules';
 const toLocal = value => {
@@ -19,15 +19,15 @@ const templates = [
 
 function timing(record) {
   const r = record?.recurrence;
-  return field('执行频率',select('frequency',modes,r?.kind==='interval'?'interval':r?'cycle':'once')) +
+  return '<div class="schedule-field-pair">'+field('执行频率',select('frequency',modes,r?.kind==='interval'?'interval':r?'cycle':'once'))+
+    field('运行状态',select('paused',[['false','已开启'],['true','已暂停']],String(record?.paused ?? false)))+'</div>'+
     '<div data-cycle>'+field('周期',select('period',[['daily','每天'],['weekly','每周']],r?.kind))+
       notice('周期时区 · '+(r?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone))+'</div>'+
     '<div data-interval>'+field('间隔',input('amount','type="number" min="1" max="525600" step="1" value="'+
       (r?.minutes ? r.minutes%60===0 ? r.minutes/60 : r.minutes : 1)+'"'))+
       field('单位',select('unit',[['60','小时'],['1','分钟'],['1440','天']],r?.minutes%60 ? '1':'60'))+'</div>'+
     field('下次运行时间',input('runAt','type="datetime-local" required value="'+toLocal(record?.runAt ?? Date.now()+3600000)+'"'))+
-    field('有效期截止（可选）',input('validUntil','type="datetime-local" value="'+(record?.validUntil ? toLocal(record.validUntil) : '')+'"'))+
-    field('运行状态',select('paused',[['false','已开启'],['true','已暂停']],String(record?.paused ?? false)));
+    field('有效期截止（可选）',input('validUntil','type="datetime-local" value="'+(record?.validUntil ? toLocal(record.validUntil) : '')+'"'));
 }
 
 export async function scheduleEditor(ctx, record, projectId) {
@@ -61,14 +61,15 @@ export async function scheduleEditor(ctx, record, projectId) {
   const modelOptions = [['','自动选择'],...models.items.map(m=>[m.id,modelLabel(m)])];
   if (source?.modelId && !modelOptions.some(([id])=>id===source.modelId)) modelOptions.push([source.modelId,source.modelId+'（不可用）']);
   const config = field('计划名称',input('title','required maxlength="160" value="'+h(title)+'"')) +
-    field('任务能力',select('capabilityId',options,capability.id,record?'disabled':''))+
-    field('执行方式',select('mode',modeList,source?.mode ?? (chat?'chat':'workflow')))+
-    field('模型',select('modelId',modelOptions,source?.modelId))+
-    field('项目',select('projectId',projectOptions,source?.projectId ?? projectId))+
-    dataFields+help;
-  const foot = '<div class="live-row">'+link('取消',back)+(record ? action('运行一次','schedule-run')+action('删除','schedule-delete') : '')+'</div>';
-  ctx.html(heading(record?'编辑定时任务':'新建定时任务',project?.name ?? '')+
-    form('schedule-config',grid(panel('任务内容',config),panel('运行计划',timing(record)))+foot,record?'保存':'创建定时任务'));
+    '<div class="schedule-field-pair">'+field('任务能力',select('capabilityId',options,capability.id,record?'disabled':''))+
+    field('项目',select('projectId',projectOptions,source?.projectId ?? projectId))+'</div>'+dataFields+help+
+    '<div class="schedule-field-pair">'+field('执行方式',select('mode',modeList,source?.mode ?? (chat?'chat':'workflow')))+
+    field('模型',select('modelId',modelOptions,source?.modelId))+'</div>';
+  const foot='<footer class="schedule-editor-foot">'+(record?action('删除','schedule-delete')+action('运行一次','schedule-run'):'')+
+    link('取消',back)+'<button class="primary" type="submit">'+(record?'保存':'创建定时任务')+'</button></footer>';
+  ctx.html('<section class="schedule-editor">'+heading(record?'编辑定时任务':'新建定时任务',project?.name ?? '')+
+    '<form class="live-form" data-form="schedule-config"><div class="schedule-editor-fields">'+
+    panel('任务内容',config)+panel('运行计划',timing(record))+'</div>'+foot+'</form></section>');
   const node=document.querySelector('[data-form=schedule-config]');
   restoreInputs(node,source ? {source} : null);
   const fillTemplate=t=>{

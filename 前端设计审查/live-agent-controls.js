@@ -35,6 +35,24 @@ export function agentControls() {
     '</button></div></div>';
 }
 
+function prepareAssistantLayout(stage){
+  stage.classList.add('agent-assistant');
+  const heading=stage.querySelector('.agent-heading'),identity=document.createElement('div'),text=document.createElement('div');
+  identity.className='assistant-identity';text.className='assistant-heading-text';
+  text.append(heading.querySelector('h1'),heading.querySelector('[data-chat-scope]'));
+  identity.append(heading.querySelector('.ai-orb-logo'),text);
+  heading.prepend(identity);
+  const history=heading.querySelector('.agent-history'),recent=document.createElement('label');
+  recent.className='assistant-recent';history.before(recent);
+  recent.innerHTML='<span aria-hidden="true">切换对话</span>';recent.append(history);
+  text.querySelector('[data-chat-scope]').hidden=true;
+  const composer=stage.querySelector('.agent-composer');
+  composer.parentElement.classList.add('assistant-compose-dock');
+  composer.querySelector('textarea').placeholder='给工作区助理发消息…';
+  const sheet=document.createElement('link');sheet.rel='stylesheet';sheet.href='/studio/live-agent-assistant.css';
+  stage.append(sheet);
+}
+
 export function mountAgentComposer(ctx, remember, assistant=false) {
   const layout=document.querySelector('#chat-template').content.cloneNode(true);
   layout.querySelector('.agent-starters').innerHTML=agentStarters();
@@ -42,6 +60,7 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
   layout.querySelector('.agent-bar-end').insertAdjacentHTML('beforeend',
     '<button type="button" class="smallbtn agent-stop" title="停止接收，已提交的模型任务仍可能继续并计费" hidden>停止</button>');
   layout.querySelector('.agent-composer').insertAdjacentHTML('beforebegin','<section class="agent-queue" aria-label="待发送消息" hidden></section>');
+  if(assistant)prepareAssistantLayout(layout.firstElementChild);
   ctx.html(layout.firstElementChild.outerHTML);
   const view=document.querySelector('.agent-home');
   const log=view.querySelector('.agent-log'), form=view.querySelector('form'), input=form.querySelector('textarea');

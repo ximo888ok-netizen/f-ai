@@ -114,7 +114,11 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   };
   await open('capabilities',root.locator('.lib-record').first());
   assert.equal(await root.locator('.lib-banner').count(), 4);
-  assert.equal(await root.locator('.lib-features a').count(),0);
+  const featuredExpert=root.locator('.lib-features').getByRole('link',{name:expert.name,exact:true}).first();
+  await featuredExpert.click();
+  await page.getByRole('heading',{name:expert.name,exact:true}).waitFor();
+  await page.goBack();
+  await root.locator('.lib-record').first().waitFor();
   assert.equal(await root.locator('[data-lib-group=content]').count(),1);
   assert.equal(await grid.getByRole('link').count(), entries.filter(item=>item.kind==='expert').length);
   const asset = await page.request.get(new URL('/studio/assets/library-scenes.webp',page.url()).href);

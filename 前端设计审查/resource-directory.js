@@ -1,4 +1,4 @@
-import { action, confirmDialog, date, field, form, h, heading, input, link, notice, path, retryKey, select } from './live-ui.js';
+import { action, confirmDialog, date, field, form, h, input, link, path, retryKey, select } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
 import { resourceDetail } from './resource-detail.js';
 
@@ -17,16 +17,27 @@ function editor() {
     '<div data-source="link" hidden>' + field('链接地址',input('url','type="url" maxlength="2048" disabled placeholder="https://"')) + '</div>' +
     '<div data-source="upload" hidden>' + field('上传文件（最多 8 MiB）',input('file','type="file" disabled')) + '</div>','创建') + '</dialog>';
 }
-function renderCard(record) {
+const tabIcons = {mine:'data',recent:'clock',shared:'members',favorites:'star'};
+const shortDate = new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'});
+function navigationLink(name,route,glyph,current=false) {
+  return '<a href="#'+h(route)+'"'+(current?' aria-current="page"':'')+'>'+studioIcon(glyph)+h(name)+'</a>';
+}
+function viewButton(value,label,glyph) {
+  return '<button type="button" data-layout="'+value+'" aria-label="'+label+'" title="'+label+'">'+studioIcon(glyph)+'</button>';
+}
+function renderCard(record,view) {
   const isFolder = record.kind==='folder';
   const route = base + (isFolder ? '/folder/' : '/item/') + path(record.id);
   const label = types[record.kind] || types[record.format] || record.format.toUpperCase();
-  return '<article class="resource-row"><a href="#' + h(route) + '"><span class="resource-glyph">' +
-    studioIcon(isFolder?'data':record.kind==='link'?'connections':'document') + '</span><span><strong>' + h(record.name) +
+  const stamp = view==='recent' ? record.openedAt : record.updatedAt;
+  const glyph = isFolder?'data':record.kind==='link'?'connections':
+    ({png:'image',jpg:'image',mp4:'video',xlsx:'operations',csv:'operations',pptx:'desk'}[record.format] || 'document');
+  return '<article class="resource-row"><a href="#' + h(route) + '"><span class="resource-glyph" data-glyph="'+glyph+'">' +
+    studioIcon(glyph) + '</span><span><strong>' + h(record.name) +
     '</strong><small>' + h(label) + (record.shared?' · 工作区共享':'') + '</small></span></a><span>' + h(record.ownerName) +
-    '</span><time>' + h(date(record.openedAt || record.updatedAt)) + '</time>' +
+    '</span><time datetime="'+h(stamp)+'" title="'+h(date(stamp))+'">' + (stamp ? h(shortDate.format(new Date(stamp))) : '—') + '</time>' +
     '<button type="button" class="smallbtn" data-mark="' + h(record.id) + '" aria-pressed="' + record.favorite +
-    '" aria-label="' + h((record.favorite?'取消收藏':'收藏')+' '+record.name) + '">' + (record.favorite?'已收藏':'收藏') + '</button></article>';
+    '" aria-label="' + h((record.favorite?'取消收藏':'收藏')+' '+record.name) + '" title="'+(record.favorite?'取消收藏':'收藏')+'">' + studioIcon('star') + '</button></article>';
 }
 
 export async function resourceDirectory(ctx) {
@@ -43,23 +54,26 @@ export async function resourceDirectory(ctx) {
   const key = 'fai.resources.view.'+ctx.account.id+'.'+ctx.workspace.id;
   let display = 'list', offset = 0, revision=0;
   try { if(localStorage.getItem(key)==='grid') display='grid'; } catch {}
-  const nav = Object.entries(tabs).map(([value,name])=>'<a class="smallbtn" href="#'+base+'/'+value+'"'+
-    (value===view?' aria-current="page"':'')+'>'+name+'</a>').join('');
-  ctx.html('<section class="resource-directory">'+heading(folder?.name || '资料库')+
-    '<nav class="live-row" aria-label="资料导航">'+nav+link('知识库','resources')+link('生成产物','library')+link('工作区素材','assets')+'</nav>'+
-    '<div class="resource-toolbar"><input type="search" aria-label="搜索资料" placeholder="搜索资料名称" maxlength="160">'+
+  const nav = Object.entries(tabs).map(([value,name])=>navigationLink(name,base+'/'+value,tabIcons[value],value===view)).join('');
+  ctx.html('<section class="resource-directory resource-browser"><div class="resource-rail"><div class="resource-rail-heading"><h2>资料库</h2>'+
+    (!folder || folder.owned?'<button class="primary" type="button" data-create-resource>'+studioIcon('plus')+'新建资料</button>':'')+'</div>'+
+    '<nav aria-label="资料导航"><div>'+nav+'</div><div>'+navigationLink('知识库','resources','book')+
+    navigationLink('生成产物','library','document')+navigationLink('工作区素材','assets','image')+'</div></nav></div>'+
+    '<section class="resource-content"><div class="resource-header"><h1>'+h(folder?.name || tabs[view])+'</h1>'+
+    '<label class="resource-search">'+studioIcon('search')+'<input type="search" aria-label="搜索资料" placeholder="搜索资料名称" maxlength="160"></label></div>'+
+    '<div class="resource-toolbar">'+
     select('kind',[['','全部类型'],...Object.entries(types)],'','aria-label="资料类型"')+
-    select('sort',[['recent','最近更新'],['name','名称排序']],'','aria-label="资料排序"')+
-    action('列表','layout','list')+action('网格','layout','grid')+
-    (view==='mine'?action('新建资料','create-resource'):'')+'</div>'+
-    (folder?link('上一级',base+(folder.parentId?'/folder/'+path(folder.parentId):''))+
-      '<details class="card live-panel"><summary>文件夹设置</summary>'+
+    select('sort',[['recent',view==='recent'?'最近访问':'最近更新'],['name','名称排序']],'','aria-label="资料排序"')+
+    '<div class="resource-view-switch" role="group" aria-label="显示方式">'+viewButton('list','列表','lines')+viewButton('grid','网格','features')+'</div></div>'+
+    (folder?link('上一级',base+(folder.parentId?'/folder/'+path(folder.parentId):'')):'')+
+    (folder?.owned?'<details class="card live-panel"><summary>文件夹设置</summary>'+
       form('rename-folder',field('文件夹名称',input('name','required maxlength="200" value="'+h(folder.name)+'"')),'保存名称')+
       action('删除空文件夹','remove-folder')+'</details>':'')+
     (view==='favorites'?'<div class="live-row" data-knowledge-bookmarks></div>':'')+
-    '<div class="card resource-collection" aria-label="资料结果"></div><div class="live-row" data-paging>'+
+    '<div class="resource-list-heading" aria-hidden="true"><span>名称</span><span>所有者</span><span>'+(view==='recent'?'访问时间':'更新时间')+'</span><span>收藏</span></div>'+
+    '<div class="resource-collection" aria-label="资料结果"></div><div class="live-row" data-paging>'+
     action('上一页','resource-page','prev')+'<span role="status"></span>'+action('下一页','resource-page','next')+'</div>'+
-    editor()+'</section>');
+    '</section>'+editor()+'</section>');
   const root=document.querySelector('.resource-directory'), list=root.querySelector('.resource-collection');
   const search=root.querySelector('input[type=search]'), kind=root.querySelector('[name=kind]'), order=root.querySelector('[name=sort]');
   const prev=root.querySelector('[data-resource-page=prev]'), next=root.querySelector('[data-resource-page=next]');
@@ -71,6 +85,7 @@ export async function resourceDirectory(ctx) {
   }
   function layout() {
     list.dataset.layout=display;
+    root.querySelector('.resource-list-heading').hidden=display!=='list';
     for(const b of root.querySelectorAll('button[data-layout]')) b.setAttribute('aria-pressed',String(b.dataset.layout===display));
   }
   async function refresh() {
@@ -85,9 +100,11 @@ export async function resourceDirectory(ctx) {
       const data=await ctx.api(endpoint+'?'+query);
       if(!ctx.active() || ticket!==revision)return;
       items=data.items.slice(0,pageSize);
-      list.innerHTML=items.length?items.map(renderCard).join(''):notice('此范围内没有符合条件的资料。');
+      list.innerHTML=items.length?items.map(record=>renderCard(record,view)).join(''):
+        '<div class="resource-empty" role="status">'+studioIcon(tabIcons[view])+'<p>此范围内没有符合条件的资料。</p></div>';
       prev.disabled=offset===0;next.disabled=data.items.length<=pageSize;
       root.querySelector('[data-paging] span').textContent='第 '+(1+offset/pageSize)+' 页';
+      root.querySelector('[data-paging]').hidden=offset===0 && next.disabled;
     } catch(error) {
       if(!ctx.active() || ticket!==revision)return;
       items=[];list.innerHTML='<p role="alert">'+h(error.message)+'</p><button type="button" class="smallbtn" data-retry-list>重试</button>';

@@ -1,7 +1,7 @@
 import { preferenceLabels } from './studio-nav-labels.js';
-import { action, confirmDialog, date, field, form, h, heading, link, modelLabel, notice, panel, select } from './live-ui.js';
+import { action, confirmDialog, date, field, form, heading, link, modelLabel, notice, panel, select } from './live-ui.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
-import { bindDirectory, categories, settingsFrame } from './live-settings-directory.js';
+import { bindDirectory, settingsFrame } from './live-settings-directory.js';
 import { settingsSection } from './live-settings-sections.js';
 import { appearance, bindAppearance, bindDiagnostic, bindPreferenceForms, bindProfile, conversationForm, diagnosticPanel,
   personalizationForm, preferencesForm, profile } from './live-settings-tools.js';
@@ -118,9 +118,7 @@ export async function settings(ctx) {
   }
   if(!ctx.active())return;
   if(!view){ctx.html(panel('无法找到设置项',link('返回通用设置','settings/general')));return;}
-  const title=categories.find(([id])=>id===key)?.[1];
-  const sectionHeading=view.html.startsWith('<section class="card live-panel"><h2>'+h(title)+'</h2>')?'':'<h2>'+h(title)+'</h2>';
-  ctx.html(settingsFrame(key,sectionHeading+view.html));
+  ctx.html(settingsFrame(key,view.html));
   bindDirectory();
   await view.bind?.();
   if(ctx.active()&&route==='diagnostics')document.querySelector('[data-check]')?.focus();

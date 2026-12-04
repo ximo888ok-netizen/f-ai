@@ -60,9 +60,11 @@ test('settings directory, profile editor, shortcuts and feedback dialog work in 
   const {page,open,read}=await createStudioFixture(t);
   await open('settings','[data-settings-search]');
   const nav=page.getByRole('navigation',{name:'设置目录'});
+  assert.deepEqual(await nav.getByRole('heading').allTextContents(),['设置','功能','数据与安全','帮助']);
   assert.equal(await nav.getByRole('link').count(),18);
   await page.getByRole('searchbox',{name:'搜索设置'}).fill('昵称');
   assert.equal(await nav.getByRole('link').count(),1);
+  assert.equal(await nav.getByRole('heading').count(),1);
   await nav.getByRole('link',{name:'个人主页'}).click();
   await page.getByRole('button',{name:'编辑昵称'}).click();
   await page.getByLabel('昵称',{exact:true}).fill('未保存');
@@ -111,4 +113,18 @@ test('settings directory, profile editor, shortcuts and feedback dialog work in 
     assert.equal(await nav.locator('a[aria-current=page]').getAttribute('href'),'#settings/'+route.split('/')[0]);
     assert.equal(await page.locator('#main .live-error').count(),0);
   }
+  await page.setViewportSize({width:390,height:844});
+  const toggle=page.getByRole('button',{name:'设置目录',exact:true});
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  assert.equal(await nav.isVisible(),false);
+  await toggle.focus();await page.keyboard.press('Enter');
+  const search=page.getByRole('searchbox',{name:'搜索设置'});
+  await search.fill('排队');await search.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading',{name:'对话流',level:1}).waitFor();
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'settings-page-title');
+  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await toggle.click();await search.press('Escape');
+  assert.equal(await toggle.evaluate(b=>document.activeElement===b),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
