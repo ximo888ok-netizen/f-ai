@@ -234,7 +234,7 @@ test('workbench members and platform operators can follow every section tab and 
   await page.locator('#sidebarMainMode > nav a[href="#chat/new"]').click();
   const input = page.locator('#chatInput');
   await input.fill('切换入口后保留这一行');
-  await page.locator('#stageSwitcher a[href="#home"]').click();
+  await page.locator('.titlebar .brand-mark[href="#home"]').click();
   await page.locator('#commerce-directory').waitFor();
   await page.goBack();
   await page.waitForFunction(() => document.querySelector('#chatInput')?.value === '切换入口后保留这一行');

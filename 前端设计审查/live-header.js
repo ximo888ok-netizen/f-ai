@@ -5,14 +5,13 @@ const roles = { owner: '所有者', admin: '管理员', member: '成员' };
 
 export function bindWorkbenchHeader(updateNavigation, switchWorkspace, onError) {
   const updateAccount = bindAccountMenu(onError);
-  const credit = document.querySelector('[data-shell-credit]');
   const inbox = document.querySelector('[data-shell-inbox]');
   const crumb = document.querySelector('#crumb');
   const queue = document.querySelector('#queueLink');
 
   return (route, ctx) => {
     updateNavigation(route, ctx);
-    credit.hidden = inbox.hidden = crumb.hidden = queue.hidden = !ctx.account;
+    inbox.hidden = crumb.hidden = queue.hidden = !ctx.account;
     updateAccount(ctx, roles[ctx.workspace?.role]);
     if (!ctx.workspace) { crumb.replaceChildren(); return; }
     crumb.innerHTML = select('workspace', ctx.workspaces.map(entry => [entry.id, entry.name]), ctx.workspace.id,
@@ -28,13 +27,8 @@ export function bindWorkbenchHeader(updateNavigation, switchWorkspace, onError) 
       catch (error) { if (ctx.active()) { selector.value = ctx.workspace.id; onError(error); } }
       finally { selector.disabled = false; }
     });
-    const number = credit.querySelector('#topCreditText');
-    number.textContent = '…';
     const badge = inbox.querySelector('.badge-dot');
     badge.hidden = true;
-    ctx.api('/v1/credits/wallet').then(wallet => {
-      if (ctx.active()) number.textContent = wallet.available.toLocaleString('zh-CN');
-    }).catch(() => { if (ctx.active()) number.textContent = '查看'; });
     ctx.api('/v1/notifications?limit=1').then(info => {
       if (!ctx.active()) return;
       badge.hidden = !info.unread;

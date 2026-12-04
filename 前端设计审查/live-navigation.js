@@ -11,7 +11,6 @@ const scenePanels = { image: 'image-studio', video: 'video-studio', operations: 
 export function workspaceNavigation(pages) {
   const rail = document.querySelector('#appSidebar'), nav = document.querySelector('#nav');
   const menu = document.querySelector('#studioMenu'), veil = document.querySelector('#sidebarBackdrop');
-  const switcher = document.querySelector('#stageSwitcher'), thumb = document.querySelector('#switcherThumb');
   const business = document.querySelector('.business-root'), mobile = matchMedia('(max-width:900px)');
   for (const node of document.querySelectorAll('[data-studio-label]')) {
     node.textContent = workbenchLabels[node.dataset.studioLabel];
@@ -56,21 +55,10 @@ export function workspaceNavigation(pages) {
     if (event.key === 'Escape' && !veil.hidden && !document.querySelector('dialog[open]')) { layoutMenu(); menu.focus(); }
   });
   mobile.addEventListener('change', () => layoutMenu());
-  function positionThumb() {
-    const current = switcher.querySelector('[aria-current="page"]');
-    thumb.hidden = !current;
-    if (current) {
-      thumb.style.width = current.offsetWidth + 'px';
-      thumb.style.left = current.offsetLeft + 'px';
-      thumb.style.transform = 'none';
-    }
-  }
-  new ResizeObserver(positionThumb).observe(switcher);
-
   return (route, ctx) => {
     closeSearch();
     current = ctx.account ? ctx : null;
-    rail.hidden = menu.hidden = switcher.hidden = !ctx.account;
+    rail.hidden = menu.hidden = !ctx.account;
     layoutMenu();
     for (const section of document.querySelectorAll('.main-stage > .view-panel')) section.classList.remove('active');
     const id = ctx.account && (ctx.section ? scenePanels[ctx.section] : panels[route]);
@@ -81,13 +69,6 @@ export function workspaceNavigation(pages) {
     currentTab = current ? workbenchTab(route, ctx.args) : '';
     updateSections();
     const selected = route === 'chat' ? 'chat' : ctx.section === 'image' ? 'image' : route === 'home' || ctx.section ? 'desk' : '';
-    for (const item of switcher.querySelectorAll('[data-stage]')) {
-      if (item.dataset.stage === 'desk') item.href = '#home';
-      item.classList.toggle('active', item.dataset.stage === selected);
-      if (item.dataset.stage === selected) item.setAttribute('aria-current', 'page');
-      else item.removeAttribute('aria-current');
-    }
-    positionThumb();
     if (!ctx.account) return;
     const imageTool = route === 'create' && ctx.args[0] === 'image';
     document.querySelector('#sidebarImageMode').classList.toggle('active', imageTool);

@@ -361,7 +361,7 @@
 :root[data-style="pro"] .optic-small { transform: rotate(68deg); }
 
 /* 悬停不再上浮或缩放，只换底色和边线 */
-:root[data-style="pro"] :is(.btn, .credit-pill, .material-trigger, .nav-back-btn, .glass-card, .suggest-card, .skill-pill,
+:root[data-style="pro"] :is(.btn, .material-trigger, .nav-back-btn, .glass-card, .suggest-card, .skill-pill,
     .chip-btn, .icon-btn, .nav-item):is(:hover, :active) {
   transform: none;
 }

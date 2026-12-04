@@ -80,14 +80,16 @@ test('member enters invited workspace, and an expired session preserves the same
   const selector = page.locator('#account-menu #workspace-selector');
   const draft = page.locator('#main .agent-composer textarea');
   await draft.waitFor();
+  assert.equal(await page.locator('.titlebar :is(a[href="#chat/new"], a[href="#desk/image"], a[href="#account"], #stageSwitcher, #connection)').count(), 0);
   t.diagnostic(JSON.stringify(await page.evaluate(() => window.studioAuditMetrics)));
   if (process.env.FAI_UI_AUDIT_SCREENSHOT) await page.screenshot({ path: process.env.FAI_UI_AUDIT_SCREENSHOT });
   assert.equal(await selector.inputValue(), owner.workspaces[0].id);
   assert.equal((await page.context().cookies(origin + '/v1/auth/me')).find(cookie => cookie.name === 'fai_studio_session')?.expires, -1);
   await page.context().setOffline(true);
-  await page.locator('#connection[data-connection-state=offline]').waitFor();
+  await page.waitForFunction(() => !navigator.onLine);
+  const reconnected = page.waitForResponse(r => r.url() === origin+'/ready' && r.ok());
   await page.context().setOffline(false);
-  await page.locator('#connection[data-connection-state=online]').waitFor();
+  await reconnected;
   assert.equal(await selector.inputValue(), owner.workspaces[0].id);
   await page.locator('#profile').click();
   assert.equal(await page.getByRole('link', { name: '商家后台', exact: true }).count(), 0);

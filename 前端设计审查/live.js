@@ -88,7 +88,7 @@ let bootstrapped = false;
 let expired = false;
 let retryRoute = false;
 let renderedHash;
-const connection = bindStudioConnection(document.querySelector('#connection'),
+const connection = bindStudioConnection(
   signal => requestStudio('/ready', { signal }), async () => {
     if (!bootstrapped) return bootstrap();
     if (retryRoute && !expired) void render();

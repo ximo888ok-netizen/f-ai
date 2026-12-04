@@ -32,38 +32,18 @@
   box-shadow: 0 0 0 2px var(--pro-chrome);
 }
 
-/* 工作区切换：凹槽 + 浮起的选中块 */
-:root[data-style="pro"] .stage-switcher {
-  background: var(--pro-hover) !important;
-  box-shadow: none !important;
-}
-
-:root[data-style="pro"] .switcher-thumb {
-  background: var(--pro-raised);
-  border-color: var(--pro-line);
-  box-shadow: var(--pro-shadow-raised);
-  transition-duration: 200ms;
-}
-
-:root[data-style="pro"] .switcher-btn { transition: color var(--pro-fast) var(--pro-ease); }
-
-/* 积分与「材质」按钮：顶栏里的幽灵按钮 */
-:root[data-style="pro"] :is(.credit-pill, .material-trigger) {
+/* 「材质」按钮：顶栏里的幽灵按钮 */
+:root[data-style="pro"] .material-trigger {
   background: transparent !important;
   box-shadow: none !important;
 }
 
-:root[data-style="pro"] :is(.credit-pill, .material-trigger):hover {
+:root[data-style="pro"] .material-trigger:hover {
   background: var(--pro-hover) !important;
   box-shadow: none !important;
 }
 
 :root[data-style="pro"] .material-trigger[aria-expanded="true"] { background: var(--pro-selected) !important; }
-
-:root[data-style="pro"] .credit-dot {
-  background: var(--pro-ok);
-  box-shadow: none;
-}
 
 /* 黑灰白开关：去掉四层画布。顶栏里是分段按钮，材质面板里是三块色样加选中框 */
 :root[data-style="pro"] :is(.dm-aura-canvas, .dm-floor-canvas, .dm-thumb-canvas, .dm-rim-canvas) { display: none; }

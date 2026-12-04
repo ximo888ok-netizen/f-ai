@@ -1,7 +1,6 @@
-const labels = { online: '已连接', offline: '已断开', retrying: '重连中' };
 const backoff = [500, 1000, 2000];
 
-export function bindStudioConnection(element, probe, recovered, changed = () => {}) {
+export function bindStudioConnection(probe, recovered, changed = () => {}) {
   let current;
   let retryDelay;
   let state;
@@ -9,9 +8,6 @@ export function bindStudioConnection(element, probe, recovered, changed = () => 
   function show(next, error) {
     if (next === state) return;
     state = next;
-    element.textContent = labels[next];
-    element.dataset.connected = next === 'online' ? 'yes' : 'no';
-    element.dataset.connectionState = next;
     changed(next, error);
   }
 

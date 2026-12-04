@@ -78,7 +78,9 @@ test('workspace administration updates the actual wallet, permissions, models an
     { method: 'POST', path: transferPath });
   await memberRow.getByText('60', { exact: true }).waitFor();
   assert.equal((await read('/v1/credits/wallet')).available, 440);
-  assert.equal(await page.locator('#topCreditText').innerText(), '440');
+  const accountMenu = await openSettings(page);
+  await accountMenu.getByText('440 可用积分', {exact:true}).waitFor();
+  await closeSettings(page);
 
   const reclaim = { userId: member.account.id, delta: -10, reason: '回收闲置积分', operationId: crypto.randomUUID() };
   const replies = await Promise.all([api('POST', transferPath, reclaim), api('POST', transferPath, reclaim)]);

@@ -9,30 +9,6 @@
 .titlebar .brand-mark span { color: var(--ink-1); font: 600 15px/20px var(--font-display); }
 .titlebar #studioMenu { background: transparent; border-color: transparent; box-shadow: none; }
 .titlebar #studioMenu:hover { background: var(--surface-sunken); }
-.titlebar .stage-switcher {
-  border: 1px solid var(--line-1);
-  border-radius: 11px;
-  background: var(--surface-sunken) !important;
-  box-shadow: none !important;
-  backdrop-filter: none;
-}
-.titlebar .switcher-thumb {
-  background: var(--surface-card);
-  border: 1px solid var(--line-1);
-  border-radius: 8px;
-  box-shadow: var(--elev-1);
-  backdrop-filter: none;
-}
-.titlebar .switcher-btn svg { width: 14px; height: 14px; }
-.titlebar .credit-pill {
-  color: var(--ink-2);
-  background: var(--surface-card) !important;
-  border: 1px solid var(--line-1);
-  box-shadow: none !important;
-  backdrop-filter: none;
-}
-.titlebar .credit-dot { background: var(--warm); box-shadow: none; }
-.titlebar #topCreditText { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .app-shell .sidebar { padding: 12px 10px 9px; }
 .sidebar .nav-list { gap: 3px; }
 .app-shell .sidebar .nav-item {
@@ -86,9 +62,6 @@
   inset: -9px 0 auto;
   border-block-start: 1px solid var(--line-1);
 }
-.titlebar #connection { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
-.titlebar #connection::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
-.titlebar #connection[data-connected="yes"]::before { background: var(--ok); }
 .sidebar .nav-pill { border: 1px solid var(--line-1); background: transparent; color: var(--ink-3); }
 .sidebar .sidebar-footer > .nav-item { font-size: 12px; }
 .sidebar-footer #profile {

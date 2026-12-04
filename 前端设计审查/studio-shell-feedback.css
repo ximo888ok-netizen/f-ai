@@ -62,23 +62,3 @@
   #studio #workspace-selector { max-inline-size: 6rem; }
   #studio .titlebar-right { min-width: 0; }
 }
-#studio .studio-connection {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-secondary, var(--ink));
-  font-size: 12px;
-  white-space: nowrap;
-}
-#studio .studio-connection::before {
-  content: "";
-  inline-size: 6px;
-  block-size: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-#studio .studio-connection[data-connected="yes"]::before { background: var(--success, currentColor); }
-@media (max-width: 600px) {
-  #studio .studio-connection { font-size: 0; gap: 0; }
-}

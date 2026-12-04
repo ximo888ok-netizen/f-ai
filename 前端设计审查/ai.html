@@ -93,20 +93,6 @@
       </div>
 
 
-      <nav class="stage-switcher" id="stageSwitcher" aria-label="核心工作区切换">
-        <div class="switcher-thumb" id="switcherThumb"></div>
-        <a class="switcher-btn" data-target="chat" href="#chat/new" data-stage="chat">
-          <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"></path></svg>
-          <span data-studio-label="chat">新建任务</span>
-        </a>
-        <a class="switcher-btn active" data-target="workbench" href="#home" data-stage="desk">
-          <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg><span data-studio-label="home">工作台</span></a>
-        <a class="switcher-btn" data-target="image-studio" data-stage="image" href="#desk/image">
-          <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="9" cy="9" r="1.5"></circle><path d="M21 15l-5-5L5 21"></path></svg>
-          图片生成
-        </a></nav>
-
-
       <div class="titlebar-right">
         <div class="theme-strip head-themes" role="group" aria-label="玻璃主题">
           <button type="button" class="theme-choice" data-scheme="dark" aria-pressed="false" title="黑曜玻璃" data-glass-preset="black">
@@ -119,14 +105,6 @@
             <i class="material-dot white" aria-hidden="true"></i><span>白</span>
           </button>
         </div>
-
-        <span id="connection" class="studio-connection" role="status">重连中</span>
-        <a class="credit-pill tabular" title="积分与额度" href="#account" data-shell-credit="" hidden="">
-          <span class="credit-dot"></span>
-          <span id="topCreditText">…</span>
-          <span class="credit-unit" style="color:var(--text-tertiary);font-size:var(--caption-size)">积分</span>
-        </a>
-
 
         <a class="icon-btn" title="站内消息中心" href="#inbox" data-shell-inbox="" hidden="">
           <svg width="16" height="16" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>

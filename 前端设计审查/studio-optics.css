@@ -37,20 +37,19 @@ html, body {
   font-family: var(--font);
   font-weight: 500;
 }
-:root[data-material] :is(.titlebar, .sidebar) :is(.nav-item, .switcher-btn):is(.active, [aria-current="page"]),
+:root[data-material] :is(.titlebar, .sidebar) .nav-item:is(.active, [aria-current="page"]),
 #studio :is(#nav, #platformNav) .navitem[aria-current="page"],
 :root[data-material] :is(.stage-btn, .adm-tab):is(.active, [aria-current="page"]) { font-weight: 600; }
 :root[data-style="glass"]#studio :is(#nav, #platformNav) .navitem:is([aria-current="page"], :hover) {
   color: var(--ink-1);
 }
 
-:root[data-material] .titlebar :is(#connection, #topCreditText, [data-shell-inbox]) { color: var(--ink-1); }
+:root[data-material] .titlebar [data-shell-inbox] { color: var(--ink-1); }
 
 @media (max-width: 520px) {
   .app-shell .titlebar { flex-wrap: wrap; column-gap: 6px; }
   .titlebar .titlebar-left { flex-shrink: 0; }
   .titlebar .titlebar-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
-  .titlebar .studio-connection { white-space: nowrap; }
   .native-directory .commerce-stage { padding: 16px 14px; }
   .native-directory .commerce-metrics {
     position: relative;
@@ -126,7 +125,7 @@ input, textarea, select { font-family: var(--font); }
 }
 :root[data-style="glass"][data-desktop-lite] { --studio-optics: none; --card-optics: none; }
 :root[data-native-window] .titlebar { app-region: drag; }
-:root[data-native-window] .titlebar :is(a, button, input, select, .head-themes, .stage-switcher) { app-region: no-drag; }
+:root[data-native-window] .titlebar :is(a, button, input, select, .head-themes) { app-region: no-drag; }
 .desktop-window-controls {
   display: flex;
   align-items: center;

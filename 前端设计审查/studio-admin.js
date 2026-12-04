@@ -111,11 +111,6 @@ export async function adminPage(ctx) {
           message = result?.message ?? result;
         }
         if (ctx.active()) {
-          if (data.native && action === 'adjust') {
-            const balance = await ctx.api('/v1/credits/wallet').catch(() => null);
-            const badge = document.querySelector('#topCreditText');
-            if (ctx.active() && badge && balance) badge.textContent = balance.available.toLocaleString('zh-CN');
-          }
           await draw(message);
         }
       };

@@ -226,7 +226,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
     }
     await settleAppearance(page);
     const typography = await page.evaluate(() => {
-      const active = document.querySelector('.switcher-btn[aria-current=page], #merchantNav a[aria-current=page], #platformPrimary a[aria-current=page]');
+      const active = document.querySelector('#sidebarMainMode > nav [aria-current=page], #merchantNav a[aria-current=page], #platformPrimary a[aria-current=page]');
       const activeTab = document.querySelector('.section-tabs a[aria-current=page]');
       const normal = active?.parentElement.querySelector('a:not([aria-current])');
       const button = document.querySelector('.agent-starters button, .adm-btn, button.primary');
@@ -297,7 +297,7 @@ test('glass typography stays readable on the workbench, chat, products, image ed
             assert.ok(Math.abs(png.readUInt32BE(16) - width) <= 1 && Math.abs(png.readUInt32BE(20) - height) <= 1,
               key + ' screenshot dimensions must match the window');
           }
-          const samples = await renderedContrast(page, textSelector + ', .switcher-btn span, #sidebarMainMode > nav a span, .section-menu a span, .section-tabs a, .menu-settings:not(:has(.account-avatar)), #connection, #topCreditText, .credit-unit');
+          const samples = await renderedContrast(page, textSelector + ', #sidebarMainMode > nav a span, .section-menu a span, .section-tabs a, .menu-settings:not(:has(.account-avatar))');
           record(key, samples);
         }
       }

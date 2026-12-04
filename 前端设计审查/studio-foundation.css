@@ -62,7 +62,7 @@
 }
 #studio .app-shell:has(#profile[hidden]) .topline { grid-template-columns: 1fr auto; }
 #studio :is(.rail,.topline)::after { content: none; }
-.title-left, #studio .topActions, #studio .glass-presets, #studio .stage-switcher { display: flex; align-items: center; gap: 7px; }
+.title-left, #studio .topActions, #studio .glass-presets { display: flex; align-items: center; gap: 7px; }
 #studio .topActions { justify-content: flex-end; flex-wrap: nowrap; }
 #studio .brandline, #studio .merchant-brand { display: inline-flex; align-items: center; gap: 8px; padding: 0; margin: 0; text-decoration: none; color: var(--ink); font-size: 16px; font-weight: 650; white-space: nowrap; letter-spacing: -.035em; }
 #studio .brandline span { display: inline; }
@@ -74,24 +74,20 @@
 #studio { --logo-box-start: var(--studio-solid); --logo-box-end: var(--studio-inset); --logo-box-stroke: var(--edge); --logo-rim: var(--accent); --logo-flow: var(--accent); --logo-digit: var(--sub); }
 .mobius-flow { stroke: var(--logo-flow); }
 #studio .brandline .mobius-svg-root { width: 30px; height: 30px; padding: 0; }
-#studio .stage-switcher .switcher-btn svg { width: 13px; height: 13px; }
-#studio .stage-switcher .switcher-thumb { display: none; }
 #studio [data-rail-items] a svg { width: 14px; height: 14px; margin-inline-end: 8px; }
 #studio [data-rail-items] a[aria-current] { background: var(--frost-surface); color: var(--accent); border-radius: 9px; box-shadow: var(--studio-panel-shadow); }
 #studio .menubar .menu-item:hover { background: var(--studio-inset); }
-#studio :is(.stage-switcher,.glass-presets) { gap: 2px; padding: 3px; border: 1px solid var(--edge); border-radius: 12px; background: var(--studio-inset); }
-#studio .stage-switcher a, #studio .glass-presets button {
+#studio .glass-presets { gap: 2px; padding: 3px; border: 1px solid var(--edge); border-radius: 12px; background: var(--studio-inset); }
+#studio .glass-presets button {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 11px; min-height: 29px;
   font-family: inherit; font-weight: 550; line-height: 1.4; font-size: 13px; color: var(--sub); text-decoration: none;
   background: transparent; box-shadow: none; border: 1px solid transparent; border-radius: 9px; white-space: nowrap;
 }
-#studio .stage-switcher a[aria-current], #studio .glass-presets button[aria-pressed="true"] { background: var(--frost-surface); border-color: var(--edge); color: var(--accent); box-shadow: var(--studio-panel-shadow); }
+#studio .glass-presets button[aria-pressed="true"] { background: var(--frost-surface); border-color: var(--edge); color: var(--accent); box-shadow: var(--studio-panel-shadow); }
 #studio .glass-presets button { padding: 3px 7px; }
 .glass-presets i { display: block; width: 10px; height: 10px; border-radius: 100%; box-shadow: inset 0 1px 2px #fff8,0 1px 2px #16223348; }
 [data-glass-preset="black"] i { background: #21242a; } [data-glass-preset="gray"] i { background: #89909a; } [data-glass-preset="white"] i { background: #f8fbff; }
-#studio .topActions :is(.appearanceButton,.credit-pill,.shell-inbox,.smallbtn) { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-height: 34px; padding: 5px 11px; color: var(--ink); font-size: 13px; border: 1px solid var(--edge); border-radius: 10px; background: var(--frost-surface); box-shadow: var(--studio-panel-shadow); text-decoration: none; white-space: nowrap; }
-#studio .topActions .credit-pill { color: var(--sub); border-radius: 20px; font-variant-numeric: tabular-nums; }
-.credit-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+#studio .topActions :is(.appearanceButton,.shell-inbox,.smallbtn) { display: inline-flex; justify-content: center; align-items: center; gap: 5px; min-height: 34px; padding: 5px 11px; color: var(--ink); font-size: 13px; border: 1px solid var(--edge); border-radius: 10px; background: var(--frost-surface); box-shadow: var(--studio-panel-shadow); text-decoration: none; white-space: nowrap; }
 #studio .topActions .shell-inbox { position: relative; width: 34px; padding: 0; }
 .shell-inbox[data-unread]::after { content: ''; position: absolute; right: 4px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 #studio .app-shell .rail { position: relative; top: 0; height: 100%; padding: 12px 10px; margin: 0; min-height: 0; align-items: stretch; display: flex; flex-direction: column; }
@@ -114,7 +110,6 @@
 #studio #profile::before { content: attr(data-initial); display: grid; place-items: center; width: 31px; height: 31px; border-radius: 9px; color: var(--accent); border: 1px solid var(--edge); background: var(--frost-surface); }
 #studio #crumb { padding: 4px 10px; }
 #studio #crumb select { max-width: 100%; }
-#studio #connection { margin: 5px 10px; color: var(--sub); }
 #studio .app-content { min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
 #studio .work { padding: 0 2px 6px 0; }
 #studio #main { width: 100%; max-width: none; padding: 0; margin: 0; }
@@ -143,14 +138,11 @@
   #studio .app-shell { gap: 12px; padding: 12px; }
   #studio .workspace-body { grid-template-columns: 178px minmax(0,1fr); gap: 12px; }
   #studio .menubar { display: none; }
-  #studio .stage-switcher a { padding-inline: 7px; }
 }
 @media(max-width: 800px) {
   #studio .app-shell { display: grid!important; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); gap: 10px; padding: 9px; }
   #studio .workspace-body { grid-template-columns: minmax(0,1fr); }
   #studio .app-shell .topline { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 6px 9px; }
-  #studio .stage-switcher { order: 3; width: 100%; justify-content: space-around; }
-  #studio .stage-switcher a { flex: 1; }
   #studio .app-shell .rail { display: none; position: fixed!important; z-index: 12; inset: 8px auto 8px 8px; width: min(280px,84vw)!important; height: auto!important; padding: 14px!important; background: var(--studio-overlay); }
   #studio .app-shell .rail.menu-open { display: flex; flex-flow: column nowrap; }
   #studio .app-shell .rail #nav { display: block; max-height: none; flex: 1; }
@@ -160,7 +152,7 @@
   #studio .glass-presets i { width: 7px; height: 7px; }
   #studio .appearanceButton span { display: inline; }
   #studio .topActions { gap: 3px; }
-  #studio .topActions :is(.appearanceButton,.credit-pill) { width: auto; padding: 4px 6px; font-size: 12px; }
+  #studio .topActions .appearanceButton { width: auto; padding: 4px 6px; font-size: 12px; }
   #studio .brandline { font-size: 14px; }
   #studio .brandline svg { width: 25px; height: 25px; }
   #studio .merchant-head { margin: 9px; } #studio .merchant-layout { padding-inline: 9px; }

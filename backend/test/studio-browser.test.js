@@ -223,10 +223,10 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     covered('素材上传与源图检查，创建商品草稿');
 
     const homeRead = responseFor(page, 'GET', '/v1/plugins');
-    await page.locator('#stageSwitcher a[href="#home"]').click();
+    await page.locator('.titlebar .brand-mark[href="#home"]').click();
     await homeRead;
     await page.getByRole('heading', { name: '工作台', exact: true }).waitFor();
-    covered('从顶部导航进入电商工作台并读取插件目录');
+    covered('从品牌入口进入电商工作台并读取插件目录');
     const workbenchRead = responseFor(page, 'GET', '/v1/models');
     await page.locator('#commerce-directory a[href="#desk/image"]').click();
     await workbenchRead;
@@ -289,7 +289,7 @@ test('the served workbench completes tasks, merchant settings, drafts, ledger, s
     await page.getByText('CUP-350', { exact: false }).first().waitFor();
     covered('创建运营台账、预览并确认库存写入');
 
-    await page.locator('#stageSwitcher a[href="#chat/new"]').click();
+    await page.locator('#sidebarMainMode [data-nav="chat"]').click();
     await page.locator('.composer-model').click();
     await page.locator('[data-model-id="browser-text"]').click();
     await page.locator('.agent-home textarea').fill('为陶瓷杯建议布光方式。');
