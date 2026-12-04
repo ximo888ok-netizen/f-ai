@@ -7,6 +7,9 @@ import { preferenceLabels, workbenchLabels } from './studio-nav-labels.js';
 const panels = { desk: 'workbench', chat: 'chat', library: 'plugins', assets: 'plugins', resources: 'knowledge',
   capabilities: 'experts', skills: 'experts', customer: 'ai-service', commerce: 'ai-ops', 'copy-review': 'copywriting' };
 const scenePanels = { image: 'image-studio', video: 'video-studio', operations: 'ai-ops', 'customer-service': 'ai-service', copywriting: 'copywriting' };
+// Several workspace pages share the workbench's DOM panel. Scope their material by resolved route.
+const workspacePages = new Set(['chat', 'capabilities', 'skills', 'library', 'assets', 'resources', 'cloud-assets',
+  'models', 'settings', 'account', 'inbox', 'tasks', 'projects', 'schedules', 'team']);
 
 export function workspaceNavigation(pages) {
   const rail = document.querySelector('#appSidebar'), nav = document.querySelector('#nav');
@@ -58,6 +61,7 @@ export function workspaceNavigation(pages) {
   return (route, ctx) => {
     closeSearch();
     current = ctx.account ? ctx : null;
+    document.documentElement.toggleAttribute('data-studio-mist', Boolean(current && !ctx.section && workspacePages.has(route)));
     rail.hidden = menu.hidden = !ctx.account;
     layoutMenu();
     for (const section of document.querySelectorAll('.main-stage > .view-panel')) section.classList.remove('active');

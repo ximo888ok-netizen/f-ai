@@ -29,7 +29,7 @@ const types = new Map([
     'live-settings-directory.js','live-settings-sections.js','live-settings-feedback.js','live-settings-tools.js','live-settings-shortcuts.js',
     'live-schedule-list.js','live-schedule-editor.js','live-task-management.js','live-project-rail.js',
     'live-project-folders.js','live-project-management.js','live-skill-markets.js'].map(name => [name,'text/javascript; charset=utf-8']),
-  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css'].map(name => [name,'text/css; charset=utf-8']),
+  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css'].map(name => [name,'text/css; charset=utf-8']),
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
   ...[...styles, 'scene-desk.css','media-skills.css'].map(name => [name, 'text/css; charset=utf-8']),

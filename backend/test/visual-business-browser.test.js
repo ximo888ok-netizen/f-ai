@@ -98,6 +98,29 @@ test('a completed brief makes the image or video submit button the primary actio
   }
 });
 
+test('workspace glass follows the current page and preserves the workbench material on return', {
+  skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: 120000,
+}, async t => {
+  const { page, open } = await createStudioFixture(t);
+  const material = () => page.locator('.titlebar').evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.backgroundColor, css.borderRadius, css.boxShadow];
+  });
+  await open('home', '#commerce-directory');
+  const original = await material();
+  await open('settings/general', '.settings-shell');
+  assert.notDeepEqual(await material(), original);
+  await appearance(page, 'pro');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mist-rim')), '');
+  await appearance(page, 'glass');
+  await open('desk/image', '.quick-image-form');
+  assert.deepEqual(await material(), original);
+  await open('capabilities', page.locator('.lib-record').first());
+  assert.notDeepEqual(await material(), original);
+  await open('home', '#commerce-directory');
+  assert.deepEqual(await material(), original);
+});
+
 test('authenticated production, workbench and management surfaces follow the active material', {
   skip: !process.env.FAI_TEST_PLAYWRIGHT_PATH, timeout: snapshots ? 900000 : 300000,
 }, async t => {

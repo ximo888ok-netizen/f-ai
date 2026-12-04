@@ -1,0 +1,106 @@
+/* Workspace material. Geometry, navigation and control states belong to the individual views. */
+@media screen and (forced-colors: none) and (prefers-contrast: no-preference) and (not (prefers-reduced-transparency: reduce)) {
+  :root[data-studio-mist][data-style="glass"] {
+    --surface-canvas: #eef2f6;
+    --surface-rail: rgb(255 255 255 / .55);
+    --surface-card: rgb(255 255 255 / .56);
+    --surface-float: rgb(251 252 254 / .96);
+    --surface-selected: rgb(255 255 255 / .82);
+    --surface-sunken: rgb(30 37 45 / .045);
+    --surface-hover: rgb(75 107 138 / .08);
+    --ink-1: #1e252d;
+    --ink-2: #525d6b;
+    --ink-3: #626e7d;
+    --brand: #4b6b8a;
+    --brand-hover: #3d5b78;
+    --brand-soft: rgb(75 107 138 / .10);
+    --cat-data: var(--brand);
+    --cat-image: #477d70;
+    --cat-video: #7b6fa0;
+    --line-soft: rgb(30 37 45 / .068);
+    --line-1: rgb(30 37 45 / .12);
+    --line-2: rgb(75 107 138 / .28);
+    --mist-rim: rgb(255 255 255 / .74);
+    --mist-sheen: inset 0 1px 1px rgb(255 255 255 / .92);
+    --elev-1: var(--mist-sheen), 0 18px 44px -14px rgb(30 41 59 / .08), 0 4px 16px -4px rgb(30 41 59 / .04);
+    --elev-2: var(--mist-sheen), 0 24px 52px -14px rgb(30 41 59 / .12), 0 8px 20px -6px rgb(30 41 59 / .06);
+    --elev-3: 0 28px 68px -16px rgb(30 41 59 / .14), 0 8px 24px -6px rgb(30 41 59 / .06);
+    --r-control: 14px;
+    --r-card: 24px;
+    --r-dialog: 28px;
+    --r-composer: 28px;
+    --mist-blue: rgb(176 198 224 / .38);
+    --mist-lilac: rgb(206 199 226 / .28);
+    --mist-sand: rgb(232 221 208 / .31);
+    --mist-light: #f5f7fa;
+    --mist-end: #edf1f5;
+
+    &:is([data-material="dark"], [data-material="black"], [data-material="gray"]) {
+      --surface-canvas: #14181f;
+      --surface-rail: rgb(24 29 38 / .66);
+      --surface-card: rgb(32 39 50 / .64);
+      --surface-float: rgb(30 36 46 / .97);
+      --surface-selected: rgb(54 65 81 / .88);
+      --surface-sunken: rgb(255 255 255 / .055);
+      --surface-hover: rgb(125 160 191 / .12);
+      --ink-1: #eceff4;
+      --ink-2: #b4becc;
+      --ink-3: #9ca8b8;
+      --brand: #7da0bf;
+      --brand-hover: #91b2cf;
+      --brand-soft: rgb(125 160 191 / .15);
+      --cat-image: #73b29e;
+      --cat-video: #a59ac7;
+      --line-soft: rgb(255 255 255 / .075);
+      --line-1: rgb(255 255 255 / .12);
+      --line-2: rgb(173 194 216 / .30);
+      --mist-rim: rgb(255 255 255 / .12);
+      --mist-sheen: inset 0 1px 1px rgb(255 255 255 / .12);
+      --elev-1: var(--mist-sheen), 0 20px 48px -16px rgb(0 0 0 / .34), 0 4px 16px -4px rgb(0 0 0 / .20);
+      --elev-2: var(--mist-sheen), 0 26px 56px -14px rgb(0 0 0 / .45);
+      --elev-3: 0 30px 72px -14px rgb(0 0 0 / .56);
+      --mist-blue: rgb(94 122 152 / .24);
+      --mist-lilac: rgb(120 110 148 / .18);
+      --mist-sand: rgb(148 134 116 / .14);
+      --mist-light: #1a2029;
+      --mist-end: #151a22;
+    }
+    &[data-material="gray"] {
+      --surface-canvas: #2a3039;
+      --surface-rail: rgb(49 57 68 / .74);
+      --surface-card: rgb(63 72 85 / .64);
+      --surface-float: rgb(54 63 76 / .97);
+      --mist-light: #333c48;
+      --mist-end: #2b333e;
+    }
+    &:not([data-custom-wallpaper]) {
+      --studio-wallpaper-image:
+        radial-gradient(ellipse at 3% 8%, var(--mist-blue), transparent 48%),
+        radial-gradient(ellipse at 95% 18%, var(--mist-lilac), transparent 43%),
+        radial-gradient(ellipse at 64% 104%, var(--mist-sand), transparent 51%),
+        linear-gradient(145deg, var(--surface-canvas), var(--mist-light) 52%, var(--mist-end));
+    }
+    & .app-shell :is(.titlebar, .sidebar) {
+      border-color: var(--mist-rim);
+      border-radius: var(--r-card) !important;
+      box-shadow: var(--elev-1) !important;
+    }
+    & .app-shell .sidebar .nav-item { border-radius: var(--r-control); }
+    & .sidebar .nav-item[aria-current="page"] {
+      color: var(--brand);
+      background: var(--surface-selected);
+    }
+    & .sidebar .nav-item[aria-current="page"] > svg { color: var(--brand); }
+    & .sidebar .nav-item[aria-current="page"]::before { background: var(--brand); }
+    & #studio #main :is(.live-panel, .lib-feature, .lib-record, .lib-spotlight, .lib-connection,
+        .kb-center, .ai-work, .settings-rail, .schedule-card:not([data-selected="true"])) {
+      border-color: var(--mist-rim);
+      border-radius: var(--r-card);
+      box-shadow: var(--elev-1);
+    }
+    & #studio #main :is(.lib-record, .lib-spotlight, .lib-connection, .ai-work):hover {
+      border-color: var(--line-2);
+      box-shadow: var(--elev-2);
+    }
+  }
+}
