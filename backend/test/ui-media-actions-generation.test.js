@@ -755,7 +755,9 @@ test('media plan actions verify revision guards, run a single failed-image retry
   const failed = failedPlan.images[1];
   assert.equal(failed.state, 'failed');
   await act('media.plan.refresh', page.locator('[data-image-plan-refresh]'), get(endpoint));
-  await act('media.plan.review-failed-task', page.locator(`a[href="#tasks/${failed.taskId}"]`), get(taskRoot + '/' + failed.taskId));
+  const failedTaskLink = page.locator(`#main a[href="#tasks/${failed.taskId}"]`)
+    .and(page.getByRole('link', { name: '查看任务', exact: true }));
+  await act('media.plan.review-failed-task', failedTaskLink, get(taskRoot + '/' + failed.taskId));
   const restored = await (await act('media.plan.regenerate-via-task', page.locator('[data-regenerate-task]'), post(taskRoot + '/' + failed.taskId + '/regenerate'))).json();
   assert.equal(restored.imagePlan.attempt, 2);
   assert.equal(restored.parentId, failed.taskId);
