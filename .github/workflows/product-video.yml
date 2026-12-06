@@ -1,7 +1,7 @@
 name: Product video workflow
 on:
   push:
-    branches: ['ci/video-storyboard-*']
+    branches: ['ci/video-storyboard-*', 'ci/studio-video-1206']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
           echo "FAI_TEST_FFMPEG_PATH=$(command -v ffmpeg)" >> "$GITHUB_ENV"
           echo "FAI_TEST_FFPROBE_PATH=$(command -v ffprobe)" >> "$GITHUB_ENV"
           echo "FAI_TEST_PLAYWRIGHT_PATH=$RUNNER_TEMP/browser/node_modules/playwright" >> "$GITHUB_ENV"
-      - name: Exercise the contract, editor, paid-task fixtures and real MP4 delivery
+      - name: Run the login-to-export journey and product video regressions
         env:
           FAI_PRODUCT_VIDEO_EVIDENCE_DIR: ${{ runner.temp }}/product-video-evidence
         run: |

@@ -1,14 +1,61 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import test from 'node:test';
 import {createCanvas} from '@napi-rs/canvas';
 import {createStudioFixture} from '../test-support/ui-actions.js';
+import {fixtureCaptchaAnswer} from '../test-support/identity-fixture.js';
 
 const api='/v1/media/product-storyboards';
-test('product video workbench uploads authorized images, restores edits, exports and reopens its saved delivery',{
+const modelId='synthetic-product-planner';
+const filmingAdvice='用清晰的细节特写介绍盒盖与标签，结尾展示包装。';
+
+async function loginAndPlan({page, origin, credentials, session, workspace, act}) {
+  await page.goto(origin, {waitUntil:'domcontentloaded'});
+  const login=page.locator('form[data-auth-mode="login"]');
+  await login.locator('[data-captcha-image]').waitFor();
+  await login.getByLabel('用户名或手机号').fill(credentials.username);
+  await login.getByLabel('密码',{exact:true}).fill(credentials.password);
+  await login.getByLabel('图形验证码',{exact:true}).fill(fixtureCaptchaAnswer);
+  const [me]=await Promise.all([
+    page.waitForResponse(r=>new URL(r.url()).pathname==='/v1/auth/me' && r.ok()),
+    act('登录合成账号',login.getByRole('button',{name:'登录',exact:true}),{method:'POST',path:'/v1/auth/login',status:200}),
+  ]);
+  const identity=await me.json();
+  assert.equal(identity.account.id,session.account.id);
+  assert.ok(identity.workspaces.some(w=>w.id===workspace));
+  const mainNav=page.getByRole('navigation',{name:'主导航',exact:true});
+  const models=await act('新建任务读取模型',mainNav.getByRole('link',{name:'新建任务',exact:true}),
+    {method:'GET',path:'/v1/models',status:200});
+  assert.equal(new URL(models.url()).searchParams.get('capabilityId'),'model.chat');
+  assert.ok((await models.json()).items.some(m=>m.id===modelId));
+  const composer=page.locator('.agent-home');
+  await composer.locator('.composer-model').click();
+  await composer.locator('[data-model-id="'+modelId+'"]').click();
+  await composer.locator('textarea').fill('桌面收纳盒的盒盖和标签怎么展示？');
+  const created=await act('提交商品拍摄建议任务',composer.getByRole('button',{name:'发送消息',exact:true}),
+    {method:'POST',path:'/v1/tasks',status:202});
+  const task=await created.json();
+  assert.equal(created.request().postDataJSON().modelId,modelId);
+  const result=composer.locator('.agent-log').getByText(filmingAdvice,{exact:true});
+  await result.waitFor();
+  const brief=await result.innerText();
+  await mainNav.locator('[data-nav="workbench"]').click();
+  await page.getByRole('link',{name:'进入视频生成',exact:true}).click();
+  return {id:task.id,brief};
+}
+
+test('login, model selection and a real task lead to an edited product storyboard, playable MP4 exports and a reopened delivery',{
   skip:!process.env.FAI_TEST_PLAYWRIGHT_PATH,timeout:300000,
 },async t=>{
-  const {page,open,act,read,api:request}=await createStudioFixture(t);
+  const fixture=await createStudioFixture(t,{seedSession:false,configureProviders(providers) {
+    providers.set('model:'+modelId,{
+      signature:modelId,info:{id:modelId,model:modelId,kind:'text',protocol:'chat-completions',streamText:false,capabilities:['model.chat']},
+      supports:capability=>capability.id==='model.chat',
+      run:async()=>({type:'text',text:filmingAdvice}),
+    });
+  }});
+  const {page,open,act,read,api:request}=fixture;
   const desk=page.locator('[data-product-video]');
   const button=name=>desk.getByRole('button',{name,exact:true});
   const action=id=>desk.locator('[data-pv-action="'+id+'"]');
@@ -20,7 +67,11 @@ test('product video workbench uploads authorized images, restores edits, exports
     const filePath=await file.path();
     return readFile(filePath);
   };
-  await open('desk/video',desk);
+  const plan=await loginAndPlan(fixture);
+  const task=await read('/v1/tasks/'+plan.id);
+  assert.equal(task.state,'succeeded');
+  assert.equal(task.modelId,modelId);
+  await desk.waitFor();
   assert.equal(await desk.locator('.pv-steps button').count(),5);
   assert.equal((await read('/v1/assets')).items.length,0);
   const canvas=createCanvas(80,100),g=canvas.getContext('2d');
@@ -45,7 +96,7 @@ test('product video workbench uploads authorized images, restores edits, exports
   await field('points').fill('带盖收纳\n正面标记区');
   await field('specs').fill('颜色：灰绿');
   await field('cta').fill('查看详情');
-  await field('text').fill('用清晰的细节特写介绍盒盖与标签，结尾展示包装。');
+  await field('text').fill(plan.brief);
   await field('audience').fill('桌面收纳用户');
   await field('dur').selectOption('10');
   await act('product.video.prepare',action('next'),{method:'POST',path:api+'/generate',status:200});
@@ -69,7 +120,10 @@ test('product video workbench uploads authorized images, restores edits, exports
   await field('subtitle').waitFor();
   assert.equal(await field('subtitle').inputValue(),'盒盖细节');
   assert.equal(await field('dur').inputValue(),'3');
-  await act('product.video.check',action('next'),{method:'POST',path:api+'/check',status:200});
+  const checked=await act('product.video.check',action('next'),{method:'POST',path:api+'/check',status:200});
+  const approved=(await checked.json()).storyboard;
+  assert.equal(approved.brief.text,plan.brief);
+  assert.ok(approved.shots.some(shot=>shot.subtitle==='盒盖细节' && shot.dur===3));
   await desk.locator('[data-pv-play]').waitFor();
   assert.equal(await desk.locator('.pv-checks li').count(),8);
   await button('播放').click();
@@ -90,20 +144,40 @@ test('product video workbench uploads authorized images, restores edits, exports
   assert.equal(document.prompts.negative,'禁止主体变形与包装文字扭曲');
   assert.ok((await download(action('txt'),'prompts.txt')).toString('utf8').includes(document.shots[0].visual));
   const saved=await act('product.video.save',action('save'),{method:'PUT',path:/^\/v1\/media\/product-storyboards\/[\da-f-]+$/,status:200});
-  const {id}=await saved.json();
+  const {id,revision,storyboard}=await saved.json();
+  assert.deepEqual(storyboard.shots,approved.shots);
   if(process.env.FAI_TEST_FFMPEG_PATH && process.env.FAI_TEST_FFPROBE_PATH) {
     const response=await act('product.video.render',action('render'),{method:'POST',path:api+'/'+id+'/export',status:200});
-    const {outputs}=await response.json();
+    const delivery=await response.json();
+    assert.equal(delivery.id,id);
+    assert.equal(delivery.revision,revision);
+    const {outputs}=delivery;
     assert.deepEqual(outputs.map(o=>[o.ratio,o.width,o.height]),[['9:16',1080,1920],['1:1',1080,1080],['16:9',1920,1080]]);
-    await desk.locator('[data-pv-watch="0"]').click();
-    await page.waitForFunction(()=>document.querySelector('[data-pv-final-video]')?.videoWidth===1080);
+    const evidenceRoot=process.env.FAI_PRODUCT_VIDEO_EVIDENCE_DIR;
+    const evidence=evidenceRoot && join(evidenceRoot,'browser');
+    if(evidence) await mkdir(evidence,{recursive:true});
+    const playback=[];
     for(const [i,entry] of outputs.entries()){
-      const bytes=await download(desk.locator('[data-pv-download="'+i+'"]'),'商品视频-'+entry.ratio.replace(':','x')+'.mp4');
+      await desk.locator('[data-pv-watch="'+i+'"]').click();
+      await page.waitForFunction(({width,height})=>{
+        const video=document.querySelector('[data-pv-final-video]');
+        return video?.videoWidth===width && video.videoHeight===height && !video.paused && video.currentTime>0.1;
+      },entry);
+      const duration=await desk.locator('[data-pv-final-video]').evaluate(video=>video.duration);
+      assert.ok(Math.abs(duration-approved.shots.reduce((sum,shot)=>sum+shot.dur,0))<0.15);
+      playback.push({ratio:entry.ratio,width:entry.width,height:entry.height,duration});
+      const filename='商品视频-'+entry.ratio.replace(':','x')+'.mp4';
+      const bytes=await download(desk.locator('[data-pv-download="'+i+'"]'),filename);
       assert.equal(bytes.toString('ascii',4,8),'ftyp');
+      if(evidence) await writeFile(join(evidence,filename),bytes);
     }
     const meta=JSON.parse((await download(action('meta'),'meta.json')).toString('utf8'));
     assert.equal(meta.checks.length,6);
     assert.equal(meta.shots[spec].cardText,expectedCard);
+    if(evidence){
+      await writeFile(join(evidence,'storyboard.json'),JSON.stringify(storyboard,null,2)+'\n');
+      await writeFile(join(evidence,'delivery.json'),JSON.stringify({taskId:plan.id,modelId,meta,playback},null,2)+'\n');
+    }
   }
   await open('media/storyboards',page.getByRole('link',{name:'编辑商品视频'}));
   await page.getByRole('link',{name:'编辑商品视频'}).click();

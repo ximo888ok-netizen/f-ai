@@ -17,7 +17,7 @@ export async function confirmationButton(page, trigger, label = '继续') {
   return page.locator('dialog.ui-dialog[open]').getByRole('button', {name:label, exact:true});
 }
 
-export async function createStudioFixture(t, { configureProviders, credits = 500, ...appOptions } = {}) {
+export async function createStudioFixture(t, { configureProviders, credits = 500, seedSession = true, ...appOptions } = {}) {
   const db = process.env.FAI_TEST_DATABASE_URL ? postgres(process.env.FAI_TEST_DATABASE_URL) : new PGlite();
   let app, browser, stop;
   const errors = [];
@@ -41,10 +41,11 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
   app = await buildApp({ db, providers, shops, videoDelivery, ...appOptions });
   const origin = await app.listen({ host: '127.0.0.1', port: 0 });
   stop = startWorker({ db, providers, shops }, app.log);
-  const registration = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: await registrationPayload(app, {
+  const account = await registrationPayload(app, {
     email: randomUUID() + '@example.test', password: 'synthetic-action-fixture',
     type: 'enterprise', workspaceName: '按钮验收企业', displayName: '按钮验收人员',
-  }) });
+  });
+  const registration = await app.inject({ method: 'POST', url: '/v1/auth/register', payload: account });
   assert.equal(registration.statusCode, 201, registration.body);
   const session = registration.json();
   const workspace = session.workspaces[0].id;
@@ -61,7 +62,7 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
   });
   const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1440, height: 960 } });
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-  await seedStudioSession(context, origin, session.token, workspace);
+  if (seedSession) await seedStudioSession(context, origin, session.token, workspace);
   await watchControls(t, context);
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
@@ -99,5 +100,6 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
     return response;
   };
   return { page, browser, origin, app, db, providers, shops, session, workspace, headers, api,
+    credentials: { username: account.username, password: account.password },
     read: path => api('GET', path), open, act };
 }
