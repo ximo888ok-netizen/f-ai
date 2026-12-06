@@ -5,7 +5,7 @@ import { adminWebPublicFiles, userWebPublicFiles } from '../src/studio.js';
 import {
   adminApiDockerfile, adminApiEnvExample, adminApiReadme,
   adminWebDockerfile, adminWebNginxConf, adminWebReadme,
-  apiStartScript, desktopReadme, desktopStartPs1,
+  apiStartScript, composeAuthDefaults, composeModelDefaults, desktopReadme, desktopStartPs1,
   rootDeployGuide, separatedComposeYaml,
   userApiDockerfile, userApiEnvExample, userApiReadme,
   userWebDockerfile, userWebNginxConf, userWebReadme,
@@ -81,6 +81,7 @@ export async function buildSeparatedBundle(targetDir) {
   const pUserApi = join(out, '03-user-api');
   await copyApiService(pUserApi, { includeMedia: true, docs: ['DEPLOYMENT.md', 'MODEL_API.md', 'model-providers.example.json'] });
   await writeFile(join(pUserApi, '.env.example'), userApiEnvExample(), 'utf8');
+  await writeFile(join(pUserApi, 'compose-model.env'), composeModelDefaults(), 'utf8');
   await writeFile(join(pUserApi, 'Dockerfile'), userApiDockerfile(), 'utf8');
   const userStart = join(pUserApi, 'start.sh');
   await writeFile(userStart, apiStartScript('user-api'), 'utf8');
@@ -102,6 +103,7 @@ export async function buildSeparatedBundle(targetDir) {
   const pAdminApi = join(out, '05-admin-api');
   await copyApiService(pAdminApi, { includeMedia: false, docs: ['DEPLOYMENT.md', 'ADMIN_CONSOLE.md', 'AUTH.md'] });
   await writeFile(join(pAdminApi, '.env.example'), adminApiEnvExample(), 'utf8');
+  await writeFile(join(pAdminApi, 'compose-auth.env'), composeAuthDefaults(), 'utf8');
   await writeFile(join(pAdminApi, 'Dockerfile'), adminApiDockerfile(), 'utf8');
   const adminStart = join(pAdminApi, 'start.sh');
   await writeFile(adminStart, apiStartScript('admin-api'), 'utf8');

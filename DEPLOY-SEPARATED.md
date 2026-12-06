@@ -8,7 +8,7 @@
 4. `04-admin-web/` — 后台纯静态前端（含 `merchant.html`、`platform.html`、`studio/studio-config.js`、`nginx.conf`、`Dockerfile`、`README.md`）。
 5. `05-admin-api/` — 后台用户总后端（含 `src/server-admin.js`、`.env.example`、`Dockerfile`、`start.sh`、`README.md`）。
 
-如需单机一键联调演示，可在当前根目录执行：
+单机联调使用 Docker Compose 2.24 或更新版本，在当前根目录执行：
 ```bash
 docker compose -f docker-compose.separated.yml up -d --build --wait
 curl -fsS http://localhost/ready
@@ -19,6 +19,10 @@ PostgreSQL 就绪后，migrate 容器执行全部迁移并退出。两个 API �
 
 独立部署时，先准备共享 PostgreSQL，再按 05-admin-api/README.md 执行迁移，最后启动两个 API 和两个 Web。独立 Docker Web 容器通过 USER_API_UPSTREAM、ADMIN_API_UPSTREAM 连接服务器内网中可达的上游地址。静态托管也可在 studio/studio-config.js 填写两个 API 的 HTTPS 地址并使用 bearer。
 
-长期部署在首次启动前设置 POSTGRES_PASSWORD（建议使用随机十六进制字符串）、FAI_MODEL_SECRET_KEY（openssl rand -hex 32）和 FAI_MERCHANT_MODEL_KEY（openssl rand -base64 32），保持密钥稳定。公网 Web 与 API 使用 HTTPS。同域 cookie 方式要求 API 看到真实 HTTPS 协议和包含端口的原始 Host，需在受信反代设置转发头，并在 API 配置 TRUSTED_PROXY_CIDRS 为该反代的地址。
+长期部署在首次启动前设置 POSTGRES_PASSWORD（建议使用随机十六进制字符串）、FAI_MODEL_SECRET_KEY（openssl rand -hex 32）和 FAI_MERCHANT_MODEL_KEY（openssl rand -base64 32），保持密钥稳定。
 
-用户 API 镜像包含 FFmpeg、ffprobe、libx264 及中文字幕字体。服务端模型列表来自 MODEL_PROVIDERS_JSON，或在用户 API 中挂载只读配置并设置 MODEL_PROVIDERS_FILE。两者选择其一，配置示例见 03-user-api/model-providers.example.json。远端模型通过 keyEnv 引用传给用户 API 容器的密钥变量。用户登录后可在 /v1/models 查看当前工作区可用的模型。在两个 API 同时配置 FAI_MERCHANT_MODEL_KEY 后，也可在商家管理端添加工作区模型。注册需要在管理 API 配置短信和邮件投递，详见 05-admin-api/AUTH.md。
+公网使用 HTTPS。如果 TLS 在额外的入口代理终止，让它保留原始 Host（含端口），只将经过 HTTPS 的请求转发给两个 Web 容器，并限制内层监听端口只接受该入口。在 Compose 根 .env 设置 FAI_HTTPS_ONLY_PROXY=1。这样内层 Nginx 总是发送固定的 HTTPS 协议并覆盖客户端提供的转发头。在两个 API 的专用环境文件设置 TRUSTED_PROXY_CIDRS，只填写直连内层 Nginx 的受信地址或专用子网。默认值 0 使用内层实际协议，适用于本机 HTTP 联调和直接终止 TLS 的 Nginx。
+
+用户 API 镜像包含 FFmpeg、ffprobe、libx264 及中文字幕字体。两个 API 使用相同的服务端模型目录，使用户端能选模型、管理端能看到已占用的别名。可在 Compose 根 .env 设置 MODEL_PROVIDERS_JSON。需要自定义 keyEnv 时，把该名称对应的密钥写入共享的 separated-models.env，或设置 FAI_MODELS_ENV_FILE 指向运维密钥目录中的环境文件。共享文件也可同时设置 MODEL_PROVIDERS_JSON 和它引用的密钥。采用 MODEL_PROVIDERS_FILE 时，将同一配置只读挂载到两个 API 的同一路径，并在共享环境文件设置该路径，省略 MODEL_PROVIDERS_JSON。格式示例见 03-user-api/model-providers.example.json。两个 API 配置相同的 FAI_MERCHANT_MODEL_KEY 后，商家也可新增工作区模型。
+
+注册验证按 05-admin-api/AUTH.md 设置 AUTH_SMS_* 和 AUTH_EMAIL_*。在 Compose 根 .env 或启动 compose 的 shell 中设置后，Compose 会传给管理 API。也可把它们写入 admin-api.env（FAI_ADMIN_ENV_FILE 可指向外部文件）。仅用户 API 需要的额外变量可写入 user-api.env（FAI_USER_ENV_FILE 可指定路径）。这些可选文件每行一个 NAME=value，后读取的专用文件覆盖共享文件；请将含凭证文件保存在仓库和分发包之外，并在重新执行 up 后生效。

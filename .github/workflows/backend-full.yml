@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: backend-full-${{ github.ref }}
-  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci/backend-ui-') }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/ci/backend-ui-') || github.ref == 'refs/heads/ci/studio-video-1206' }}
 
 jobs:
   regression:

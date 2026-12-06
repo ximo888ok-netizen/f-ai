@@ -1,6 +1,6 @@
 x-api-environment: &api-environment
   DATABASE_URL: postgres://fai:${POSTGRES_PASSWORD:-change-me-in-prod}@postgres:5432/fai
-  WEB_ORIGINS: http://localhost,http://localhost:8080,http://127.0.0.1,http://127.0.0.1:8080
+  WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost,http://localhost:8080,http://127.0.0.1,http://127.0.0.1:8080}
   FAI_MERCHANT_MODEL_KEY: ${FAI_MERCHANT_MODEL_KEY:-}
 
 services:
@@ -27,6 +27,13 @@ services:
 
   admin-api:
     build: ./05-admin-api
+    env_file:
+      - ./03-user-api/compose-model.env
+      - ./05-admin-api/compose-auth.env
+      - path: ${FAI_MODELS_ENV_FILE:-./separated-models.env}
+        required: false
+      - path: ${FAI_ADMIN_ENV_FILE:-./admin-api.env}
+        required: false
     environment:
       <<: *api-environment
       FAI_PLATFORM_OPERATOR_IDS: ${FAI_PLATFORM_OPERATOR_IDS:-}
@@ -41,10 +48,15 @@ services:
 
   user-api:
     build: ./03-user-api
+    env_file:
+      - ./03-user-api/compose-model.env
+      - path: ${FAI_MODELS_ENV_FILE:-./separated-models.env}
+        required: false
+      - path: ${FAI_USER_ENV_FILE:-./user-api.env}
+        required: false
     environment:
       <<: *api-environment
       FAI_MODEL_SECRET_KEY: ${FAI_MODEL_SECRET_KEY:-}
-      MODEL_PROVIDERS_JSON: ${MODEL_PROVIDERS_JSON:-}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -56,6 +68,8 @@ services:
 
   web-user:
     build: ./02-user-web
+    environment:
+      FAI_HTTPS_ONLY_PROXY: ${FAI_HTTPS_ONLY_PROXY:-0}
     depends_on: &apis-ready
       user-api: {condition: service_healthy}
       admin-api: {condition: service_healthy}
@@ -67,6 +81,8 @@ services:
 
   web-admin:
     build: ./04-admin-web
+    environment:
+      FAI_HTTPS_ONLY_PROXY: ${FAI_HTTPS_ONLY_PROXY:-0}
     depends_on: *apis-ready
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]

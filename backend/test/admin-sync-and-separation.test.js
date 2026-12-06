@@ -8,6 +8,7 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { parse } from 'yaml';
 import { buildSeparatedBundle } from '../ops/build-separated.mjs';
+import { adminApiPath } from '../../前端设计审查/studio-api-routes.js';
 import { migrate } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
 import { createModelVault } from '../src/runtime-models.js';
@@ -94,6 +95,19 @@ test('separated user-api and admin-api enforce strict route boundaries and share
   assert.equal((await userApp.inject({ method: 'GET', url: '/merchant' })).statusCode, 404);
   assert.equal((await userApp.inject({ method: 'GET', url: '/v1/platform/overview' })).statusCode, 404);
   assert.equal((await userApp.inject({ method: 'GET', url: '/v1/admin/workspace/overview' })).statusCode, 404);
+
+  // Check every declared HTTP method so mixed namespaces and shared operations
+  // are resolved against the same route policy shipped to both clients and Nginx.
+  const adminPaths = adminApp.swagger().paths, userPaths = userApp.swagger().paths;
+  for (const path of new Set([...Object.keys(adminPaths), ...Object.keys(userPaths)])) {
+    if (!path.startsWith('/v1/')) continue;
+    const destination = adminApiPath.test(path) ? adminPaths : userPaths;
+    for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+      if (adminPaths[path]?.[method] || userPaths[path]?.[method]) {
+        assert.ok(destination[path]?.[method], method.toUpperCase() + ' routed to the wrong service: ' + path);
+      }
+    }
+  }
 
   const reg = await adminApp.inject({ method: 'POST', url: '/v1/auth/register', payload: await registrationPayload(adminApp, {
     email: randomUUID() + '@example.test', password: 'split-origin-password', type: 'enterprise', workspaceName: '跨源工作区', displayName: '跨源店主',

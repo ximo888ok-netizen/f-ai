@@ -1,10 +1,10 @@
 import { publishWorkspaceUpdate } from './workspace-updates.js';
+import { adminApiPath } from './studio-api-routes.js';
 
 globalThis.sessionStorage?.removeItem('fai.live.session');
 export const workspaceKey = 'fai.live.workspace';
 const bearerKey = 'fai.bearer.token';
 
-const ADMIN_PREFIXES = ['/v1/auth', '/v1/platform', '/v1/merchant', '/v1/admin', '/v1/workspaces', '/v1/invitations', '/v1/workspace/database', '/v1/projects', '/v1/agency', '/v1/diagnostics'];
 const TOKEN_ISSUE_PATHS = new Set(['/v1/auth/login', '/v1/auth/register', '/v1/auth/upgrade', '/v1/auth/desktop-trial']);
 
 export function studioConfig() {
@@ -33,7 +33,7 @@ export function resolveApiUrl(url) {
   if (!raw.startsWith('/v1/') && !raw.startsWith('/health') && !raw.startsWith('/ready')) return raw;
   const cfg = studioConfig();
   const path = splitPathAndQuery(raw);
-  const isAdminRoute = ADMIN_PREFIXES.some(prefix => path === prefix || path.startsWith(prefix + '/'));
+  const isAdminRoute = adminApiPath.test(path);
   const base = String((isAdminRoute ? cfg.adminApiBaseUrl || cfg.apiBaseUrl : cfg.apiBaseUrl) || '').replace(/\/+$/, '');
   if (!base || base === globalThis.location?.origin) return raw;
   return base + raw;

@@ -59,25 +59,19 @@ async function clientConfig(base) {
   return browser.__FAI_CONFIG__;
 }
 const [mode, input, outputDir] = process.argv.slice(2);
-if (mode === 'desktop') {
-  const base = input;
+if (mode === 'desktop' || mode === 'desktop-connected') {
+  const entry = new URL(input);
+  const base = entry.origin;
   const config = await clientConfig(base);
-  assert.equal(config.apiBaseUrl, base);
-  assert.equal(config.adminApiBaseUrl, base);
-  assert.equal(config.authMode, 'cookie');
+  const connected = mode === 'desktop-connected';
+  assert.equal(config.apiBaseUrl, connected ? 'http://127.0.0.1:18262' : '');
+  assert.equal(config.adminApiBaseUrl, config.apiBaseUrl);
+  assert.equal(config.authMode, connected ? 'bearer' : 'cookie');
   assert.equal((await json(base, '/ready')).status, 'ready');
-  await assets(base, ['/'], videoResources);
+  if (!connected) await assets(base, ['/'], videoResources);
   assert.equal((await fetch(new URL('/merchant', base))).status, 404);
-  const headers = { 'x-fai-studio-session': 'cookie', origin: base };
-  const login = await fetch(new URL('/v1/auth/desktop-trial', base), {
-    method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
-    body: JSON.stringify({ identifier: '本机测试账号', password: '1' }),
-  });
-  assert.equal(login.status, 200, 'desktop trial session');
-  const session = await login.json();
-  const cookie = login.headers.getSetCookie()[0].split(';')[0];
-  assert.equal((await json(base, '/v1/auth/me', { headers: { ...headers, cookie } })).account.id, session.account.id);
-  console.log('Isolated PGlite workspace opened a desktop trial session');
+  const { verifyDesktopEntry } = await import('./desktop-entry.mjs');
+  await verifyDesktopEntry(entry,config,outputDir);
 } else if (mode === 'web') {
   const user = 'http://127.0.0.1';
   const admin = 'http://127.0.0.1:8080';
@@ -89,12 +83,17 @@ if (mode === 'desktop') {
     assert.equal((await clientConfig(base)).authMode, 'bearer');
     assert.equal((await json(base, '/v1/auth/me', { headers })).account.id, session.account.id);
     assert.equal((await json(base, '/v1/merchant/context', { headers })).workspaceId, session.workspaces[0].id);
+    assert.ok((await json(base, '/v1/members?role=owner', { headers })).items.some(member => member.id === session.account.id));
+    assert.ok(Array.isArray((await json(base, '/v1/feedback', { headers })).items));
+    assert.ok(Array.isArray((await json(base, '/v1/diagnostics/task-events', { headers })).items));
     assert.ok(Array.isArray((await json(base, '/v1/projects', { headers })).items));
     assert.equal((await json(base, '/v1/video-export/status', { headers })).available, true);
   }
   const modelsPath = '/v1/models?capabilityId=model.chat';
   const models = await json(user, modelsPath, { headers });
   assert.ok(models.items.some(model => model.id === 'smoke-planner' && model.capabilities.includes('model.chat')));
+  const catalog = await json(admin, '/v1/merchant/connections', { headers });
+  assert.ok(catalog.items.some(item => item.kind === 'model' && item.id === 'smoke-planner'));
   await json(user, '/v1/settings/model-defaults', {
     headers, method: 'PUT', body: { text: 'smoke-planner', image: null, video: null },
   });
@@ -108,6 +107,12 @@ if (mode === 'desktop') {
       dataBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
     },
   });
+  const listing = '/v1/studio/pinduoduo-drafts/' + randomUUID();
+  const listingDraft = await json(user, listing, {
+    headers, method: 'PUT', body: { revision: 0, title: '测试草稿', images: [{ role: 'main', assetId: upload.id }] },
+  });
+  const review = await json(user, listing + '/reviews', { headers, method: 'POST', body: { revision: listingDraft.revision } });
+  assert.equal((await json(admin, listing + '/reviews', { headers })).items[0].id, review.id);
   const draft = await json(user, root + '/generate', {
     headers, method: 'POST', body: {
       product: { title: '合成测试杯', assets: [{ id: upload.id, name: upload.name, role: '主图' }] },

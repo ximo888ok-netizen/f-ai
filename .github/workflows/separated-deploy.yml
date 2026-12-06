@@ -15,7 +15,12 @@ jobs:
     timeout-minutes: 25
     env:
       COMPOSE_PROJECT_NAME: smoke-${{ github.run_id }}-${{ github.run_attempt }}
-      MODEL_PROVIDERS_JSON: '[{"id":"smoke-planner","model":"synthetic-planner","protocol":"chat-completions","capabilities":["model.chat"],"baseUrl":"http://127.0.0.1:39401/v1/"}]'
+      MODEL_PROVIDERS_JSON: '[{"id":"smoke-planner","model":"synthetic-planner","protocol":"chat-completions","capabilities":["model.chat"],"keyEnv":"SMOKE_PLANNER_KEY","baseUrl":"http://127.0.0.1:39401/v1/"}]'
+      AUTH_SMS_SECRET_ID: synthetic-id
+      AUTH_SMS_SECRET_KEY: synthetic-key
+      AUTH_SMS_APP_ID: '123456'
+      AUTH_SMS_SIGN_NAME: synthetic
+      AUTH_SMS_TEMPLATE_ID: '12345'
     steps:
       - uses: actions/checkout@v6
         with:
@@ -32,11 +37,18 @@ jobs:
             diff --brief --recursive --strip-trailing-cr "$path" "$out/$path"
           done
           echo "COMPOSE_FILE=$out/docker-compose.separated.yml" >> "$GITHUB_ENV"
+          echo "SMOKE_PLANNER_KEY=synthetic-model-key" > "$RUNNER_TEMP/models.env"
+          echo "FAI_MODELS_ENV_FILE=$RUNNER_TEMP/models.env" >> "$GITHUB_ENV"
+          echo "AUTH_EMAIL_RESEND_API_KEY=synthetic-email-key" > "$RUNNER_TEMP/admin-api.env"
+          echo "AUTH_EMAIL_FROM=synthetic@example.test" >> "$RUNNER_TEMP/admin-api.env"
+          echo "FAI_ADMIN_ENV_FILE=$RUNNER_TEMP/admin-api.env" >> "$GITHUB_ENV"
       - name: Start services on a new database volume using the published instructions
         run: |
           set -eu
           test -z "$(docker volume ls -q --filter label=com.docker.compose.project=$COMPOSE_PROJECT_NAME)"
           docker compose up -d --build --wait --wait-timeout 240
+          docker compose exec -T admin-api node --input-type=module -e "import assert from 'node:assert/strict'; import {createAuthDelivery} from './src/auth-delivery.js'; assert.deepEqual(Object.keys(createAuthDelivery()).sort(), ['email','sms']);"
+          docker compose exec -T user-api node --input-type=module -e "import assert from 'node:assert/strict'; assert.ok(!process.env.AUTH_SMS_SECRET_KEY && !process.env.AUTH_EMAIL_RESEND_API_KEY);"
           # The same migrations must also be safe to apply on the initialized database.
           docker compose run --rm --no-deps -T migrate
       - name: Deliver synthetic registration codes to an in-memory inbox
@@ -86,7 +98,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.16.0'
-      - name: Start an isolated copy through its actual PowerShell entry point
+      - name: Sign in from the printed PowerShell entry with local and remote accounts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -94,29 +106,37 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'separated'
           node backend/ops/build-separated.mjs $out
           $bundle = Join-Path $out '01-desktop-client'
-          $base = 'http://127.0.0.1:18261'
-          $env:FAI_DESKTOP_STATE_DIR = Join-Path $env:RUNNER_TEMP 'isolated-workspace'
           $env:FAI_LOCAL_STUDIO_PORT = '18261'
-          @{ mode = 'local'; apiBaseUrl = $base; adminApiBaseUrl = $base; authMode = 'cookie' } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'desktop-config.json') -Encoding utf8
+          $browser = Join-Path $env:RUNNER_TEMP 'desktop-browser'
+          npm.cmd install --prefix $browser --no-audit --no-fund --ignore-scripts playwright@1.62.1
+          $env:FAI_TEST_PLAYWRIGHT_PATH = Join-Path $browser 'node_modules/playwright'
           $start = [Diagnostics.ProcessStartInfo]::new('powershell.exe')
           $start.UseShellExecute = $false
           $start.CreateNoWindow = $true
           $start.RedirectStandardInput = $true
+          $start.RedirectStandardOutput = $true
           foreach ($arg in @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $bundle 'start-desktop-local.ps1'))) { $start.ArgumentList.Add($arg) }
-          $process = [Diagnostics.Process]::Start($start)
-          try {
-            $deadline = [DateTime]::UtcNow.AddMinutes(4)
-            do {
-              if ($process.HasExited) { throw "Desktop launcher exited early with $($process.ExitCode)" }
-              try { $ready = (Invoke-RestMethod "$base/ready" -TimeoutSec 2).status -eq 'ready' } catch { $ready = $false }
-              if (!$ready) { Start-Sleep -Seconds 1 }
-            } until ($ready -or [DateTime]::UtcNow -gt $deadline)
-            if (!$ready) { throw 'Desktop did not become ready' }
-            node backend/acceptance/separated-deploy.mjs desktop $base
-            if (!(Test-Path (Join-Path $env:FAI_DESKTOP_STATE_DIR 'database'))) { throw 'PGlite state directory missing' }
-          } finally {
-            $process.StandardInput.Close()
-            if (!$process.WaitForExit(10000)) { $process.Kill($true) }
-            $process.Dispose()
+          foreach ($scenario in @('desktop','desktop-connected')) {
+            if ($scenario -eq 'desktop-connected') {
+              $api = 'http://127.0.0.1:18262'
+              @{ mode = 'local'; apiBaseUrl = $api; adminApiBaseUrl = $api; authMode = 'bearer' } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $bundle 'desktop-config.json') -Encoding utf8
+            }
+            $state = Join-Path $env:RUNNER_TEMP "isolated-$scenario"
+            $start.Environment['FAI_DESKTOP_STATE_DIR'] = $state
+            $process = [Diagnostics.Process]::Start($start)
+            try {
+              do {
+                $line = $process.StandardOutput.ReadLineAsync().WaitAsync([TimeSpan]::FromMinutes(4)).GetAwaiter().GetResult()
+                if ($null -eq $line) { throw 'Desktop exited before printing an entry URL' }
+                Write-Host $line
+              } until ($line -match '^Studio desktop ready at (http://127\.0\.0\.1:18261/\S*)$')
+              $entry = $Matches[1]
+              node backend/acceptance/separated-deploy.mjs $scenario $entry $bundle
+              if (!(Test-Path (Join-Path $state 'database'))) { throw 'PGlite state directory missing' }
+            } finally {
+              $process.StandardInput.Close()
+              if (!$process.WaitForExit(10000)) { $process.Kill($true); $process.WaitForExit() }
+              $process.Dispose()
+            }
           }

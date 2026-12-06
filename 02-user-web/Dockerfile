@@ -1,5 +1,5 @@
 FROM nginx:alpine
-ENV USER_API_UPSTREAM=http://user-api:8081 ADMIN_API_UPSTREAM=http://admin-api:8082
+ENV USER_API_UPSTREAM=http://user-api:8081 ADMIN_API_UPSTREAM=http://admin-api:8082 FAI_HTTPS_ONLY_PROXY=0
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY index.html /usr/share/nginx/html/index.html
 COPY native-glass-design.css /usr/share/nginx/html/native-glass-design.css

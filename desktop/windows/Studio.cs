@@ -253,7 +253,7 @@ internal sealed class StudioWindow : Form
                     ShowFailure("工作台页面加载失败。");
             };
             RecordTiming("navigate");
-            web.Source = remoteMode ? remoteOrigin : new Uri(local, "?desktopTrial=1");
+            web.Source = remoteMode ? remoteOrigin : local;
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -330,13 +330,15 @@ internal sealed class StudioWindow : Form
         if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AdminApiBaseUrl)) start.EnvironmentVariables["FAI_ADMIN_API_URL"] = desktopConfig.AdminApiBaseUrl;
         if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AuthMode)) start.EnvironmentVariables["FAI_AUTH_MODE"] = desktopConfig.AuthMode;
 
-        var ready = new TaskCompletionSource<bool>();
+        var ready = new TaskCompletionSource<Uri>();
+        const string readyPrefix = "Studio desktop ready at ";
+        var trialEntry = new Uri(local, "?desktopTrial=1");
         backend = new Process { StartInfo = start, EnableRaisingEvents = true };
         backend.OutputDataReceived += (sender, e) => {
-            if (e.Data == "Studio desktop ready at " + local.GetLeftPart(UriPartial.Authority))
+            if (e.Data == readyPrefix + local.AbsoluteUri || e.Data == readyPrefix + trialEntry.AbsoluteUri)
             {
                 RecordTiming("backend-ready");
-                ready.TrySetResult(true);
+                ready.TrySetResult(e.Data == readyPrefix + trialEntry.AbsoluteUri ? trialEntry : local);
             }
             else if (e.Data != null && e.Data.StartsWith("Studio timing ", StringComparison.Ordinal))
                 RecordTiming("backend", e.Data.Substring("Studio timing ".Length));
@@ -348,7 +350,7 @@ internal sealed class StudioWindow : Form
             catch (UnauthorizedAccessException) { }
         };
         backend.Exited += (sender, e) => {
-            if (!ready.TrySetResult(false) && !stopping)
+            if (!ready.TrySetResult(null) && !stopping)
             {
                 try { BeginInvoke((Action)(() => ShowFailure("本地服务已停止。请重新打开工作台。"))); }
                 catch (InvalidOperationException) { }
@@ -358,9 +360,10 @@ internal sealed class StudioWindow : Form
         backend.BeginOutputReadLine();
         backend.BeginErrorReadLine();
 
-        if (await Task.WhenAny(ready.Task, Task.Delay(TimeSpan.FromSeconds(40))) != ready.Task || !await ready.Task)
+        if (await Task.WhenAny(ready.Task, Task.Delay(TimeSpan.FromSeconds(40))) != ready.Task || ready.Task.Result == null)
             throw new InvalidOperationException("本地服务启动失败。请检查端口 18261 和日志。\n" +
                 Path.Combine(Program.State, "studio.log"));
+        local = ready.Task.Result;
     }
 
     private void ShowFailure(string message)

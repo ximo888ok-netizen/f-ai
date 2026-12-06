@@ -1,0 +1,6 @@
+# Local deployment credentials and machine-specific settings
+.env
+/admin-api.env
+/user-api.env
+/separated-models.env
+/01-desktop-client/desktop-config.json
