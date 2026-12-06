@@ -16,6 +16,7 @@
 @import url("/studio/live-video-prompt.css") layer(business);
 @import url("/studio/live-video-quick.css") layer(business);
 @import url("/studio/live-video-director.css") layer(business);
+@import url("/studio/live-product-video.css") layer(business);
 @import url("/studio/studio-foundation.css") layer(business);
 @import url("/studio/studio-entry.css") layer(business);
 @import url("/studio/studio-workflows.css") layer(business);

@@ -7,6 +7,7 @@ import { createCanvas } from '@napi-rs/canvas';
 import { drawAiBadge, metadata } from './ai-export-mark.js';
 import { ApiError } from './http.js';
 import { decodeImage, drawFitted } from './raster.js';
+import { renderProductStoryboard } from './product-storyboard-renderer.js';
 
 const exec=promisify(execFile);
 const maxInputBytes=10*1024*1024;
@@ -236,5 +237,9 @@ export function createVideoDelivery({
       return {width,height,durationSeconds,containerSeconds:duration};
     });
   }
-  return Object.assign(bytes=>convert(bytes,{mark:true}),{process:convert,storyboard,measure});
+  const productStoryboard=input=>withFiles(file=>renderProductStoryboard(input,{
+    file,ffmpeg,ffprobe,run,inspectClip:async path=>geometry(await inspect(ffprobe,path)),
+    verify,base,protocols,mp4Input,videoEncoding,audioEncoding,mux,
+  }));
+  return Object.assign(bytes=>convert(bytes,{mark:true}),{process:convert,storyboard,productStoryboard,measure});
 }

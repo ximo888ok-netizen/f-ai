@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { assetDownload } from './contracts.js';
+import { storyboardSourcesAvailable } from './asset-provenance.js';
 import { checkImageInputs, needsImageReview } from './image-preflight.js';
 import { registerGeneratedAssets } from './generated-assets.js';
 import { ApiError, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
@@ -13,6 +14,16 @@ const maxBytes = 10 * 1024 * 1024;
 const memberUploadQuota = 1024 ** 3;
 const workspaceUploadQuota = 10 * memberUploadQuota;
 const idParams = object({ id: uuid });
+
+export async function requireAssetCapacity(tx, workspaceId, accountId, addedBytes) {
+  await tx.query('SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE', [workspaceId]);
+  const usage=await row(tx,`SELECT coalesce(sum(octet_length(data)),0) AS total,
+    coalesce(sum(octet_length(data)) FILTER (WHERE account_id=$2),0) AS member
+    FROM assets WHERE workspace_id=$1`,[workspaceId,accountId]);
+  if (Number(usage.total)+addedBytes>workspaceUploadQuota || Number(usage.member)+addedBytes>memberUploadQuota) {
+    throw new ApiError(413,'ASSET_QUOTA_EXCEEDED','Asset storage quota exceeded');
+  }
+}
 
 export function validMedia(bytes, mime) {
   if (mime === 'image/png') return bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'));
@@ -31,7 +42,7 @@ export async function taskAssets(db, context, identifiers, capability) {
   const reviewImages=needsImageReview(capability);
   const assets = await rows(db, `SELECT id, media_type, consent_reference, consent_expires_at, image_source_review,
     video_source_review->>'eligible' AS video_eligible, octet_length(data) AS size FROM assets
-    WHERE workspace_id=$1 AND account_id=$2 AND id=ANY($3::uuid[]) AND NOT rights_restricted
+    WHERE workspace_id=$1 AND account_id=$2 AND id=ANY($3::uuid[]) AND NOT rights_restricted AND ${storyboardSourcesAvailable('assets')}
     ORDER BY id ${reviewImages?'FOR SHARE':''}`, [context.workspaceId, context.accountId, ids]);
   if (assets.length !== ids.length) throw notFound('Asset');
   if (capability.id === 'model.chat' && assets.some(asset => !['image/png', 'image/jpeg'].includes(asset.media_type))) {
@@ -78,14 +89,7 @@ export function registerAssets(app, db) {
     }
     const { workspaceId, accountId } = request.context;
     const asset = await db.transaction(async tx => {
-      await tx.query('SELECT id FROM workspaces WHERE id = $1 FOR NO KEY UPDATE', [workspaceId]);
-      const usage = await row(tx, `SELECT coalesce(sum(octet_length(data)),0) AS total,
-        coalesce(sum(octet_length(data)) FILTER (WHERE account_id = $2),0) AS member
-        FROM assets WHERE workspace_id = $1`, [workspaceId, accountId]);
-      if (Number(usage.total) + bytes.length > workspaceUploadQuota ||
-          Number(usage.member) + bytes.length > memberUploadQuota) {
-        throw new ApiError(413, 'ASSET_QUOTA_EXCEEDED', 'Asset storage quota exceeded');
-      }
+      await requireAssetCapacity(tx,workspaceId,accountId,bytes.length);
       return row(tx, 'INSERT INTO assets (id, workspace_id, account_id, name, media_type, source, purpose, consent_reference, consent_expires_at, data) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING ' + assetFields, [randomUUID(), workspaceId, accountId, name.trim(), mediaType, source.trim(), purpose.trim(), consentReference?.trim() ?? null, consentExpiresAt ?? null, bytes]);
     });
     reply.code(201);
@@ -115,7 +119,8 @@ export function registerAssets(app, db) {
       'x-content-sha256':{type:'string',pattern:'^[a-f0-9]{64}$',description:'SHA-256 digest of the downloaded bytes'},
     })},
   }, async (request, reply) => {
-    const asset = await row(db, 'SELECT media_type, data FROM assets WHERE workspace_id = $1 AND account_id = $2 AND id = $3 AND NOT rights_restricted', [request.context.workspaceId, request.context.accountId, request.params.id]);
+    const asset = await row(db, `SELECT media_type,data FROM assets WHERE workspace_id=$1 AND account_id=$2
+      AND id=$3 AND NOT rights_restricted AND ${storyboardSourcesAvailable('assets')}`, [request.context.workspaceId, request.context.accountId, request.params.id]);
     if (!asset) throw notFound('Asset');
     const bytes = Buffer.from(asset.data);
     return reply.header('content-disposition','attachment')

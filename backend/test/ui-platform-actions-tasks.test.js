@@ -92,6 +92,8 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
         const text = textReply;
         return { type: 'text', text };
       } });
+    provider(providers, { id: 'platform-chat-alternate', capability: 'model.chat', kind: 'text', protocol: 'chat-completions',
+      run: async () => ({ type: 'text', text: textReply }) });
     provider(providers, { id: 'platform-transcription', capability: 'model.transcribe', kind: 'transcription', protocol: 'openai-transcription',
       run: async (_task, payload) => {
         assert.equal(payload.assets[0].mediaType, 'audio/mpeg');
@@ -114,19 +116,59 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
     return task;
   };
 
-  const stage = page.getByRole('navigation', { name: '核心工作区切换' });
+  await api('PUT', '/v1/settings/model-defaults', { text:'platform-chat', image:null, video:null });
+  const start = page.getByRole('navigation', {name:'主导航'}).getByRole('link', {name:'新建任务',exact:true});
+  const assistant = page.locator('.agent-home');
+  const picker = assistant.locator('.composer-model');
+  const menu = assistant.locator('#composer-models');
+  const choices = ['platform-chat','platform-chat-alternate'];
   await open('home', '#commerce-directory');
-  await act('切换到新建任务', stage.getByRole('link', { name: '新建任务', exact: true }), request('GET', '/v1/models'));
+  const modelRoute = '**/v1/models';
+  const release = Promise.withResolvers();
+  await page.route(modelRoute, async route => { await release.promise; await route.continue(); });
+  try {
+    const requested = page.waitForRequest(req => req.method()==='GET' && new URL(req.url()).pathname==='/v1/models');
+    await start.click();
+    await requested;
+    assert.equal(await picker.innerText(),'正在读取模型…');
+    await assistant.locator('textarea').fill('保留输入');
+  } finally {
+    release.resolve();
+  }
+  await picker.getByText('platform-chat',{exact:true}).waitFor();
+  assert.equal(await assistant.locator('textarea').inputValue(),'保留输入');
+  await page.unroute(modelRoute);
+  for (let entry = 0; entry < 2; entry++) {
+    if (entry) await act('再次从侧栏新建任务', start, request('GET','/v1/models'));
+    await picker.getByText('platform-chat',{exact:true}).waitFor();
+    assert.equal(await assistant.locator('textarea').inputValue(), entry ? '' : '保留输入');
+    for (const id of choices) {
+      await picker.click();
+      assert.deepEqual((await menu.locator('[data-model-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.modelId))).sort(), choices);
+      await menu.locator('[data-model-id="'+id+'"]').click();
+      assert.equal(await picker.innerText(), id);
+    }
+  }
+  await page.route(modelRoute, route => route.fulfill({status:503, json:{error:{message:'目录暂不可用'}}}), {times:1});
+  await start.click();
+  await picker.getByText('模型加载失败',{exact:true}).waitFor();
+  await assistant.locator('textarea').fill('暂存的输入');
+  await picker.click();
+  await act('重试读取模型目录', menu.getByRole('button',{name:'重新读取模型'}), request('GET','/v1/models'));
+  await picker.getByText('platform-chat',{exact:true}).waitFor();
+  assert.equal(await assistant.locator('textarea').inputValue(),'暂存的输入');
+  await page.keyboard.press('Escape');
+  await assistant.locator('textarea').fill('');
   await act('查看近期任务', page.getByRole('button', { name: '看最近任务', exact: true }), request('GET', '/v1/tasks'));
   await page.locator('.agent-log article.from-agent').waitFor();
-  const assistant = page.locator('.agent-home');
   await act('开始新的工作台对话', assistant.locator('.agent-new'));
   await assistant.getByRole('heading', { name: '寰球 AI，我帮你', exact: true }).waitFor();
   await act('打开对话模型列表', assistant.locator('.composer-model'));
-  await act('选择本机对话替身', assistant.locator('[data-model-id="platform-chat"]'));
+  await act('选择本机对话替身', assistant.locator('[data-model-id="platform-chat-alternate"]'));
   await assistant.locator('textarea').fill('给我一个简单的验收建议。');
   const assistantTask = await act('发送工作台对话', assistant.getByRole('button', { name: '发送消息' }), request('POST', '/v1/tasks'));
   await assistant.getByText(textReply, { exact: true }).waitFor({ timeout: 20000 });
+  assert.equal(assistantTask.request().postDataJSON().modelId,'platform-chat-alternate');
   assert.equal((await read('/v1/tasks/' + (await assistantTask.json()).id)).state, 'succeeded');
   await act('为默认模型开始新的对话', assistant.locator('.agent-new'));
   assert.equal(await assistant.locator('.composer-model').innerText(),'platform-chat');

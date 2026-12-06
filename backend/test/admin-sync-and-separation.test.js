@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
+import { parse } from 'yaml';
 import { buildSeparatedBundle } from '../ops/build-separated.mjs';
 import { migrate } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
@@ -171,6 +172,9 @@ test('buildSeparatedBundle produces 5 standalone self-contained folders without 
   assert.ok(existsSync(join(res.pUserApi, 'README.md')));
   const userDock = await readFile(join(res.pUserApi, 'Dockerfile'), 'utf8');
   assert.ok(!userDock.includes('..') && userDock.includes('src/server-user.js'));
+  assert.match(userDock, /ffmpeg fonts-noto-cjk/);
+  assert.match(userDock, /VIDEO_FFPROBE_PATH=\/usr\/bin\/ffprobe/);
+  assert.ok(existsSync(join(res.pUserApi, 'model-providers.example.json')));
 
   // 04-admin-web
   assert.ok(existsSync(join(res.pAdminWeb, 'index.html')));
@@ -193,6 +197,18 @@ test('buildSeparatedBundle produces 5 standalone self-contained folders without 
   assert.ok(!adminDock.includes('..') && adminDock.includes('src/server-admin.js'));
 
   const composeText = await readFile(join(dir, 'docker-compose.separated.yml'), 'utf8');
+  const { services } = parse(composeText, { merge: true });
+  assert.deepEqual(services.migrate.command, ['node', 'src/admin.js', 'migrate']);
+  assert.equal(services.migrate.depends_on.postgres.condition, 'service_healthy');
+  for (const name of ['user-api', 'admin-api']) {
+    assert.equal(services[name].depends_on.migrate.condition, 'service_completed_successfully');
+    assert.equal(services[name].environment.DATABASE_URL, services.migrate.environment.DATABASE_URL);
+  }
+  for (const web of [res.pAdminWeb, res.pUserWeb]) {
+    const nginx = await readFile(join(web, 'nginx.conf'), 'utf8');
+    assert.match(nginx, /^\s*proxy_pass \$\{ADMIN_API_UPSTREAM\};/m);
+    assert.match(nginx, /location \/v1\/ \{ proxy_pass \$\{USER_API_UPSTREAM\};/);
+  }
   assert.ok(!composeText.includes('../../Dockerfile.api'));
   for (const folder of ['./02-user-web', './03-user-api', './04-admin-web', './05-admin-api']) {
     assert.ok(composeText.includes(folder));

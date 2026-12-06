@@ -12,6 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $backend = Join-Path $repo 'backend'
+$userBundle = Test-Path -LiteralPath (Join-Path $repo 'start-desktop-local.ps1')
 $revision = (git -C $repo rev-parse --verify HEAD)
 if ($LASTEXITCODE -or $revision -notmatch '^[a-f0-9]{40}$') { throw 'Could not read the source revision' }
 git -C $repo diff --quiet HEAD
@@ -68,7 +69,8 @@ foreach ($file in @('prepare.mjs','Dockerfile','README.md','aidge/SKILL.md','aid
 $studio = '前端设计审查'
 $root = Join-Path $app $studio
 New-Item -ItemType Directory -Path (Join-Path $root 'assets') -Force | Out-Null
-$files = & (Join-Path $NodeDirectory 'node.exe') --input-type=module -e "import { pathToFileURL } from 'node:url'; const {studioPublicFiles} = await import(pathToFileURL(process.argv[1])); console.log(studioPublicFiles.join('\n'))" (Join-Path $backend 'src/studio.js')
+$manifest = if ($userBundle) { 'userWebPublicFiles' } else { 'studioPublicFiles' }
+$files = & (Join-Path $NodeDirectory 'node.exe') --input-type=module -e "import { pathToFileURL } from 'node:url'; const studio = await import(pathToFileURL(process.argv[1])); console.log(studio[process.argv[2]].join('\n'))" (Join-Path $backend 'src/studio.js') $manifest
 if ($LASTEXITCODE -or !$files) { throw 'Could not enumerate the public workbench files' }
 foreach ($file in ($files | Sort-Object -Unique)) {
     if ($tracked -notcontains "$studio/$file") { throw "Untracked workbench file $file" }
@@ -148,6 +150,7 @@ $references = @(
     "/reference:$payload\Microsoft.Web.WebView2.Core.dll"
     "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll"
 )
+if ($userBundle) { $references += '/define:FAI_USER_DESKTOP' }
 & $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references (Join-Path $PSScriptRoot 'Studio.cs')
 if ($LASTEXITCODE) { throw 'Desktop launcher compilation failed' }
 

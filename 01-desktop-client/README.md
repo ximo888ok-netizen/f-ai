@@ -8,5 +8,6 @@
 - **mode = "remote"**（纯桌面套壳）：填写 `webUrl` 直接加载远端用户 Web 前端域名。
 
 ## 2. 本地调试启动 / 构建 Windows 安装包
-- 本地启动调试：`powershell -ExecutionPolicy Bypass -File .\start-desktop-local.ps1`
-- 构建 Windows 安装包：在 Windows x64 环境下运行 `desktop\windows\Build-Installer.ps1`。
+- 独立目录首次启动需要 Windows x64、Node.js 24 和 npm。在本目录运行 `powershell -ExecutionPolicy Bypass -File .\start-desktop-local.ps1`，等待终端显示地址后打开工作台。默认地址为 `http://127.0.0.1:18261`。
+- 默认配置把本地体验数据保存在 `%LOCALAPPDATA%/F-AI Studio/source-data`。如需分镜视频导出，将 FFmpeg、ffprobe 加入 PATH。默认使用 libx264；使用支持 libopenh264 的构建时设置 `VIDEO_EXPORT_ENCODER=libopenh264`。
+- 构建原生安装包需要可验证来源的 Git 检出。请保留仓库的 `.git`，从该检出运行 `01-desktop-client/desktop/windows/Build-Installer.ps1`，构建参数见 `desktop/windows/README.md`。

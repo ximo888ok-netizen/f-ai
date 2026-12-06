@@ -172,13 +172,13 @@ export function bindAgentControls(view, ctx, callbacks) {
     retry.hidden = false;
     position();
   }
-  const ready = directory.ready.catch(showLoadError);
+  let ready = directory.ready.catch(showLoadError);
   retry.onclick = async () => {
     retry.disabled = true;
     note.textContent = '正在读取模型…';
-    try { await directory.refresh(true); }
-    catch (error) { showLoadError(error); }
-    finally { retry.disabled = false; }
+    ready = directory.refresh(true).catch(showLoadError);
+    await ready;
+    retry.disabled = false;
   };
   options.addEventListener('click', event => {
     const choice = event.target.closest('[data-model-id]');
@@ -199,7 +199,8 @@ export function bindAgentControls(view, ctx, callbacks) {
     if (index >= 0) callbacks.onRemove(index);
   });
   return {
-    ready,chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
+    get ready() { return ready; },
+    chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
     reset() { if (loaded) choose(models.find(m => m.preferred) ?? models[0]); },
     references(entries) {
       currentRefs = entries;

@@ -32,12 +32,12 @@ function viewUpdates(ctx) {
   const view={edits:()=>edits,notice};views.set(ctx.signal,view);return view;
 }
 
-export function onModelAdded(ctx, apply, locked = () => false) {
+export function onModelAdded(ctx, apply, locked = () => false, { initialize = false } = {}) {
   let version = 0;
   let fingerprint;
   const view=viewUpdates(ctx);
-  const reread = async (manual = false) => {
-    if (locked()) return false;
+  const reread = async (manual = false, opening = false) => {
+    if (!opening && locked()) return false;
     const request = ++version;
     const startEdits=view.edits();
     const directory = await ctx.api('/v1/models');
@@ -46,27 +46,35 @@ export function onModelAdded(ctx, apply, locked = () => false) {
     if (next === fingerprint) return true;
     const catalog = await ctx.api('/v1/plugins');
     if (!ctx.active() || request !== version) return true;
-    if (locked() || (manual ? view.edits()!==startEdits : view.edits()>0)) {view.notice('model-added');return false;}
+    if (!opening && (locked() || (manual ? view.edits()!==startEdits : view.edits()>0))) {view.notice('model-added');return false;}
     apply(directory.items, catalog);
     fingerprint = next;
     return true;
   };
-  modelReaders.set(ctx.signal, reread);
+  // The composer has no choices until the first read completes. Keep background
+  // refreshes behind that read, including on rapid focus changes and re-entry.
+  const ready = initialize ? reread(false, true) : Promise.resolve();
+  async function refresh(manual = false) {
+    await ready.catch(() => {});
+    return ctx.active() && reread(manual, initialize && fingerprint === undefined);
+  }
+  modelReaders.set(ctx.signal, refresh);
   // Separate browsers do not share BroadcastChannel. Refresh on return and while a picker stays visible.
   let reading = false;
   const check = async () => {
     if (reading || document.hidden || !ctx.active() || locked()) return;
     reading = true;
-    try { await reread(); } catch { /* Keep the current form on transient connectivity errors. */ }
+    try { await refresh(); } catch { /* Keep the current form on transient connectivity errors. */ }
     finally { reading = false; }
   };
   window.addEventListener('focus', check, {signal:ctx.signal});
   document.addEventListener('visibilitychange', check, {signal:ctx.signal});
   // The fingerprint represents choices actually applied to this form. A model
   // created between the page read and this initial read must still reach the UI.
-  void check();
+  if (!initialize) void check();
   const timer = setInterval(check, 45000);
   ctx.signal.addEventListener('abort', () => clearInterval(timer), {once:true});
+  return { ready, refresh };
 }
 // Keep identifiers, form values and reply contents out of the channel. Some POSTs
 // (searches, exports, OAuth handshakes and previews) don't change shared records.

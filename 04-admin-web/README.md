@@ -14,5 +14,5 @@ globalThis.__FAI_CONFIG__ = {
 ```
 
 ## 2. 部署
-- **Nginx 静态部署**：站点配置参考 `nginx.conf`（默认端口 `8080`，访问 `/merchant` 与 `/platform`）。
-- **Docker 独立启动**：`docker build -t fai-admin-web . && docker run -d -p 8080:8080 fai-admin-web`
+- **Nginx 静态部署**：把 nginx.conf 中的两个上游占位符替换为实际 URL，加载站点配置。默认端口为 8080，入口为 /merchant 与 /platform。
+- **Docker 独立启动**：`docker build -t fai-admin-web . && docker run -d -p 8080:8080 -e USER_API_UPSTREAM=https://user-api.example.com -e ADMIN_API_UPSTREAM=https://admin-api.example.com fai-admin-web`

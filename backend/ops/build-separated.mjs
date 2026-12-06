@@ -38,14 +38,14 @@ async function copyApiService(destDir, { includeMedia = true, docs = ['DEPLOYMEN
   }
 }
 
-function runtimeConfigScript(workbenchUrl = '') {
+function runtimeConfigScript(admin = false) {
   return `globalThis.__FAI_CONFIG__ = Object.assign({\n` +
     `  apiBaseUrl: '',\n` +
     `  adminApiBaseUrl: '',\n` +
-    `  workbenchUrl: ${JSON.stringify(workbenchUrl)},\n` +
+    `  workbenchUrl: ${admin ? "['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? location.protocol + '//' + location.hostname + '/' : ''" : "''"},\n` +
     `  merchantUrl: '',\n` +
     `  platformUrl: '',\n` +
-    `  authMode: 'cookie',\n` +
+    `  authMode: location.protocol === 'http:' ? 'bearer' : 'cookie',\n` +
     `}, globalThis.__FAI_CONFIG__ || {});\n`;
 }
 
@@ -72,14 +72,14 @@ export async function buildSeparatedBundle(targetDir) {
   await copyFileSafe(join(webSrcDir, 'ai.html'), join(pUserWeb, 'index.html'));
   await copyFileSafe(join(webSrcDir, 'native-glass-design.css'), join(pUserWeb, 'native-glass-design.css'));
   await copyPublicSubset(userWebPublicFiles, join(pUserWeb, 'studio'), ['ai.html']);
-  await writeFile(join(pUserWeb, 'studio', 'studio-config.js'), runtimeConfigScript(''), 'utf8');
+  await writeFile(join(pUserWeb, 'studio', 'studio-config.js'), runtimeConfigScript(), 'utf8');
   await writeFile(join(pUserWeb, 'nginx.conf'), userWebNginxConf(), 'utf8');
   await writeFile(join(pUserWeb, 'Dockerfile'), userWebDockerfile(), 'utf8');
   await writeFile(join(pUserWeb, 'README.md'), userWebReadme(), 'utf8');
 
   // 3. User Business API
   const pUserApi = join(out, '03-user-api');
-  await copyApiService(pUserApi, { includeMedia: true, docs: ['DEPLOYMENT.md'] });
+  await copyApiService(pUserApi, { includeMedia: true, docs: ['DEPLOYMENT.md', 'MODEL_API.md', 'model-providers.example.json'] });
   await writeFile(join(pUserApi, '.env.example'), userApiEnvExample(), 'utf8');
   await writeFile(join(pUserApi, 'Dockerfile'), userApiDockerfile(), 'utf8');
   const userStart = join(pUserApi, 'start.sh');
@@ -93,14 +93,14 @@ export async function buildSeparatedBundle(targetDir) {
   await copyFileSafe(join(webSrcDir, 'platform.html'), join(pAdminWeb, 'platform.html'));
   await writeFile(join(pAdminWeb, 'index.html'), '<!doctype html><meta http-equiv="refresh" content="0;url=/merchant">\n', 'utf8');
   await copyPublicSubset(adminWebPublicFiles, join(pAdminWeb, 'studio'), ['商家管理后台.html', 'platform.html']);
-  await writeFile(join(pAdminWeb, 'studio', 'studio-config.js'), runtimeConfigScript('https://app.example.com/'), 'utf8');
+  await writeFile(join(pAdminWeb, 'studio', 'studio-config.js'), runtimeConfigScript(true), 'utf8');
   await writeFile(join(pAdminWeb, 'nginx.conf'), adminWebNginxConf(), 'utf8');
   await writeFile(join(pAdminWeb, 'Dockerfile'), adminWebDockerfile(), 'utf8');
   await writeFile(join(pAdminWeb, 'README.md'), adminWebReadme(), 'utf8');
 
   // 5. Admin Central Backend (Auth, Workspaces, Credits, Merchant, Platform)
   const pAdminApi = join(out, '05-admin-api');
-  await copyApiService(pAdminApi, { includeMedia: false, docs: ['DEPLOYMENT.md', 'ADMIN_CONSOLE.md'] });
+  await copyApiService(pAdminApi, { includeMedia: false, docs: ['DEPLOYMENT.md', 'ADMIN_CONSOLE.md', 'AUTH.md'] });
   await writeFile(join(pAdminApi, '.env.example'), adminApiEnvExample(), 'utf8');
   await writeFile(join(pAdminApi, 'Dockerfile'), adminApiDockerfile(), 'utf8');
   const adminStart = join(pAdminApi, 'start.sh');

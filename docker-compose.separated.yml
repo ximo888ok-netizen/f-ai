@@ -1,10 +1,15 @@
+x-api-environment: &api-environment
+  DATABASE_URL: postgres://fai:${POSTGRES_PASSWORD:-change-me-in-prod}@postgres:5432/fai
+  WEB_ORIGINS: http://localhost,http://localhost:8080,http://127.0.0.1,http://127.0.0.1:8080
+  FAI_MERCHANT_MODEL_KEY: ${FAI_MERCHANT_MODEL_KEY:-}
+
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: fai
       POSTGRES_USER: fai
-      POSTGRES_PASSWORD: change-me-in-prod
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-in-prod}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -12,36 +17,62 @@ services:
       interval: 5s
       retries: 10
 
-  admin-api:
+  migrate:
     build: ./05-admin-api
-    environment:
-      DATABASE_URL: postgres://fai:change-me-in-prod@postgres:5432/fai
-      WEB_ORIGINS: http://localhost,http://localhost:8080
-      FAI_PLATFORM_OPERATOR_IDS: ""
+    command: ["node", "src/admin.js", "migrate"]
+    environment: *api-environment
     depends_on:
       postgres:
         condition: service_healthy
-    ports: ["8082:8082"]
+
+  admin-api:
+    build: ./05-admin-api
+    environment:
+      <<: *api-environment
+      FAI_PLATFORM_OPERATOR_IDS: ${FAI_PLATFORM_OPERATOR_IDS:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8082/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      retries: 25
+    ports: ["127.0.0.1:8082:8082"]
 
   user-api:
     build: ./03-user-api
     environment:
-      DATABASE_URL: postgres://fai:change-me-in-prod@postgres:5432/fai
-      WEB_ORIGINS: http://localhost,http://localhost:8080
+      <<: *api-environment
+      FAI_MODEL_SECRET_KEY: ${FAI_MODEL_SECRET_KEY:-}
+      MODEL_PROVIDERS_JSON: ${MODEL_PROVIDERS_JSON:-}
     depends_on:
-      postgres:
-        condition: service_healthy
-    ports: ["8081:8081"]
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      retries: 25
+    ports: ["127.0.0.1:8081:8081"]
 
   web-user:
     build: ./02-user-web
-    depends_on: [user-api, admin-api]
-    ports: ["80:80"]
+    depends_on: &apis-ready
+      user-api: {condition: service_healthy}
+      admin-api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/ready"]
+      interval: 3s
+      retries: 10
+    ports: ["127.0.0.1:80:80"]
 
   web-admin:
     build: ./04-admin-web
-    depends_on: [admin-api, user-api]
-    ports: ["8080:8080"]
+    depends_on: *apis-ready
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/ready"]
+      interval: 3s
+      retries: 10
+    ports: ["127.0.0.1:8080:8080"]
 
 volumes:
   pgdata:

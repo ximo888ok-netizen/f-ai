@@ -1,8 +1,8 @@
 globalThis.__FAI_CONFIG__ = Object.assign({
   apiBaseUrl: '',
   adminApiBaseUrl: '',
-  workbenchUrl: "",
+  workbenchUrl: '',
   merchantUrl: '',
   platformUrl: '',
-  authMode: 'cookie',
+  authMode: location.protocol === 'http:' ? 'bearer' : 'cookie',
 }, globalThis.__FAI_CONFIG__ || {});

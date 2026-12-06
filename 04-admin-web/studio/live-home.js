@@ -16,11 +16,13 @@ import { storyboards } from './live-storyboards.js';
 import { videoPromptPage } from './live-video-prompt.js';
 import { videoQuickPage } from './live-video-quick.js';
 import { videoDirectorPage } from './live-video-director.js';
+import { productVideoPage } from './live-product-video.js';
 import { mediaSkillButton } from './media-skill-call.js';
 
 const taskStates = { queued:'排队中', running:'执行中', succeeded:'已完成', failed:'失败', cancelled:'已取消' };
 const videoModes = [
-  ['prompt', 'desk/video', '提示词成片'],
+  ['workbench', 'desk/video', '商品视频工作台'],
+  ['prompt', 'desk/video/prompt', '提示词成片'],
   ['quick', 'desk/video/quick', '智能快创'],
   ['director', 'desk/video/director', '智能导演'],
 ];
@@ -42,7 +44,7 @@ function recentDrafts(drafts) {
 function videoDesk(ctx, plugin, wallet, render, planning, tasks) {
   const [mode, route] = videoModes.find(([id]) => id === ctx.args[1]) ?? videoModes[0];
   const tabs = generationModeTabs('视频生成模式', videoModes, mode);
-  const showWorkflow = !(mode === 'director' && ctx.args[2]);
+  const showWorkflow = mode !== 'workbench' && !(mode === 'director' && ctx.args[2]);
   const embedded = { ...ctx, html: body => {
     const modes = showWorkflow ? '<div class="video-mode-actions">' + tabs + mediaSkillButton('video') +
       '<a hidden data-video-skill-receipt>查看技能任务</a></div>' : tabs;
@@ -50,6 +52,10 @@ function videoDesk(ctx, plugin, wallet, render, planning, tasks) {
       '<div class="live-video-workflow">' + body + '</div></div>');
     if (showWorkflow) bindProductionGuide(document.querySelector('#main'));
   } };
+  if (mode === 'workbench') {
+    const localOnly=ctx.args[2]==='local';
+    return productVideoPage(embedded,localOnly?ctx.args[3]:ctx.args[2],{planner:planning,localOnly});
+  }
   if (mode === 'director') {
     const id = ctx.args[2];
     if (!id) return videoDirectorPage(embedded, plugin, wallet, planning, tasks, route + '/storyboards');

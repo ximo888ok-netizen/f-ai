@@ -11,8 +11,8 @@ globalThis.__FAI_CONFIG__ = {
   authMode: 'bearer', // 前后端分离域名时使用 bearer
 };
 ```
-（若采用同域 Nginx 反代，可留空两个 URL 并启用 `nginx.conf` 中的 `/v1/` 代理段落。）
+同域部署保留默认空 URL。容器已启用反代，在启动时传入两个 API 的上游地址即可。HTTP 本机联调用 bearer，HTTPS 默认使用 cookie。
 
 ## 2. 部署
-- **直接上传到 Nginx**：将本目录内容放到站点根目录，配置参考同目录 `nginx.conf`。
-- **Docker 独立启动**：`docker build -t fai-user-web . && docker run -d -p 80:80 fai-user-web`
+- **直接部署**：把 index.html、native-glass-design.css 和 studio 放在站点根目录。将 nginx.conf 中的两个上游占位符替换为实际 URL，加载站点配置。
+- **Docker 独立启动**：`docker build -t fai-user-web . && docker run -d -p 80:80 -e USER_API_UPSTREAM=https://user-api.example.com -e ADMIN_API_UPSTREAM=https://admin-api.example.com fai-user-web`

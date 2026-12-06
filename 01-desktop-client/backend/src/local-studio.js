@@ -42,6 +42,7 @@ try {
     : null;
   app = await buildApp({ ...dependencies, integrations: loadIntegrations(), videoDelivery: createVideoDelivery(),
     loopbackOnly: true, stateDir, desktopTrial: process.env.FAI_DESKTOP_TRIAL === '1', studioDynamicConfig,
+    serveStudio: process.env.FAI_SERVE_STUDIO ?? 'all',
     harnessPlugins: stateDir ? createHarnessPlugins({cli:process.env.FAI_HARNESS_CLI,directory:join(stateDir,'harness')}) : null });
   mark('backend-routes');
   const location = await app.listen({ host: '127.0.0.1', port });

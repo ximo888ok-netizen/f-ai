@@ -34,7 +34,7 @@ export async function create(ctx, args = ctx.args) {
   }
   const localTools={
     image:link('打开本地图片处理','media/images'),
-    video:link('打开视频分镜','media/storyboards')+link('视频导出','media/video'),
+    video:link('商品视频工作台','desk/video')+link('打开视频分镜','media/storyboards')+link('视频导出','media/video'),
     copywriting:link('平台文案校验','copy-review'),
     models:conversationLinks(),
   }[plugin.id] ?? '';

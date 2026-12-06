@@ -4,7 +4,7 @@ globalThis.sessionStorage?.removeItem('fai.live.session');
 export const workspaceKey = 'fai.live.workspace';
 const bearerKey = 'fai.bearer.token';
 
-const ADMIN_PREFIXES = ['/v1/auth/', '/v1/platform/', '/v1/merchant/', '/v1/admin/', '/v1/workspaces', '/v1/invitations', '/v1/workspace/database'];
+const ADMIN_PREFIXES = ['/v1/auth', '/v1/platform', '/v1/merchant', '/v1/admin', '/v1/workspaces', '/v1/invitations', '/v1/workspace/database', '/v1/projects', '/v1/agency', '/v1/diagnostics'];
 const TOKEN_ISSUE_PATHS = new Set(['/v1/auth/login', '/v1/auth/register', '/v1/auth/upgrade', '/v1/auth/desktop-trial']);
 
 export function studioConfig() {
@@ -33,7 +33,7 @@ export function resolveApiUrl(url) {
   if (!raw.startsWith('/v1/') && !raw.startsWith('/health') && !raw.startsWith('/ready')) return raw;
   const cfg = studioConfig();
   const path = splitPathAndQuery(raw);
-  const isAdminRoute = ADMIN_PREFIXES.some(p => path.startsWith(p));
+  const isAdminRoute = ADMIN_PREFIXES.some(prefix => path === prefix || path.startsWith(prefix + '/'));
   const base = String((isAdminRoute ? cfg.adminApiBaseUrl || cfg.apiBaseUrl : cfg.apiBaseUrl) || '').replace(/\/+$/, '');
   if (!base || base === globalThis.location?.origin) return raw;
   return base + raw;
@@ -45,14 +45,6 @@ export function isSplitOrigin(targetUrl = '/v1/auth/me') {
     try { return new URL(resolved).origin !== globalThis.location?.origin; } catch { return true; }
   }
   return studioConfig().authMode === 'bearer';
-}
-
-export function applyCrossAppLinks() {
-  if (typeof document === 'undefined') return;
-  const cfg = studioConfig();
-  if (cfg.workbenchUrl) document.querySelectorAll('a[href="/#home"]').forEach(a => { a.href = cfg.workbenchUrl; });
-  if (cfg.merchantUrl) document.querySelectorAll('a[href="/merchant"]').forEach(a => { a.href = cfg.merchantUrl; });
-  if (cfg.platformUrl) document.querySelectorAll('a[href="/platform"]').forEach(a => { a.href = cfg.platformUrl; });
 }
 
 export async function requestStudio(url, { accountId, workspaceId, method = 'GET', body, raw = false, signal } = {}) {

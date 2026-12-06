@@ -1,5 +1,14 @@
 import { action, date, h, heading, item, list, panel } from './live-ui.js';
 import { auditActions } from './admin-workspace.js';
+import { studioConfig } from './studio-session.js';
+
+export function applyCrossAppLinks() {
+  if (typeof document === 'undefined') return;
+  const cfg = studioConfig();
+  if (cfg.workbenchUrl) document.querySelectorAll('a[href="/#home"]').forEach(a => { a.href = cfg.workbenchUrl; });
+  if (cfg.merchantUrl) document.querySelectorAll('a[href="/merchant"]').forEach(a => { a.href = cfg.merchantUrl; });
+  if (cfg.platformUrl) document.querySelectorAll('a[href="/platform"]').forEach(a => { a.href = cfg.platformUrl; });
+}
 
 export const roleNames = { owner: '企业所有者', admin: '企业管理员', member: '普通成员' };
 const statusTone = { active: 'success', suspended: 'warning', pending: 'progress', reachable: 'success', failed: 'error' };

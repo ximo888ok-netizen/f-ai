@@ -107,6 +107,7 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   const team = entries.find(item => item.kind === 'team');
   const root = page.locator('.lib-directory');
   const grid = root.locator('.lib-records');
+  const cards = grid.locator('a.lib-record');
   const snap = async name => {
     if (process.env.FAI_LIBRARY_SCREENSHOTS) await page.screenshot({
       path: process.env.FAI_LIBRARY_SCREENSHOTS + '/' + name + '.png', animations:'disabled', timeout:60000,
@@ -120,13 +121,17 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   await page.goBack();
   await root.locator('.lib-record').first().waitFor();
   assert.equal(await root.locator('[data-lib-group=content]').count(),1);
-  assert.equal(await grid.getByRole('link').count(), entries.filter(item=>item.kind==='expert').length);
+  assert.equal(await cards.count(), entries.filter(item=>item.kind==='expert').length);
+  for (const item of entries.filter(item=>item.kind==='expert')) {
+    const record = grid.locator('.lib-record-wrap').filter({has: page.getByRole('heading',{name:item.name,exact:true})});
+    assert.equal(await record.getByRole('link',{name:'召唤对话',exact:true}).getAttribute('href'), '#chat/new/expert/' + encodeURIComponent(item.id));
+  }
   const asset = await page.request.get(new URL('/studio/assets/library-scenes.webp',page.url()).href);
   assert.ok(asset.ok());
   assert.match(asset.headers()['content-type'], /image\/webp/);
   await snap('experts-desktop');
   await root.getByRole('button',{name:'浏览内容创作'}).click();
-  assert.equal(await grid.getByRole('link').count(),1);
+  assert.equal(await cards.count(),1);
   await grid.getByRole('link',{name:/电商文案专家/}).click();
   await page.getByRole('heading',{name:expert.name,exact:true}).waitFor();
   await page.goBack();
@@ -137,7 +142,7 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   await root.getByRole('searchbox').fill('没有这个专家团');
   await root.getByText('没有符合条件的条目。').waitFor();
   await root.getByRole('button',{name:'重置筛选'}).click();
-  assert.equal(await grid.getByRole('link').count(),entries.filter(item=>item.kind==='expert').length);
+  assert.equal(await cards.count(),entries.filter(item=>item.kind==='expert').length);
 
   await root.locator('.lib-tabs').getByRole('link',{name:'技能',exact:true}).click();
   await grid.getByRole('heading',{name:skill.name,exact:true}).waitFor();
@@ -146,7 +151,7 @@ test('directory tabs, catalog filters, sorting and detail return work across the
     instructions:'核对用户提交的内容',skillAction:'copy-review',relatedIds:[]});
   await page.reload();
   await root.getByRole('button',{name:'自建技能',exact:true}).click();
-  assert.equal(await grid.getByRole('link').count(),1);
+  assert.equal(await cards.count(),1);
   await grid.getByRole('heading',{name:custom.name,exact:true}).waitFor();
   await root.getByRole('button',{name:'技能',exact:true}).click();
   await root.getByRole('button',{name:'最新',exact:true}).click();
@@ -154,7 +159,7 @@ test('directory tabs, catalog filters, sorting and detail return work across the
   await root.getByRole('button',{name:'最多关联',exact:true}).click();
   assert.notEqual(await grid.getByRole('heading').first().textContent(),custom.name);
   await root.getByRole('searchbox').fill('详情页术语');
-  assert.equal(await grid.getByRole('link').count(),1);
+  assert.equal(await cards.count(),1);
   await root.getByRole('searchbox').fill('');
   await root.locator('.lib-tabs').getByRole('link',{name:'连接器',exact:true}).click();
   await root.getByRole('heading',{name:'WebDAV 网盘'}).waitFor();

@@ -21,7 +21,7 @@ const segments = [
   ['workspace_copywriting_rules'], ['merchant_plugin_members'], ['merchant_connections'], ['merchant_models'], ['workspace_model_configs'],
   ['merchant_events',"workspace_id=$1 AND scope='workspace'"],
   ['image_platform_templates'], ['image_series_presets'], ['product_image_plans'], ['product_image_attempts'],
-  ['copywriting_drafts'],
+  ['copywriting_drafts'], ['product_video_storyboards'],
   ['agency_partners'], ['agency_rates'], ['agency_receipts'], ['agency_reversals'],
   ['sms_messages'],
   ['cs_shops'], ['cs_conversations'], ['cs_messages'],

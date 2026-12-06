@@ -1,13 +1,13 @@
 import { h, heading, link } from './live-ui.js';
-import { sectionTitle } from './merchant-ui.js';
+import { applyCrossAppLinks, sectionTitle } from './merchant-ui.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { mountStudioAuth } from './studio-auth.js';
 import { bindSectionMenu, bindSettingsDrawer, platformMenu } from './studio-menus.js';
 import { bindPageActions } from './studio-page-actions.js';
-import { applyCrossAppLinks, requestStudio } from './studio-session.js';
-applyCrossAppLinks();
+import { requestStudio } from './studio-session.js';
 import { mountPlatformPage, platformErrorMessage as errorMessage, platformLocation } from './platform-views.js';
 
+applyCrossAppLinks();
 const main = document.querySelector('#platformContent');
 const menu = document.querySelector('.platform-menu');
 const tabs = document.querySelector('#platformNav');

@@ -2,9 +2,10 @@
 import { readFile } from 'node:fs/promises';
 import { notFound } from './http.js';
 
-const styles = ['studio-menus.css', 'studio-design-tokens.css', 'studio-business-surfaces.css', 'studio-light-home.css', 'studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-shell.css',
+const styles = ['live-product-video.css', 'studio-menus.css', 'studio-design-tokens.css', 'studio-business-surfaces.css', 'studio-light-home.css', 'studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-shell.css',
   'studio-pro-content.css', 'studio-ui-foundation.css', 'studio-shell-feedback.css', 'native-glass-design.css', 'studio-optics.css', 'studio-admin.css', 'library-directory.css', 'knowledge-center.css', 'studio.css', 'creation.css', 'glass.css', 'themes.css', 'theme-palettes.css', 'components.css', 'live.css', 'merchant.css', 'live-depth.css', 'live-spatial.css', 'live-light.css', 'live-agent.css', 'liquid-glass.css', 'liquid-layout.css', 'studio-wallpaper.css', 'workbench-layout.css', 'image-generation/style.css', 'live-video-prompt.css', 'live-video-quick.css', 'live-video-director.css', 'studio-foundation.css', 'studio-entry.css', 'studio-workflows.css', 'dot-matrix-switch.css'];
-const scripts = ['studio-config.js', 'merchant-credential-dialog.js', 'merchant-member-picker.js','merchant-navigation.js','studio-feature-directory.js','live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
+const scripts = ['studio-config.js', 'live-product-shot-models.js', 'live-product-video-assets.js', 'live-product-video-draft.js', 'live-product-video-exchange.js',
+  'live-product-video.js', 'live-product-video-view.js', 'live-product-video-preview.js', 'merchant-credential-dialog.js', 'merchant-member-picker.js','merchant-navigation.js','studio-feature-directory.js','live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
   'studio-nav-labels.js', 'studio-menus.js', 'studio-page-actions.js', 'live-nav-index.js', 'live-task-create.js', 'live-task-details.js', 'live-task-records.js',
   ...['palette', 'matrix', 'audio', 'instance', 'interaction', 'shader', 'track', 'thumb', 'leds', 'mount'].map(name => 'dot-matrix/' + name + '.js'), 'studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'admin-forms.js', 'admin-layout.js', 'admin-data.js', 'studio-login-scene.js', 'library-directory.js', 'library-collections.js', 'knowledge-center.js', 'knowledge-forms.js', 'live-agent-integrations.js', 'live-commerce-sdk.js', 'studio-icons.js', 'studio-entry.js', 'studio-auth.js', 'studio-auth-challenges.js', 'studio-workflows.js', 'live-spatial.js', 'live-navigation.js', 'live-home.js', 'live-agent-home.js', 'live-agent-dialogue.js', 'live-agent-tools.js', 'live-agent-model.js', 'live-asset-preview.js', 'live-task-fields.js', 'live-catalog.js', 'studio-session.js', 'studio-appearance.js', 'studio-errors.js', 'live-ui.js', 'merchant.js', 'merchant-ui.js', 'merchant-team.js', 'merchant-projects.js', 'merchant-settings.js', 'themes.js', 'glass.js', 'theme-motion.js', 'live.js', 'live-workspace.js', 'live-tasks.js', 'live-customer.js', 'live-products.js', 'live-drafts.js', 'live-operations.js', 'operations-file.js', 'live-psd.js', 'live-connectors.js',
   'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-agent-controls.js',
@@ -70,6 +71,7 @@ function studioConnectionPolicy(...originLists) {
 
 export function registerStudio(app, packaged = false, desktop = false, { uiScope = 'all', dynamicConfig = null } = {}) {
   if (uiScope === 'none') return;
+  const userFiles = uiScope === 'user' ? new Set(userWebPublicFiles) : null;
   const cfgOrigins = [dynamicConfig?.apiBaseUrl, dynamicConfig?.adminApiBaseUrl].filter(Boolean).join(',');
   const connectPolicy = studioConnectionPolicy(process.env.STUDIO_ADMIN_CONNECT_ORIGINS, process.env.STUDIO_API_CONNECT_ORIGINS, cfgOrigins);
   const directory = new URL(packaged?'../public/':'../../前端设计审查/',import.meta.url);
@@ -101,7 +103,7 @@ export function registerStudio(app, packaged = false, desktop = false, { uiScope
   const resource = (prefix, fixedName) => async (request, reply) => {
     const name = fixedName ?? prefix + request.params.name;
     const type = types.get(name);
-    if (!type) throw notFound('Studio resource');
+    if (!type || (userFiles && !userFiles.has(name))) throw notFound('Studio resource');
     const bytes = await readFile(new URL(name, directory));
     return reply.header('cache-control', 'public, max-age=300').type(type).send(bytes);
   };

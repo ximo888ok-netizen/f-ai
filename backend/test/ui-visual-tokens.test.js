@@ -42,9 +42,9 @@ function palette(css, style, material) {
 }
 
 const combos = [
-  ['glass','white','#EDEFF2','#FFFFFF','#18202B','#1F5F8A','#1F5F8A'],
-  ['glass','gray','#272C33','#343B44','#F3F6FA','#8CB8DC','#8CB8DC'],
-  ['glass','dark','#0E1116','#1A1F27','#F2F5F9','#6FA8D6','#6FA8D6'],
+  ['glass','white','#F3F4F6','#FFFFFF','#18202B','#1F5F8A','#1F5F8A'],
+  ['glass','gray','#25272B','#33363C','#F3F6FA','#8CB8DC','#8CB8DC'],
+  ['glass','dark','#111214','#1C1E22','#F2F5F9','#6FA8D6','#6FA8D6'],
   ['pro','white','#F3F3F4','#FFFFFF','#17191D','#1F63D6','#17191D'],
   ['pro','gray','#26272A','#313236','#F3F3F3','#6AA8FF','#F3F3F3'],
   ['pro','dark','#121212','#1C1C1C','#F5F5F5','#4D9FFF','#F5F5F5'],

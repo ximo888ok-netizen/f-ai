@@ -124,6 +124,7 @@
 
 @media (max-width: 820px) {
   .platform-layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; min-height: 0; }
+  .platform-layout:has(.entry-split) { padding: 0; }
   .platform-menu { position: static; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line-1); grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px; }
   #platformContent { padding: 14px 12px 24px; }
   #platformPrimary { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -135,7 +136,8 @@
 @media (max-width: 480px) {
   .platform-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .platform-app .live-panel { padding: 14px; }
-  .platform-filter { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .platform-filter label:has([type="search"]) { grid-column: 1/-1; }
+  #platformContent .platform-filter { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #platformContent .platform-filter > label { max-width: none; }
+  #platformContent .platform-filter label:has([type="search"]) { grid-column: 1/-1; }
   .platform-tabs a { flex-basis: calc(50% - 4px); justify-content: center; }
 }
