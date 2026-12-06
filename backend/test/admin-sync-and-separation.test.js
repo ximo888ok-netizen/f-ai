@@ -8,7 +8,7 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { parse } from 'yaml';
 import { buildSeparatedBundle } from '../ops/build-separated.mjs';
-import { adminApiPath } from '../../前端设计审查/studio-api-routes.js';
+import { adminApiPath } from '../../前端设计审查/studio-session.js';
 import { migrate } from '../src/db.js';
 import { createProviders } from '../src/providers.js';
 import { createModelVault } from '../src/runtime-models.js';

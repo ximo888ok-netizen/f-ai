@@ -1,4 +1,4 @@
-import { adminApiPattern } from '../../前端设计审查/studio-api-routes.js';
+import { adminApiPattern } from '../../前端设计审查/studio-session.js';
 
 const publicScheme = `map "\${FAI_HTTPS_ONLY_PROXY}" $fai_public_scheme {
   default $scheme;
