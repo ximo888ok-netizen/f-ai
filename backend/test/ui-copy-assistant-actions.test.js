@@ -28,7 +28,7 @@ test('production desks have one brief and home runs media skills only through it
   assert.equal((await read('/v1/tasks')).items.length,0);
   for(const [route,selector] of [
     ['desk/image','.quick-image-form'],['desk/image/advanced','.quick-image-form'],['desk/image/agent','.quick-image-form'],
-    ['desk/video','.video-composer'],['desk/video/quick','.video-quick-form'],['desk/video/director','.video-quick-form']]){
+    ['desk/video/prompt','.video-composer'],['desk/video/quick','.video-quick-form'],['desk/video/director','.video-quick-form']]){
     const form=page.locator(selector);
     await open(route,form);
     assert.equal(await page.locator('#main [data-dual-prompt],#main [data-dual-next]').count(),0);

@@ -2,7 +2,7 @@ name: Backend full regression
 
 on:
   push:
-    branches: [main, feat/backend-native-streams, 'ci/backend-*', codex/f-ai-glass-integration]
+    branches: [main, feat/backend-native-streams, 'ci/backend-*', 'ci/studio-video-1206', codex/f-ai-glass-integration]
     paths:
       - 'backend/**'
       - '前端设计审查/**'
@@ -50,9 +50,9 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm install --prefix "$RUNNER_TEMP/browser-tools" --no-audit --no-fund --ignore-scripts playwright@1.62.1
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! test -r /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc; then
             sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends ffmpeg
+            sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
           fi
           google-chrome --version
           {
@@ -114,6 +114,7 @@ jobs:
       - name: Run every test and require zero skips
         env:
           TEST_GROUP: ${{ matrix.group }}
+          FAI_PRODUCT_VIDEO_EVIDENCE_DIR: ${{ runner.temp }}/product-video-evidence
         run: |
           if [[ "$TEST_GROUP" == core ]]; then python -I -B test/media-profile-preflight.py; fi
           selected=()
@@ -152,6 +153,14 @@ jobs:
             echo
             echo 'Browser requests use the application and database on this runner. Model outputs come from local fixtures.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Save rendered product video samples and delivery checks
+        if: matrix.database == 'PGlite' && matrix.group == 'core'
+        uses: actions/upload-artifact@v6
+        with:
+          name: product-video-samples-${{ github.sha }}
+          path: ${{ runner.temp }}/product-video-evidence/
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify a fresh source deployment and backup restore
         if: matrix.database == 'PostgreSQL' && matrix.group == 'core'
         run: |

@@ -276,10 +276,10 @@ test('video skills open in all three modes and the chat, keeping the native draf
   const dialog = page.getByRole('dialog',{name:'调用视频技能'});
   const call = page.getByRole('button',{name:'调用视频技能',exact:true});
   const before = await read('/v1/credits/wallet');
-  for (const [route, selector] of [['desk/video','[data-video-prompt]'], ['desk/video/quick','[data-video-quick]'], ['desk/video/director','[data-video-director]']]) {
+  for (const [route, selector] of [['desk/video/prompt','[data-video-prompt]'], ['desk/video/quick','[data-video-quick]'], ['desk/video/director','[data-video-director]']]) {
     const root=page.locator(selector);
     await open(route,root);
-    assert.deepEqual(await page.getByRole('navigation',{name:'视频生成模式'}).getByRole('link').allTextContents(), ['提示词成片','智能快创','智能导演']);
+    assert.deepEqual(await page.getByRole('navigation',{name:'视频生成模式'}).getByRole('link').allTextContents(), ['商品视频工作台','提示词成片','智能快创','智能导演']);
     const notes=root.locator('textarea[name=notes], textarea[name=prompt]');
     await notes.fill('保留脚本 '+route);
     if (route==='desk/video/quick') await root.locator('[data-video-quick-file]').setInputFiles({
@@ -341,7 +341,7 @@ test('media video actions exercise prompt popovers and each staged video submiss
     await panel.waitFor();
     return panel;
   };
-  await open('desk/video');
+  await open('desk/video/prompt');
   try {
     await prompt.waitFor();
   } catch (error) {
@@ -410,9 +410,9 @@ test('media video actions exercise prompt popovers and each staged video submiss
   const directTask = await direct.json();
   assert.equal((await read(taskRoot + '/' + directTask.id)).state, 'succeeded');
 
-  await open('desk/video', prompt);
+  await open('desk/video/prompt', prompt);
   await act('media.video.prompt.recent-task', page.locator(`.video-side a[href="#tasks/${directTask.id}"]`), get(taskRoot + '/' + directTask.id));
-  await open('desk/video', prompt);
+  await open('desk/video/prompt', prompt);
   await act('media.video.prompt.switch-plan', page.locator('[data-video-mode=plan]'));
   await act('media.video.prompt.switch-direct', page.locator('[data-video-mode=direct]'));
   assert.equal(await page.locator('[data-video-mode=direct]').getAttribute('aria-pressed'), 'true');

@@ -1,0 +1,50 @@
+name: Product video workflow
+on:
+  push:
+    branches: ['ci/video-storyboard-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: product-video-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  video:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install test dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright@1.62.1
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk
+          echo "FAI_TEST_FFMPEG_PATH=$(command -v ffmpeg)" >> "$GITHUB_ENV"
+          echo "FAI_TEST_FFPROBE_PATH=$(command -v ffprobe)" >> "$GITHUB_ENV"
+          echo "FAI_TEST_PLAYWRIGHT_PATH=$RUNNER_TEMP/browser/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Exercise the contract, editor, paid-task fixtures and real MP4 delivery
+        env:
+          FAI_PRODUCT_VIDEO_EVIDENCE_DIR: ${{ runner.temp }}/product-video-evidence
+        run: |
+          set -eo pipefail
+          node --test --test-concurrency=1 --test-reporter=tap test/product-shot-model-inputs.test.js \
+            test/product-storyboards.test.js test/product-storyboard-renderer.test.js \
+            test/product-video-draft.test.js test/product-video-workbench-browser.test.js test/ui-media-product-shot-tasks.test.js | tee "$RUNNER_TEMP/video.tap"
+          grep -q '^# skipped 0$' "$RUNNER_TEMP/video.tap"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: product-video-check-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/video.tap
+            ${{ runner.temp }}/product-video-evidence/
+          retention-days: 14

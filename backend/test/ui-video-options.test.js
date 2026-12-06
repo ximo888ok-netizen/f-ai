@@ -16,7 +16,7 @@ test('native video controls submit the selected options through the task API', {
   const { page, open, read, headers, app, act } = await createStudioFixture(t, { configureProviders: p => installModels(p, [definition]) });
   t.mock.method(globalThis, 'fetch', async () => Response.json({ url: 'https://media.example.test/unit.mp4' }));
   const form = page.locator('[data-form=video-prompt]');
-  await open('desk/video', form);
+  await open('desk/video/prompt', form);
   assert.deepEqual((await read('/v1/models')).items.find(m => m.id === definition.id).videoOptions, definition.videoOptions);
   const escape = () => page.keyboard.press('Escape');
   const pop = key => form.locator('[popovertarget=video-' + key + ']').click();
@@ -52,7 +52,7 @@ test('native video controls submit the selected options through the task API', {
     options: { durationSeconds: 24, resolution: '1080p', generateAudio: false } });
   const task = await response.json();
   await page.waitForURL(url => url.hash === '#tasks/' + task.id);
-  await open('desk/video', form);
+  await open('desk/video/prompt', form);
   await pop('ratio');
   await check('resolution', '1080p');
   await escape();

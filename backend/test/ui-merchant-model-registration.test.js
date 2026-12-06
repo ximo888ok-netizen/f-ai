@@ -16,7 +16,7 @@ const cases = [
   ['speech', 'openai-speech', '商户语音'],
 ];
 const memberForms = {
-  image:['desk/image/advanced','.quick-image-form'], video:['desk/video','[data-form=video-prompt]'],
+  image:['desk/image/advanced','.quick-image-form'], video:['desk/video/prompt','[data-form=video-prompt]'],
   embedding:['create/models/model.embed','[data-form=task]'], rerank:['create/models/model.rerank','[data-form=task]'],
   transcription:['create/models/model.transcribe','[data-form=task]'], speech:['create/models/model.speech','[data-form=task]'],
 };

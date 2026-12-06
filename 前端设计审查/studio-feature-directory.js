@@ -14,7 +14,7 @@ register('personal',null,'内容由当前账号查看。',[
 register('workspace-config','features','管理功能组策略与试用范围；具体操作依当前账号授权。',[
   ['home','工作台'],['desk','生产工作台'],['create','创作台'],['manager','工作区功能状态'],
   ['desk/image','快速生图','image','image.main-image'],['desk/image/advanced','高级生图','image','image.main-image'],
-  ['desk/image/agent','Agent 生图','image'],['desk/video','提示词成片','video'],['desk/video/quick','智能快创','video','video.from-image'],
+  ['desk/image/agent','Agent 生图','image'],['desk/video','商品视频工作台','video'],['desk/video/prompt','提示词成片','video'],['desk/video/quick','智能快创','video','video.from-image'],
   ['desk/video/director','智能导演','video'],['desk/operations','运营工作台','operations'],
   ['desk/copywriting','电商文案','copywriting'],['desk/customer-service','客服工作台','customer-service'],
   ['create/image','图片创作','image'],['create/video','视频创作','video'],['create/copywriting','文案创作','copywriting'],
