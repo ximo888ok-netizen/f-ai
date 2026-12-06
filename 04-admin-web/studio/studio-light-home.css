@@ -7,8 +7,10 @@
 .app-shell .titlebar { border-bottom: 1px solid var(--line-1); }
 .app-shell .sidebar { border-right: 1px solid var(--line-1); }
 .app-shell :is(.titlebar, .sidebar)::after { content: none; }
-.titlebar .brand-mark { gap: 8px; }
-.titlebar .brand-mark span { color: var(--ink-1); font: 600 15px/20px var(--font-display); }
+.sidebar-brand { display: flex; align-items: center; padding: 2px 2px 10px; }
+.sidebar-brand .brand-mark { width: 100%; gap: 9px; padding: 6px 10px; border-radius: 9px; }
+.sidebar-brand .brand-orb { width: 24px; height: 24px; }
+.sidebar-brand .brand-mark span { color: var(--ink-1); font: 600 15px/20px var(--font-display); letter-spacing: -0.01em; }
 .titlebar #studioMenu { background: transparent; border-color: transparent; box-shadow: none; }
 .titlebar #studioMenu:hover { background: var(--surface-sunken); }
 .app-shell .sidebar { padding: 12px 10px 9px; }
@@ -156,14 +158,26 @@
 
 /* Native refraction belongs to the single composer face. Popovers remain top-layer surfaces. */
 #studio #main #chatStage form.agent-composer {
-  --pro-r-composer: var(--r-composer);
+  --pro-r-composer: 20px;
   padding: 0 !important;
-  border-radius: calc(var(--r-composer, 14px) + 2px);
-  background: color-mix(in srgb, var(--ink-1) 4.5%, var(--surface-card));
-  border: 1px solid var(--line-1);
-  box-shadow: var(--elev-2);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ink-1) 5.5%, var(--surface-card));
+  border: 1px solid color-mix(in srgb, var(--ink-1) 10%, var(--line-1));
+  box-shadow: 0 4px 18px rgba(15, 23, 42, .05);
+}
+:root[data-material="gray"] #studio #main #chatStage form.agent-composer {
+  background: color-mix(in srgb, #000000 18%, var(--surface-card));
+  border-color: rgba(255, 255, 255, .09);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, .24);
+}
+:root[data-material="dark"] #studio #main #chatStage form.agent-composer {
+  background: color-mix(in srgb, #000000 28%, var(--surface-card));
+  border-color: rgba(255, 255, 255, .10);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .34);
 }
 #studio #main #chatStage form.agent-composer > .glow-body {
+  position: relative;
+  z-index: 3;
   min-height: 0;
   margin: -1px -1px 0;
   padding: 15px 16px 11px;
@@ -171,8 +185,13 @@
   gap: 8px;
   background: var(--surface-card);
   border: 1px solid var(--line-1);
-  border-radius: calc(var(--r-composer, 14px) + 2px);
-  box-shadow: var(--elev-1);
+  border-radius: 19px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+}
+:root[data-material="gray"] #studio #main #chatStage form.agent-composer > .glow-body,
+:root[data-material="dark"] #studio #main #chatStage form.agent-composer > .glow-body {
+  border-color: rgba(255, 255, 255, .11);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .24);
 }
 :root[data-style="glass"] #studio #main #chatStage form.agent-composer > .glow-body {
   background: var(--studio-float-fill);
@@ -208,8 +227,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  padding: 6px 14px 7px;
-  min-height: 36px;
+  padding: 8px 14px 9px;
+  min-height: 40px;
+  border-radius: 0 0 19px 19px;
   background: transparent;
 }
 #chatStage .composer-tray-item {

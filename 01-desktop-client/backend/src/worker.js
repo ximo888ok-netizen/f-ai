@@ -119,10 +119,18 @@ async function providerPayload(db, identityDb, task, capability, shops) {
   };
 }
 
-export async function workOnce({ db, providers, shops, videoArchive, identityDb = db, shortTasksOnly = false, logger }) {
+export async function workOnce({ db, providers, shops, videoArchive, identityDb = db, shortTasksOnly = false, logger, workerActivity, workerPaused }) {
+  if (workerPaused?.()) return false;
   const task = await claim(db, providers, shortTasksOnly);
   if (!task) return false;
   if (task.expired) return true;
+  workerActivity?.(true);
+  try {
+    return await executeClaimedTask({ db, providers, shops, videoArchive, identityDb, logger }, task);
+  } finally { workerActivity?.(false); }
+}
+
+async function executeClaimedTask({ db, providers, shops, videoArchive, identityDb, logger }, task) {
   const capability = catalog.get(task.capability_id);
   // A provider job already accepted upstream can still be polled to settle its result.
   let provider;
@@ -242,6 +250,7 @@ function pollDatabase(dependencies,logger,processDatabase,interval) {
 
 export function startWorker(dependencies, logger) {
   const stopTasks = pollDatabase(dependencies,logger,async db => {
+    if (dependencies.workerPaused?.()) return;
     const scoped = { ...dependencies, db, logger };
     if (scoped.tasksOnly) return workOnce(scoped);
     const schedule = dispatchSchedule(scoped);

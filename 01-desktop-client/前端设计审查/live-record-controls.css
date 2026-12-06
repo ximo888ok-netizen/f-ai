@@ -26,18 +26,52 @@
 [data-rail-items] .record-compact .record-info { min-width:0; }
 [data-rail-items] .record-group { flex-wrap:nowrap;gap:2px;margin-top:6px;padding:2px 4px;border-radius:var(--r-control,9px); }
 [data-rail-items] .record-group:hover { background:var(--surface-hover,var(--surface-sunken)); }
-#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *) { background:transparent;border:0;box-shadow:none;min-height:26px;padding:2px 6px;border-radius:6px;color:var(--ink-2,var(--sub)); }
-#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *):hover { background:var(--surface-sunken);color:var(--ink-1,var(--ink)); }
+#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *, .rail-menu *, .rail-action, .wb-rail-thread) { background:transparent;border:0;box-shadow:none;min-height:26px;padding:2px 6px;border-radius:6px;color:var(--ink-2,var(--sub)); }
+#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *, .rail-menu *, .rail-action, .wb-rail-thread):hover { background:var(--surface-sunken);color:var(--ink-1,var(--ink)); }
 #appSidebar [data-rail-items] > .record-group { margin-top:10px; }
 #appSidebar [data-rail-items] .live-notice { padding:4px 10px;margin:0;font-size:12px;color:var(--ink-3,var(--sub));background:transparent;border:0; }
 @media (hover:hover) and (pointer:fine) {
-  #appSidebar [data-rail-items] :is(.record-line,.record-group) :is(.record-menu,a[title="新建任务"]) { opacity:0;transition:opacity 140ms ease; }
-  #appSidebar [data-rail-items] :is(.record-line,.record-group):is(:hover,:focus-within,:has(.record-menu[open])) :is(.record-menu,a[title="新建任务"]) { opacity:1; }
+  #appSidebar [data-rail-items] .rail-action {opacity:0;transition:opacity 120ms ease}
+  #appSidebar [data-rail-items] :is(.record-line,.record-group):is(:hover,:focus-within,:has(.rail-menu:popover-open)) .rail-action {opacity:1}
+  #appSidebar .rail-thread-row:is(:hover,:focus-within,:has(.rail-menu:popover-open)) .wb-rail-time {visibility:hidden}
+  #appSidebar .rail-thread-row:has(>.wb-rail-time):not(:hover,:focus-within,:has(.rail-menu:popover-open)) .wb-rail-thread-title {margin-inline-end:28px}
+}
+#appSidebar [data-rail-items] :is(.record-line,.record-group):has(.rail-menu:popover-open) {background:var(--surface-hover)}
+#appSidebar [data-rail-items] .rail-action {
+  display:grid;place-items:center;flex:0 0 26px;width:26px;height:26px;min-height:26px;padding:0;
+  border:0;border-radius:6px;background:transparent;box-shadow:none;color:var(--ink-2);cursor:pointer;
+}
+#appSidebar [data-rail-items] .rail-action:is(:hover,:focus-visible),#appSidebar [data-rail-items] .rail-menu-trigger:has(+.rail-menu:popover-open) {
+  background:var(--surface-sunken);color:var(--ink-1);
+}
+#appSidebar [data-rail-items] .rail-action .studio-icon,.rail-menu .studio-icon {width:16px;height:16px;flex:none}
+#appSidebar [data-rail-items] .rail-menu {
+  position:fixed;inset:auto;margin:0;width:max-content;min-width:164px;max-width:calc(100vw - 24px);
+  padding:5px;overflow:auto;overscroll-behavior:contain;color:var(--ink-1);background:var(--surface-float);
+  border:1px solid var(--line-1);border-radius:10px;box-shadow:0 6px 22px rgb(15 23 42 / .14);
+}
+#appSidebar [data-rail-items] .rail-menu:is(:not(:popover-open),:not([data-positioned])) {visibility:hidden}
+#appSidebar [data-rail-items] .rail-menu :is(button,a) {
+  display:flex;align-items:center;gap:9px;width:100%;min-height:33px;padding:5px 8px;background:transparent;
+  border:0;border-radius:6px;color:inherit;box-shadow:none;text-decoration:none;text-align:start;
+  font:inherit;font-size:13px;font-weight:500;cursor:pointer;
+}
+#appSidebar [data-rail-items] .rail-menu :is(button,a):not(:disabled):is(:hover,:focus-visible) {background:var(--surface-hover)}
+#appSidebar [data-rail-items] .rail-menu [data-danger] {color:var(--danger)}
+#appSidebar [data-rail-items] .rail-menu button:disabled {opacity:.5;cursor:default}
+#appSidebar [data-rail-items] .rail-menu hr {margin:4px;border:0;border-top:1px solid var(--line-soft)}
+#appSidebar .rail-thread-row {position:relative;gap:0;min-height:34px;padding-block:0}
+#appSidebar .rail-thread-row[data-active=true] {background:var(--surface-hover)}
+#appSidebar [data-rail-items] .rail-thread-row .wb-rail-thread {
+  flex:1;min-width:0;min-height:34px;padding:5px 0;background:transparent;box-shadow:none;
+}
+#appSidebar .rail-thread-row>.wb-rail-time {position:absolute;inset-inline-end:8px;pointer-events:none}
+@media (hover:none), (pointer:coarse) {
+  #appSidebar .rail-thread-row>.wb-rail-time {display:none}
 }
 [data-rail-items] .record-group>button:first-child,[data-rail-items] .record-group>a:first-child {flex:1;text-align:start;overflow-wrap:anywhere;}
 [data-rail-items] [data-group-tasks] { padding-left:10px;margin-left:6px;border-left:1px solid var(--line); }
 [data-rail-items] .record-menu[open]>div {position:static;min-width:98px;}
-[data-rail-items] .record-line:has(.record-menu[open]),[data-rail-items] .record-group:has(.record-menu[open]) { flex-wrap:wrap; }
 .record-folder [data-folder-items] { display:grid;gap:6px;max-height:55vh;overflow:auto; }
 .record-folder [data-folder-items]>button { text-align:start; }
 [data-schedule-batch] .record-actions,[data-record-toolbar] .record-actions {padding-block:8px;}

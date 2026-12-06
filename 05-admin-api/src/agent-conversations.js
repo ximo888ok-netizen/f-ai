@@ -217,7 +217,9 @@ function fitMemory({ scope, content }, available) {
 export async function withAgentMemory(db, context, messages) {
   // Even a one-character entry uses over 20 characters once serialized with its scope.
   const memories = await rows(db, `SELECT scope, left(content, $4) AS content FROM memory_items WHERE workspace_id = $1
-    AND ((scope = 'personal' AND account_id = $2) OR (scope = 'enterprise' AND $3::boolean))
+    AND ((scope = 'personal' AND account_id = $2 AND NOT EXISTS (
+      SELECT 1 FROM account_settings WHERE workspace_id=$1 AND account_id=$2 AND preferences->>'cloudMemory'='false'
+    )) OR (scope = 'enterprise' AND $3::boolean))
     ORDER BY created_at DESC, id LIMIT 200`, [...owner(context), context.kind === 'enterprise', memoryChars]);
   const entries = [];
   let available = memoryChars - 2;

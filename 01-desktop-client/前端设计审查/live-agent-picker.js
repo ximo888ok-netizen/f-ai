@@ -109,7 +109,13 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
     if (target.hasAttribute('data-context-pick')) return browse('images','素材库图片',{});
     if (target.hasAttribute('data-context-upload') || target.hasAttribute('data-context-text')) {
       panel.hidePopover();
-      (target.hasAttribute('data-context-upload') ? file : local).click();
+      const image=target.hasAttribute('data-context-upload');
+      if(!ctx.taskInputFolder || !window.showOpenFilePicker){(image?file:local).click();return;}
+      const accept=image?{'image/png':['.png'],'image/jpeg':['.jpg','.jpeg']}:
+        {'text/plain':['.txt','.md','.csv'],'application/pdf':['.pdf'],'application/octet-stream':['.docx','.xlsx']};
+      window.showOpenFilePicker({startIn:ctx.taskInputFolder,multiple:false,types:[{description:image?'图片':'文档',accept}]})
+        .then(async([handle])=>{const selected=await handle.getFile();if(ctx.active())await (image?onUpload:onText)(selected);})
+        .catch(error=>{if(ctx.active() && error.name!=='AbortError')ctx.notify(describeError(error),'error');});
       return;
     }
     const entry = entries[Number(target.dataset.entry)];

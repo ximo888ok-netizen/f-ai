@@ -155,6 +155,26 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   const summary = (await app.inject({ method: 'GET', url: '/v1/cs/summary', headers: h })).json();
   assert.ok(summary.knowledgeCount >= 1);
 
+  const scope = [s.workspaces[0].id, pddCs.id, dyShop.id];
+  await db.query(`INSERT INTO cs_conversations(id, workspace_id, shop_id, platform, customer_uid,
+    conversation_key, unread_count, handoff_active)
+    SELECT gen_random_uuid(), $1, shop.id, shop.platform, n::text, n::text, 2, true
+    FROM cs_shops shop CROSS JOIN LATERAL generate_series(1, CASE WHEN shop.id = $2 THEN 105 ELSE 1 END) n
+    WHERE shop.id IN ($2, $3)`, scope);
+  await db.query(`INSERT INTO cs_tickets(workspace_id, shop_id, customer_uid, issue, status)
+    SELECT $1, shop.id, n::text, 'summary fixture', CASE WHEN n > 22 THEN 'closed' ELSE 'open' END
+    FROM cs_shops shop CROSS JOIN LATERAL generate_series(1, CASE WHEN shop.id = $2 THEN 25 ELSE 1 END) n
+    WHERE shop.id IN ($2, $3)`, scope);
+  const totals = async query => {
+    const result = await app.inject({ method: 'GET', url: '/v1/cs/summary' + query, headers: h });
+    assert.equal(result.statusCode, 200, result.body);
+    const { sessions, unread, activeHandoffs, openTickets } = result.json();
+    return { sessions, unread, activeHandoffs, openTickets };
+  };
+  assert.deepEqual(await totals(''), { sessions: 106, unread: 212, activeHandoffs: 106, openTickets: 23 });
+  assert.deepEqual(await totals('?shopId=' + pddCs.id), { sessions: 105, unread: 210, activeHandoffs: 105, openTickets: 22 });
+
+
   // 5. Command Deck strict platform isolation
   const deckPdd = (await app.inject({ method: 'GET', url: '/v1/ops/deck?platform=pdd', headers: h })).json();
   const deckDy = (await app.inject({ method: 'GET', url: '/v1/ops/deck?platform=douyin', headers: h })).json();

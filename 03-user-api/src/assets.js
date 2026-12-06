@@ -4,7 +4,7 @@ import { row, rows } from './db.js';
 import { assetDownload } from './contracts.js';
 import { storyboardSourcesAvailable } from './asset-provenance.js';
 import { checkImageInputs, needsImageReview } from './image-preflight.js';
-import { registerGeneratedAssets } from './generated-assets.js';
+import { generatedContent, registerGeneratedAssets } from './generated-assets.js';
 import { ApiError, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 
 const tags = ['Assets'];
@@ -119,7 +119,7 @@ export function registerAssets(app, db) {
       'x-content-sha256':{type:'string',pattern:'^[a-f0-9]{64}$',description:'SHA-256 digest of the downloaded bytes'},
     })},
   }, async (request, reply) => {
-    const asset = await row(db, `SELECT media_type,data FROM assets WHERE workspace_id=$1 AND account_id=$2
+    const asset = await row(db, request.mobileSession ? generatedContent : `SELECT media_type,data FROM assets WHERE workspace_id=$1 AND account_id=$2
       AND id=$3 AND NOT rights_restricted AND ${storyboardSourcesAvailable('assets')}`, [request.context.workspaceId, request.context.accountId, request.params.id]);
     if (!asset) throw notFound('Asset');
     const bytes = Buffer.from(asset.data);

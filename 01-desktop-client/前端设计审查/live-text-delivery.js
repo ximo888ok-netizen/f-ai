@@ -1,4 +1,5 @@
 import { action, field, form, h, input, link, select, textarea } from './live-ui.js';
+import { saveTaskOutput } from './studio-general-device.js';
 
 export function downloadContent(name, text, type='text/plain;charset=utf-8') {
   const url=URL.createObjectURL(new Blob([text],{type}));
@@ -14,7 +15,9 @@ export function textDelivery(text, name, bases) {
 }
 export function bindTextDelivery(ctx,id) {
   ctx.click('text-download',()=>{const node=document.querySelector('[data-form="text-delivery"],[data-text-delivery]');
-    downloadContent('任务修订稿-'+id+'.txt',node.querySelector('[name=content]').value);});
+    const name='任务修订稿-'+id+'.txt',text=node.querySelector('[name=content]').value;
+    if(ctx.taskOutputFolder)return saveTaskOutput(ctx,ctx.taskOutputFolder,name,()=>new Blob([text],{type:'text/plain;charset=utf-8'}));
+    downloadContent(name,text);});
   ctx.submit('text-delivery',async data=>{
     const base=data.get('baseId');
     const doc=await ctx.api('/v1/knowledge/bases/'+encodeURIComponent(base)+'/documents',{method:'POST',body:{name:data.get('name'),content:data.get('content')}});

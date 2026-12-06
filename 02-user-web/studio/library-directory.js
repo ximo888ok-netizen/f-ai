@@ -6,7 +6,13 @@ import { mediaSkillRoute, mediaSkillTypes } from './studio-sections.js';
 import { skillStateLabel } from './media-skill-desk.js';
 import { describeError } from './studio-errors.js';
 
-const sections = { experts:['专家','members'], skills:['技能','capabilities'], connections:['连接器','connections'] };
+const sections = {
+  experts: ['专家', 'members'],
+  skills: ['技能', 'capabilities'],
+  connections: ['连接器', 'connections'],
+  catalog: ['插件市场', 'data'],
+  workbenches: ['工作台市场', 'desk'],
+};
 const sorts = [['default','综合'], ['links','最多关联'], ['recent','最新']];
 const choice = (key,value,label) => '<button type="button" data-lib-' + key + '="' + h(value) + '">' + h(label) + '</button>';
 const link = (route,label) => '<a href="#' + h(route) + '">' + h(label) + '</a>';
@@ -54,7 +60,7 @@ function catalogCard(entry) {
 
 function actions(ctx, skills) {
   const label = skills ? '技能' : '专家';
-  const links = [link('capabilities/favorites','我的收藏'),link('capabilities/catalog','插件市场'),link('capabilities/harness','Harness 插件')];
+  const links = [link('capabilities/favorites','我的收藏'),link('capabilities/harness','Harness 插件')];
   if(skills) links.unshift(link('capabilities/markets','技能套件与来源'));
   if (skills) links.unshift(link('copy-review','平台文案校验'));
   if (ctx.manager) {
@@ -70,7 +76,7 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
   const skills = tab === 'skills', label = skills ? '技能' : '专家';
   const types = skills ? Object.entries(mediaSkillTypes) : [];
   const directories = types.map(([kind]) => ctx.api('/v1/media-skills/' + kind));
-  const [entries, catalogs] = await Promise.all([ctx.all('/v1/library'), Promise.allSettled(directories)]);
+  const [entries, catalogs,{preferences}] = await Promise.all([ctx.all('/v1/library'), Promise.allSettled(directories),ctx.api('/v1/settings')]);
   const records = directoryRecords(entries);
   const notices = [];
   for (const [i, catalog] of catalogs.entries()) {
@@ -95,7 +101,7 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
     '<div class="lib-top">' + libraryTabs(tab) + '<div class="lib-tools"><label class="lib-search">' + icon('search') +
     '<input type="search" maxlength="100" aria-label="搜索' + label + '" placeholder="搜索' + label + '" value="' +
     h(state.query) + '"></label><a class="smallbtn" href="#capabilities/'+(skills?'installed':'mine')+'">'+(skills?'已安装技能':'我的专家')+'</a>' + actions(ctx,skills) + '</div></div>' +
-    (skills ? featuredSkills(records) : '<div class="lib-features" role="group" aria-label="主题分类"></div>') +
+    (preferences.recommendLibrary===false?'':skills ? featuredSkills(records) : '<div class="lib-features" role="group" aria-label="主题分类"></div>') +
     '<div class="lib-catalog-top"><div class="lib-kinds" role="group" aria-label="条目类型">' +
     kinds.map(([id,title]) => choice('kind',id,title)).join('') + '</div><div class="lib-sorts" role="group" aria-label="排序">' +
     sorts.map(([id,title]) => choice('sort',id,title)).join('') + '</div></div>' +
@@ -110,7 +116,7 @@ export async function libraryDirectory(ctx, tab, initialQuery = '') {
   bindPopover(root.querySelector('[popovertarget]'),menu,{end:true,signal:ctx.signal});
   let featuredKind;
   function update() {
-    if (!skills && state.kind !== featuredKind) {
+    if (!skills && preferences.recommendLibrary!==false && state.kind !== featuredKind) {
       const pool = records.filter(entry => entry.kind === state.kind);
       root.querySelector('.lib-features').innerHTML = collections.map(group => featureCard(group,pool)).join('');
       featuredKind = state.kind;

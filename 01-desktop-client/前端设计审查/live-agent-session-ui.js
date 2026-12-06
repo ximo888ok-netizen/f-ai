@@ -1,5 +1,6 @@
 import { studioIcon } from './studio-icons.js';
 import { bindPopover } from './live-popover.js';
+import { bindConversationSearch } from './live-agent-search.js';
 
 export const modes={act:'默认执行',plan:'先做计划',ask:'仅问答'};
 const permLabels={confirm:'操作需确认',auto:'允许完全访问',read:'仅只读模式'};
@@ -38,6 +39,7 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
   permPanel.addEventListener('toggle',()=>{permTrigger.dataset.open=String(permPanel.matches(':popover-open'));},{signal:ctx.signal});
   let permState='confirm';
   function applyPermission(next){
+    if(prefs.agentDecision==='read')next='read';
     permState=Object.hasOwn(permLabels,next)?next:'confirm';
     permTrigger.dataset.level=permState;
     permTrigger.querySelector('.studio-icon').outerHTML=studioIcon(permState==='auto'?'shieldAlert':'shield');
@@ -66,7 +68,7 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
   voice.onclick=()=>{
     if(!rec){ctx.go('create/models/model.voice-turn');return;}
     if(recognition){recognition.stop();return;}
-    const next=new rec();recognition=next;next.lang='zh-CN';
+    const next=new rec();recognition=next;next.lang=prefs.locale??'zh-CN';
     next.onstart=()=>{composer.dataset.recording='true';voice.innerHTML=studioIcon('waveform');voice.setAttribute('aria-pressed','true');voice.setAttribute('aria-label','结束录音');status.textContent='正在听写…';};
     next.onresult=e=>{
       if(!ctx.active())return;
@@ -82,33 +84,23 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
   ctx.signal.addEventListener('abort',()=>recognition?.abort(),{once:true});
   view.addEventListener('keydown',e=>{if(rec && e.ctrlKey && e.key.toLowerCase()==='d'){e.preventDefault();voice.click();}});
   const tools=view.querySelector('.agent-thread-tools');
-  tools.insertAdjacentHTML('beforeend','<button type="button" class="plain" data-find>查找</button>'+
-    (assistant?'<a class="plain" href="#chat">普通对话</a>':'<a class="plain" href="#chat/assistant">工作区助理</a>'));
-  view.querySelector('.agent-heading').insertAdjacentHTML('afterend','<section class="agent-find" aria-label="会话内查找" hidden>'+
-    '<input type="search" aria-label="搜索本次会话" placeholder="搜索本次会话"><small role="status"></small>'+
-    '<button class="plain" type="button" data-prev>上一条</button><button class="plain" type="button" data-next>下一条</button>'+
-    '<button class="plain" type="button" data-end>关闭</button></section>');
-  const find=view.querySelector('.agent-find'),query=find.querySelector('input'),button=tools.querySelector('[data-find]');
-  let found=[],index=0;
-  function locate(){
-    log.querySelector('.agent-hit')?.classList.remove('agent-hit');
-    const current=found[index];current?.classList.add('agent-hit');current?.scrollIntoView({block:'nearest'});
-    find.querySelector('small').textContent=query.value.trim()?(current?(index+1)+' / '+found.length:'没有匹配的消息'):'';
+  tools.insertAdjacentHTML('beforeend',assistant?
+    '<button type="button" class="plain" data-find>对话内搜索</button><a class="plain" href="#chat">普通对话</a>':
+    '<a class="plain" href="#chat/assistant">工作区助理</a>');
+  const findButton=tools.querySelector('[data-find]');
+  let closeSearch;
+  if(findButton){
+    const findArea=document.createElement('div');
+    view.querySelector('.agent-heading').after(findArea);
+    closeSearch=bindConversationSearch(ctx,findArea,log,findButton);
   }
-  function search(){const term=query.value.trim().toLocaleLowerCase();index=0;
-    found=term?[...log.querySelectorAll('.agent-message-body')].filter(node=>node.textContent.toLocaleLowerCase().includes(term)):[];locate();}
-  function close(){find.hidden=true;query.value='';search();}
-  button.onclick=()=>{find.hidden=false;query.focus();search();};
-  find.querySelector('[data-end]').onclick=()=>{close();button.focus();};
-  query.oninput=search;
-  find.onclick=e=>{if(found.length && e.target.matches('[data-next],[data-prev]')){
-    index=(index+(e.target.hasAttribute('data-next')?1:found.length-1))%found.length;locate();
-  }};
-  find.onkeydown=e=>{if(e.key==='Escape'){close();button.focus();}};
   return {mode,permission,undo(draft,edited){original=draft;enhanced=edited;before.hidden=false;},
-    reset(thread){clearUndo();close();const last=thread.messages.findLast(m=>m.role==='user')?.content;
+    reset(thread){clearUndo();closeSearch?.();const last=thread.messages.findLast(m=>m.role==='user')?.content;
       mode.value=last?.mode ?? 'act';permission.value=last?.permission ?? 'confirm';},
-    sync(active,locked){button.hidden=!active;voice.disabled=locked;mode.disabled=locked;permission.disabled=locked;before.hidden=original===undefined || input.value!==enhanced;},
+    sync(active,locked){if(findButton)findButton.hidden=!active;voice.disabled=locked;mode.disabled=locked;permission.disabled=locked;
+      if(prefs.agentDecision==='read')applyPermission('read');
+      permFull.disabled=permRead.disabled=prefs.agentDecision==='read';
+      before.hidden=original===undefined || input.value!==enhanced;},
   };
 }
 

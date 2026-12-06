@@ -1,5 +1,6 @@
 import { action, date, field, form, h, input, item, link, list, notice, panel, path, select } from './live-ui.js';
 import { checkbox, bindPreferenceForms, diagnosticPanel, bindDiagnostic } from './live-settings-tools.js';
+import { settingsScope } from './live-settings-directory.js';
 
 const tabs=(key,items,current)=>'<nav class="live-row" aria-label="分类">'+items.map(([id,title])=>
   '<a class="smallbtn" href="#settings/'+key+'/'+id+'"'+(id===current?' aria-current="page"':'')+'>'+h(title)+'</a>').join('')+'</nav>';
@@ -55,9 +56,10 @@ async function security(ctx,tab){
           records.push(...result.items);
           const last=records.at(-1);
           if(last)cursor='&beforeAt='+path(last.occurredAt)+'&beforeId='+path(last.id);
-          document.querySelector('[data-audit-list]').innerHTML=list(records,r=>item(r.action,r.actorName+' · '+date(r.occurredAt)),'暂无审计事件。');
-          document.querySelector('[data-audit-more]').hidden=!result.hasMore;
-          document.querySelector('[data-audit-export]').hidden=!records.length;
+          const scope=settingsScope();
+          scope.querySelector('[data-audit-list]').innerHTML=list(records,r=>item(r.action,r.actorName+' · '+date(r.occurredAt)),'暂无审计事件。');
+          scope.querySelector('[data-audit-more]').hidden=!result.hasMore;
+          scope.querySelector('[data-audit-export]').hidden=!records.length;
         };
         ctx.click('audit-more',read);
         ctx.click('audit-export',()=>download('工作区审计.json',JSON.stringify(records,null,2)));
@@ -87,7 +89,7 @@ async function dataImport(ctx,tab){
     field('文本或 Markdown 文件',input('source','type="file" required accept=".txt,.md,.markdown,text/plain,text/markdown"'))+
     '<output data-import-info role="status"></output><button class="primary" type="submit" disabled>确认导入</button></form>'),
     bind(){
-      const form=document.querySelector('[data-form=import-document]'),info=form.querySelector('output');
+      const form=settingsScope().querySelector('[data-form=import-document]'),info=form.querySelector('output');
       form.elements.source.onchange=()=>{
         const f=form.elements.source.files[0];
         const valid=f&&f.size<=800000&&/\.(txt|md|markdown)$/i.test(f.name);
@@ -124,7 +126,7 @@ async function about(ctx){
       action('操作指南','open-guide'))+'<output data-version-result role="status"></output><article data-guide-content hidden></article>'),
     bind(){
       ctx.click('open-guide',async()=>{
-        const host=document.querySelector('[data-guide-content]');
+        const host=settingsScope().querySelector('[data-guide-content]');
         if(!host.hidden){host.hidden=true;return;}
         if(!host.textContent){
           const response=await ctx.api(guide.url,{raw:true,auth:false});
@@ -133,7 +135,7 @@ async function about(ctx){
         host.hidden=false;
       });
       ctx.click('check-version',async()=>{
-      const output=document.querySelector('[data-version-result]');output.textContent='正在查询发布记录…';
+      const output=settingsScope().querySelector('[data-version-result]');output.textContent='正在查询发布记录…';
       try {
         const result=await ctx.api('/v1/help/releases');
         if(ctx.active())output.textContent=result.latest?(result.updateAvailable?'发现新版本 v'+result.latest+'，可前往发布页下载。':'当前版本已包含最新公开发布 v'+result.latest+'。'):'发布源暂无可核对的版本。';

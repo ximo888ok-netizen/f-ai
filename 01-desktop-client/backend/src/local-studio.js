@@ -1,4 +1,6 @@
 import { mkdir } from 'node:fs/promises';
+import { createInterface } from 'node:readline';
+import { startTaskFileArchive } from './desktop-task-files.js';
 import { isAbsolute, join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from './app.js';
@@ -51,13 +53,25 @@ try {
     harnessPlugins: stateDir ? createHarnessPlugins({cli:process.env.FAI_HARNESS_CLI,directory:join(stateDir,'harness')}) : null });
   mark('backend-routes');
   const location = await app.listen({ host: '127.0.0.1', port });
+  if (stateDir && process.env.FAI_WORKER_PAUSED !== undefined) {
+    let paused = process.env.FAI_WORKER_PAUSED === '1';
+    const commands = createInterface({ input: process.stdin });
+    commands.on('line', line => {
+      if (line === 'worker-pause') paused = true;
+      if (line === 'worker-resume') paused = false;
+    });
+    dependencies.workerPaused = () => paused;
+    dependencies.workerActivity = busy => console.log('Studio worker ' + (busy ? 'busy' : 'idle'));
+  }
   const stopWorker = startWorker(dependencies, app.log);
+  const stopArchive = stateDir && !process.env.FAI_USER_API_URL ?
+    startTaskFileArchive(db,stateDir,dependencies.workerPaused,app.log) : null;
   let closing = false;
   async function shutdown() {
     if (closing) return;
     closing = true;
     process.stdin.pause();
-    await Promise.all([app.close(), stopWorker()]);
+    await Promise.all([app.close(), stopWorker(), stopArchive?.()]);
     await db.close();
   }
   process.once('SIGINT', shutdown);

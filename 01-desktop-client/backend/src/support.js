@@ -3,14 +3,26 @@ import { createHash, randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { capabilityId } from './catalog.js';
 import { registerReleaseCheck } from './version-help.js';
+import { generalPreferences } from './general-preferences.js';
 import { registerMemoryChanges } from './memory-changes.js';
+import { auditWorkspaceResource } from './merchant-audit.js';
+import { fileRulePattern } from './agent-file-policy.js';
 import { ApiError, array, bool, choice, integer, invalid, notFound, object, page, paginate, requireEnterprise, requireManager, route, text, uuid } from './http.js';
 
 const notificationTags = ['Notifications'];
 const settingsTags = ['Settings'];
 const memoryTags = ['Memory'];
 const notificationId = { type: 'string', pattern: '^[1-9][0-9]{0,17}$' };
+const agentPreferences = {
+  agentTeamMode:choice('enabled','disabled'), agentEconomy:bool, agentCrossSearch:bool,
+  agentDecision:choice('confirm','read'), agentInjectionGuard:bool, agentSensitiveGuard:bool,
+  agentWebdavAccess:bool, agentFeishuAccess:bool, agentPageNavigation:bool, agentBrowserControl:bool, agentDesktopControl:bool,
+  agentAutoBackup:bool, agentBackupTotalMiB:integer(1,10240), agentBackupFileMiB:integer(1,10),
+  agentFileRules:array(object({pattern:{type:'string',pattern:fileRulePattern,maxLength:101},access:choice('deny','allow')}),50),
+};
 const preferenceSchema = object({
+  ...generalPreferences,
+  ...agentPreferences,
   theme: choice('system', 'light', 'dark'),
   studioTheme: choice('glass', 'paper', 'jade', 'noir', 'tide', 'rose', 'amber'),
   studioMotion: choice('on', 'off'),
@@ -21,8 +33,11 @@ const preferenceSchema = object({
   chatSendBehavior: choice('queue','interrupt'), chatDetail: choice('compact','detailed'),
   chatStarters: bool, chatFollowups: bool, userNickname: text(80,0), assistantNickname: text(80,0),
   replyStyle: choice('default','professional','friendly','direct','creative','practical','witty','coaching'),
-  standingInstructions: text(1500,0), auxiliaryModelId: text(128,0), cloudMemory:bool, chatSkillShortcuts:bool,
+  standingInstructions: text(1500,0), assistantPersona:text(1500,0), localMemoryEnabled:bool,
+  auxiliaryModelId: text(128,0), cloudMemory:bool, chatSkillShortcuts:bool,
   onboardingStep: integer(0, 6),
+  sidebarMenu: object({ primary: array(text(40, 1), 12), more: array(text(40, 1), 12) }, ['primary', 'more']),
+  favoriteInspirations: { ...array(text(80, 1), 200), uniqueItems: true },
   doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool, syncAgentConversations: bool,
 }, []);
 
@@ -68,14 +83,36 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
 
   route(app, 'PATCH', '/v1/settings', {
     tags: settingsTags, summary: 'Persist validated member preferences', body: preferenceSchema,
-  }, async request => row(db, [
+    querystring:object({fileRulesRevision:integer(0,2147483646)},[]),
+  }, async request => db.transaction(async tx=>{
+    const key=[request.context.workspaceId,request.context.accountId];
+    let patch=request.body;
+    if(request.body.agentFileRules){
+      const patterns=request.body.agentFileRules.map(rule=>rule.pattern.trim().toLowerCase());
+      if(patterns.includes('') || new Set(patterns).size!==patterns.length)throw invalid('文件名规则必须非空且唯一。');
+      await tx.query("INSERT INTO account_settings(workspace_id,account_id,preferences) VALUES($1,$2,'{}') ON CONFLICT DO NOTHING",key);
+      const current=await row(tx,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2 FOR UPDATE',key);
+      const revision=current.preferences.agentFileRulesRevision??0;
+      if(request.query.fileRulesRevision!=null && revision!==request.query.fileRulesRevision)throw new ApiError(409,'AGENT_FILE_RULES_CHANGED','规则已在其他窗口更新。请重新打开文件安全后再修改。');
+      patch={...patch,agentFileRulesRevision:revision+1};
+    }
+    const result=await row(tx, [
     'INSERT INTO account_settings (workspace_id, account_id, preferences) VALUES ($1, $2, $3)',
     'ON CONFLICT (workspace_id, account_id) DO UPDATE SET preferences = account_settings.preferences || EXCLUDED.preferences',
     'RETURNING preferences',
-  ].join(' '), [request.context.workspaceId, request.context.accountId, request.body]));
+    ].join(' '), [...key,patch]);
+    const changed=Object.keys(request.body).filter(key=>Object.hasOwn(agentPreferences,key));
+    if(changed.length)await auditWorkspaceResource(tx,request,'agent.settings.updated',request.context.accountId,{fields:changed});
+    return result;
+  }));
 
   const scopeSchema = choice('personal', 'enterprise');
   registerMemoryChanges(app, db);
+  route(app,'DELETE','/v1/memory/personal/all',{tags:memoryTags,summary:'Clear your personal memories in this workspace'},async (request,reply)=>{
+    await db.query("DELETE FROM memory_items WHERE workspace_id=$1 AND account_id=$2 AND scope='personal'",
+      [request.context.workspaceId,request.context.accountId]);
+    reply.code(204).send();
+  });
   const memoryFields = 'id, content, scope, revision, created_at AS "createdAt"';
   route(app, 'GET', '/v1/memory', {
     tags: memoryTags, summary: 'Read personal or enterprise memory in the current workspace',
@@ -114,9 +151,10 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
           return existing;
         }
       }
-      if(request.body.requestId && scope==='personal'){
+      if(request.body.requestId){
         const settings=await row(tx,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',[workspaceId,accountId]);
-        if(settings?.preferences.cloudMemory===false)throw new ApiError(403,'MEMORY_DISABLED','助理保存个人记忆已在设置中关闭');
+        if(settings?.preferences.agentDecision==='read')throw new ApiError(403,'AGENT_READ_ONLY','智能体只读模式禁止保存记忆。');
+        if(scope==='personal' && settings?.preferences.cloudMemory===false)throw new ApiError(403,'MEMORY_DISABLED','助理保存个人记忆已在设置中关闭');
       }
       const saved=await row(tx,'INSERT INTO memory_items (id,workspace_id,account_id,scope,content) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING RETURNING '+memoryFields,
         [id,workspaceId,accountId,scope,content.trim()]);

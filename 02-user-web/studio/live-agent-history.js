@@ -136,6 +136,15 @@ function styleAssistantActions(tools,history){
 }
 
 export function bindAgentHistory(ctx,view,{store,thread,entries,select,refresh,reset,busy,remember,assistant}){
+  if(!assistant){
+    document.addEventListener('studio-rail-conversation',({detail})=>{
+      const current=thread();
+      if(current.id===detail.id)detail.current={thread:current,busy:busy()};
+    },{signal:ctx.signal});
+    document.addEventListener('studio-rail-conversations-updated',()=>{
+      void refresh().catch(error=>{if(ctx.active())ctx.notify(describeError(error),'error');});
+    },{signal:ctx.signal});
+  }
   const syncProject=bindProjectChoice(ctx,view,{thread,store,busy,refresh});
   const tools=view.querySelector('.agent-thread-tools');
   const trigger=document.createElement('button');

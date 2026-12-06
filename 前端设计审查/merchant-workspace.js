@@ -14,16 +14,21 @@ function show(ctx, title, body, tools = action('重新读取', 'workspace-refres
   ctx.click('workspace-refresh', () => ctx.reload());
 }
 
+function commerceUnavailable(error) {
+  if (['PLUGIN_DISABLED', 'FEATURE_NOT_AVAILABLE'].includes(error.code)) return 'AI 客服功能当前未开放。';
+  if (error.status === 403) return '当前账号无权读取。';
+  return '暂时无法读取，请重新读取。';
+}
+
 export async function overviewPage(ctx) {
   const signals = [
     ['商品草稿', 'draft-reviews', '/v1/merchant/draft-reviews?status=pending&limit=1', '有待审核的草稿', '暂无待审草稿'],
     ['定时任务', 'schedules/failed', '/v1/merchant/schedules?state=failed&limit=1', '有派发失败记录', '暂无派发失败记录'],
     ['成员反馈', 'feedback/pending', '/v1/merchant/feedback?state=pending&limit=1', '有待回复的反馈', '暂无待回复反馈'],
   ];
-  const [data, csRes, sumRes, results] = await Promise.all([
+  const [data, [csRes, sumRes], results] = await Promise.all([
     workspaceData(ctx, 'overview'),
-    ctx.api('/v1/cs/shops').catch(() => null),
-    ctx.api('/v1/cs/summary').catch(() => null),
+    Promise.allSettled(['/v1/cs/shops', '/v1/cs/summary'].map(endpoint => ctx.api(endpoint))),
     Promise.allSettled(signals.map(([, , endpoint]) => ctx.api(endpoint))),
   ]);
   if (!ctx.active()) return;
@@ -32,15 +37,20 @@ export async function overviewPage(ctx) {
     const status = result.status === 'fulfilled' ? (result.value.items.length ? ready : empty) : '暂时无法读取';
     return item(title, status, link('查看' + title, route));
   });
-  const shops = csRes?.items || [];
+  const shops = csRes.status === 'fulfilled' ? csRes.value.items : [];
   const countPlat = p => shops.filter(s => s.platform === p).length;
   const logged = shops.filter(s => s.status === 'logged_in').length;
+  const summary = sumRes.status === 'fulfilled' ? sumRes.value : null;
   const csOpsPanel = panel('三平台店铺与 AI 客服/运营', grid(
-    item('三平台已接入店铺', `共 ${shops.length} 家（已登录 ${logged}） · 拼多多 ${countPlat('pdd')} / 抖店 ${countPlat('douyin')} / 千牛 ${countPlat('qianniu')}`, link('三平台店铺', 'shops')),
-    item('AI 客服实时接待', `待人工 ${sumRes?.activeHandoffs ?? 0} · 未读 ${sumRes?.unread ?? 0} · 工单 ${sumRes?.openTickets ?? 0} · 知识 ${sumRes?.knowledgeCount ?? 0}`, link('客服工作台', 'customer/live')),
+    item('三平台已接入店铺', csRes.status === 'fulfilled' ?
+      `共 ${shops.length} 家（已登录 ${logged}） · 拼多多 ${countPlat('pdd')} / 抖店 ${countPlat('douyin')} / 千牛 ${countPlat('qianniu')}` :
+      commerceUnavailable(csRes.reason), link('三平台店铺', 'shops')),
+    item('AI 客服实时接待', summary ?
+      `待人工 ${summary.activeHandoffs} · 未读 ${summary.unread} · 开放工单 ${summary.openTickets} · 知识 ${summary.knowledgeCount}` :
+      commerceUnavailable(sumRes.reason), link('客服工作台', 'customer/live')),
     item('AI 运营工作台', '分平台指挥台、评价回评与活动报名。', link('运营指挥台', 'commerce/deck') + ' ' + link('评价回评', 'commerce/reviews')),
   ));
-  show(ctx, merchantLabels.overview, panel('需要跟进', grid(...followUp)) + csOpsPanel + overviewView(data), '');
+  show(ctx, merchantLabels.overview, panel('需要跟进', grid(...followUp)) + csOpsPanel + overviewView(data));
   ctx.click('admin-action', () => ctx.reload());
 }
 

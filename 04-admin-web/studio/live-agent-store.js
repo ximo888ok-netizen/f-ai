@@ -75,7 +75,8 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
   }
   function saveTab(thread){
     if(!remember || !session)return;
-    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
+    thread.updatedAt=new Date().toISOString();
+    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),updatedAt:thread.updatedAt,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
     session.setItem(tabKey(thread.id),JSON.stringify(thread));
     const list=read(indexKey,[]).filter(item=>item.id!==thread.id);
     if(thread.messages.length || thread.input)list.unshift(entry);

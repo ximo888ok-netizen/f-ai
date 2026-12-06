@@ -1,0 +1,76 @@
+.agent-panel-project {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  color: var(--ink);
+}
+.agent-panel-project-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agent-panel-project-actions:empty,
+.agent-panel-project-note:empty,
+.agent-panel-project-body:empty { display: none; }
+.agent-panel-project-note {
+  margin: 0;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.agent-panel-project-branch > summary,
+.agent-panel-project-file,
+.agent-panel-project-change {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.agent-panel-project-branch > summary { list-style: none; cursor: pointer; }
+.agent-panel-project-branch > summary::-webkit-details-marker { display: none; }
+.agent-panel-project-branch > summary svg,
+.agent-panel-project-file svg { width: 15px; height: 15px; flex: none; color: var(--sub); }
+.agent-panel-project-branch[open] > summary svg:first-child { transform: rotate(90deg); }
+.agent-panel-project-children { margin-inline-start: 15px; border-inline-start: 1px solid var(--line); }
+.agent-panel-project-file {
+  width: 100%;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  text-decoration: none;
+}
+.agent-panel-project-file:hover,
+.agent-panel-project-branch > summary:hover { background: var(--surface-hover, var(--tab)); }
+.agent-panel-project-change { border-block-end: 1px solid var(--line-soft, var(--line)); }
+.agent-panel-project-change code { flex: none; width: 2ch; color: var(--accent); white-space: pre; }
+.agent-panel-project-preview,
+.agent-panel-project-artifacts {
+  min-width: 0;
+  border-top: 1px solid var(--line-soft, var(--line));
+  padding-top: 10px;
+}
+.agent-panel-project-preview > header { justify-content: space-between; overflow-wrap: anywhere; }
+.agent-panel-project-artifacts h3 { margin: 0 0 6px; font-size: 13px; }
+.agent-panel-project-preview img { display: block; max-width: 100%; max-height: 420px; margin: 8px auto; object-fit: contain; }
+.agent-panel-project-patch { margin-top: 9px; }
+.agent-panel-project-patch summary { cursor: pointer; padding-block: 4px; }
+.agent-panel-project :is(.agent-panel-project-preview, .agent-panel-project-patch) pre {
+  max-height: 47vh;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 9px;
+  border-radius: 7px;
+  background: var(--surface-sunken, var(--tab));
+  font-size: .8rem;
+  line-height: 1.5;
+}

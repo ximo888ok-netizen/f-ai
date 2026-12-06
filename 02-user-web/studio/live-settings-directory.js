@@ -8,9 +8,9 @@ const groups=[
     ['credits','套餐与积分','余额 额度 消耗 流水 明细','wallet'],
     ['appearance','外观','材质 主题 浅色 深色','palette'],
     ['shortcuts','快捷键','绑定 命令 键盘','keyboard'],
-    ['personalization','个性化','称呼 风格 指令 推荐','sparkles'],
   ]],
   ['功能',[
+    ['personalization','个性化','称呼 风格 指令 推荐 人设 长期记忆','sparkles'],
     ['memory','记忆与进化','个人记忆 对话同步 技能','book'],
     ['agent','智能体','工具 权限 专家 模型','cpu'],
     ['models','模型','API 供应商 密钥 测试','capabilities'],
@@ -30,7 +30,7 @@ const groups=[
   ]],
 ];
 const descriptions={
-  general:'管理工作区通知、对话记录及阅读字号。',
+  general:'调整工作台、设备运行和通知偏好。',
   conversation:'选择助理接收新消息和展示执行过程的方式。',
   profile:'查看登录身份，管理昵称与工作区账户。',
   personalization:'为此工作区的对话设置称呼、回复风格与长期指令。',
@@ -46,8 +46,8 @@ export function settingsFrame(key,content) {
   }
   const activeGroup=groups.find(([,pages])=>pages.some(([id])=>id===key));
   const title=activeGroup[1].find(([id])=>id===key)[1];
-  const nav=groups.map(([group,pages],index)=>'<section class="settings-nav-group" aria-labelledby="settings-group-'+index+'">'+
-    '<h3 id="settings-group-'+index+'">'+h(group)+'</h3>'+pages.map(([id,name,keywords,glyph])=>
+  const nav=groups.map(([group,pages])=>'<section class="settings-nav-group" aria-label="'+h(group)+'">'+
+    (group==='帮助'?'':'<h3>'+h(group)+'</h3>')+pages.map(([id,name,keywords,glyph])=>
       '<a href="#settings/'+id+'" data-keywords="'+h(group+' '+name+' '+keywords)+'"'+(id===key?' aria-current="page"':'')+'>'+
       studioIcon(glyph)+'<span>'+h(name)+'</span></a>').join('')+'</section>').join('');
   const leadingHeading='<section class="card live-panel"><h2>'+h(title)+'</h2>';
@@ -62,10 +62,13 @@ export function settingsFrame(key,content) {
     (descriptions[key]?'<p>'+h(descriptions[key])+'</p>':'')+'</div>'+body+'</section></div>';
 }
 
+export const settingsScope = () => document.querySelector('#wbSettingsDialog[open]') ?? document;
+
 export function bindDirectory() {
-  const rail=document.querySelector('.settings-rail'), input=rail.querySelector('[data-settings-search]');
-  const toggle=rail.querySelector('.settings-directory-toggle'), nav=rail.querySelector('nav');
-  const entries=[...nav.querySelectorAll('a')],title=document.querySelector('#settings-page-title');
+  const scope = settingsScope();
+  const rail = scope.querySelector('.settings-rail'), input = rail.querySelector('[data-settings-search]');
+  const toggle = rail.querySelector('.settings-directory-toggle'), nav = rail.querySelector('nav');
+  const entries = [...nav.querySelectorAll('a')], title = scope.querySelector('#settings-page-title');
   const revealCurrent=()=>{
     const current=nav.querySelector('[aria-current=page]:not([hidden])');
     if(!current||!nav.isConnected||!nav.clientHeight)return;
@@ -95,8 +98,8 @@ export function bindDirectory() {
   });
   rail.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||e.isComposing)return;
-    if(input.value){input.value='';filter();input.focus();}
-    else if(rail.hasAttribute('data-directory-open'))setOpen(false,true);
+    if(input.value){e.preventDefault();input.value='';filter();input.focus();}
+    else if(rail.hasAttribute('data-directory-open')){e.preventDefault();setOpen(false,true);}
   });
   nav.addEventListener('click',e=>{
     const a=e.target.closest('a');

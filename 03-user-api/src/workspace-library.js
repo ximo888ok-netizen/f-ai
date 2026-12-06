@@ -109,6 +109,39 @@ async function setState(tx, request, entry, enabled) {
   return updated;
 }
 
+async function installSkill(tx,request,skill,entries) {
+  if(entries.filter(e=>!e.builtin).length>=limit)throw conflict('Workspace library is full');
+  const values=validateDefinition('skill',skill,entries);
+  const saved=await row(tx,`INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action,created_by)
+    VALUES($1,$2,'skill',$3,$4,$5,$6,$7,$8) RETURNING ${columns}`,[request.context.workspaceId,randomUUID(),...values,request.context.accountId]);
+  entries.push(saved);
+  await auditWorkspaceResource(tx,request,'library-entry.created',saved.id,{kind:'skill',revision:saved.revision});
+  return saved;
+}
+
+// Called while the source import holds the workspace lock. Only declarations supplied by the manager
+// making this request are eligible. An independently edited entry retains its user's changes.
+export async function syncSourceSkills(tx,request,source,definitions) {
+  const {workspaceId:workspace,accountId}=request.context;
+  const p=(await row(tx,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',[workspace,accountId]))?.preferences;
+  if(!p?.autoInstallSkills && !p?.autoUpdateSkills)return;
+  const entries=await libraryEntries(tx,workspace);
+  const bindings=await rows(tx,'SELECT entry_id,installed_revision FROM workspace_skill_source_installs WHERE workspace_id=$1 AND source_id=$2',[workspace,source]);
+  for(const skill of definitions) {
+    const entry=entries.find(e=>e.kind==='skill' && e.name.toLowerCase()===skill.name.toLowerCase());
+    if(!entry && p.autoInstallSkills) {
+      const saved=await installSkill(tx,request,{...skill,relatedIds:[],skillAction:'model-chat'},entries);
+      await tx.query('INSERT INTO workspace_skill_source_installs VALUES ($1,$2,$3,$4)',[workspace,source,saved.id,saved.revision]);
+    } else if(entry && p.autoUpdateSkills && bindings.some(b=>b.entry_id===entry.id && b.installed_revision===entry.revision) &&
+      (entry.instructions!==skill.instructions || entry.description!==skill.description)) {
+      await tx.query('UPDATE workspace_library_entries SET description=$3,instructions=$4,revision=revision+1,updated_at=now() WHERE workspace_id=$1 AND id=$2',
+        [workspace,entry.id,skill.description,skill.instructions]);
+      await tx.query('UPDATE workspace_skill_source_installs SET installed_revision=$3 WHERE workspace_id=$1 AND entry_id=$2',[workspace,entry.id,entry.revision+1]);
+      await auditWorkspaceResource(tx,request,'library-entry.updated',entry.id,{kind:'skill',revision:entry.revision+1});
+    }
+  }
+}
+
 export function registerWorkspaceLibrary(app, db) {
   const packageOptions={tags,manager:true,accountRateLimit:20,body:object({format:choice('markdown','zip'),dataBase64:text(349528)})};
   route(app,'POST',root+'/import/preview',{...packageOptions,summary:'Inspect skill definitions before importing'},request=>({
@@ -119,13 +152,7 @@ export function registerWorkspaceLibrary(app, db) {
     const items=await updateLibrary(db,request.context.workspaceId,async(tx,entries)=>{
       if(entries.length+definitions.length>limit+builtinEntries.length)throw conflict('Workspace library is full');
       const created=[];
-      for(const skill of definitions){
-        const values=validateDefinition('skill',skill,entries);
-        const saved=await row(tx,`INSERT INTO workspace_library_entries(workspace_id,id,kind,name,description,instructions,related_ids,skill_action,created_by)
-          VALUES($1,$2,'skill',$3,$4,$5,$6,$7,$8) RETURNING ${columns}`,[request.context.workspaceId,randomUUID(),...values,request.context.accountId]);
-        entries.push(saved);created.push(saved);
-        await auditWorkspaceResource(tx,request,'library-entry.created',saved.id,{kind:'skill',revision:saved.revision});
-      }
+      for(const skill of definitions)created.push(await installSkill(tx,request,skill,entries));
       return created;
     });
     reply.code(201);return {items};

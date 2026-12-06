@@ -4,3 +4,7 @@
 /user-api.env
 /separated-models.env
 /01-desktop-client/desktop-config.json
+node_modules/
+/dist-separated/
+/.codex-attachments/
+/.workbuddy/

@@ -20,6 +20,7 @@ async function connectedEntries(ctx) {
 export async function capabilityCenter(ctx) {
   const tab = ctx.args[0] ?? 'experts';
   if (tab === 'markets') return (await import('./live-skill-markets.js')).skillMarkets(ctx,ctx.args[1]);
+  if (tab === 'workbenches') return (await import('./capability-workbenches.js')).workbenchMarket(ctx);
   if (tab === 'harness') return (await import('./live-harness-plugins.js')).harnessPlugins(ctx);
   if (tab === 'catalog') return (await import('./capability-catalog.js')).capabilityCatalog(ctx);
   if (tab === 'mine' || tab === 'installed') return (await import('./capability-owned.js')).ownedDirectory(ctx,tab==='installed');

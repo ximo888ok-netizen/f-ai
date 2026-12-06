@@ -51,7 +51,7 @@ internal static class Program
     }
 }
 
-internal sealed class StudioWindow : Form
+internal sealed partial class StudioWindow : Form
 {
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
@@ -64,9 +64,7 @@ internal sealed class StudioWindow : Form
     private struct WindowLimits { public Position Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
     private const int CalculateClient = 0x83, HitTest = 0x84, GetSizeLimits = 0x24;
 
-    private static readonly Color ChromeBackground = Color.FromArgb(24, 26, 32);
-    private readonly Label status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
-        Text = "正在启动工作台…", BackColor = ChromeBackground, ForeColor = Color.FromArgb(231, 233, 239) };
+    private readonly DesktopStartup status = new DesktopStartup();
     private readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
     private Uri local = new Uri("http://127.0.0.1:18261/");
     private Uri remoteOrigin;
@@ -124,10 +122,17 @@ internal sealed class StudioWindow : Form
         Size = new Size(1360, 880);
         MinimumSize = new Size(840, 620);
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = ChromeBackground;
+        BackColor = status.BackColor;
         Controls.Add(status);
         Controls.Add(web);
+        web.SizeChanged += (sender, args) => RefreshPanelBrowserVisibility();
         Shown += LoadWorkspace;
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        UpdateWebResizeState();
     }
 
     protected override CreateParams CreateParams
@@ -146,13 +151,18 @@ internal sealed class StudioWindow : Form
     {
         base.OnHandleCreated(e);
         int noBorder = unchecked((int)0xfffffffe);
-        DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
+        if (DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int)) != 0)
+        {
+            // Windows 10 has no DWMWA_BORDER_COLOR.
+            int disableNonClientRendering = 1;
+            DwmSetWindowAttribute(Handle, 2, ref disableNonClientRendering, sizeof(int));
+        }
         SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37);
     }
 
     protected override void WndProc(ref Message message)
     {
-        if (message.Msg == CalculateClient && message.WParam != IntPtr.Zero)
+        if (message.Msg == CalculateClient)
         {
             message.Result = IntPtr.Zero;
             return;
@@ -170,15 +180,12 @@ internal sealed class StudioWindow : Form
             limits.MaxSize.Y = work.Height;
             Marshal.StructureToPtr(limits, message.LParam, false);
         }
-        if (message.Msg != HitTest || WindowState != FormWindowState.Normal || message.Result != (IntPtr)1) return;
+        if (message.Msg != HitTest || WindowState != FormWindowState.Normal) return;
         long coordinates = message.LParam.ToInt64();
         var point = PointToClient(new Point((short)coordinates, (short)(coordinates >> 16)));
-        int grip = Math.Max(6, SystemInformation.FrameBorderSize.Width);
-        bool left = point.X < grip, right = point.X >= ClientSize.Width - grip;
-        bool top = point.Y < grip, bottom = point.Y >= ClientSize.Height - grip;
-        if (top) message.Result = (IntPtr)(left ? 13 : right ? 14 : 12);
-        else if (bottom) message.Result = (IntPtr)(left ? 16 : right ? 17 : 15);
-        else if (left || right) message.Result = (IntPtr)(left ? 10 : 11);
+        if (!ClientRectangle.Contains(point)) return;
+        int direction = EdgeResizeDirection(point, 6);
+        if (direction != 0) message.Result = (IntPtr)(9 + direction);
     }
 
     private async Task InitializeBrowser()
@@ -188,8 +195,7 @@ internal sealed class StudioWindow : Form
         if (IsDisposed) return;
         await web.EnsureCoreWebView2Async(environment);
         var manifest = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "build-info.json");
-        var revision = File.Exists(manifest) ? System.Text.RegularExpressions.Regex.Match(
-            File.ReadAllText(manifest), @"""sourceCommit""\s*:\s*""([a-f0-9]{40})""").Groups[1].Value : "";
+        var revision = File.Exists(manifest) ? ReadJsonField(File.ReadAllText(manifest), "builtAtUtc") : "";
         if (revision.Length == 0) revision = Application.ProductVersion;
         var refresh = Path.Combine(Program.State, "desktop-ui-revision");
         if (!IsDisposed && (!File.Exists(refresh) || File.ReadAllText(refresh) != revision))
@@ -198,6 +204,7 @@ internal sealed class StudioWindow : Form
             File.WriteAllText(refresh, revision);
         }
         RecordTiming("webview-ready");
+        if (!IsDisposed) status.BrowserReady();
     }
 
     private void RecordTiming(string phase, string backendTiming = null)
@@ -218,6 +225,7 @@ internal sealed class StudioWindow : Form
         {
             desktopConfig = LoadDesktopConfig();
             bool remoteMode = desktopConfig.Mode == "remote" && !string.IsNullOrEmpty(desktopConfig.WebUrl);
+            status.Prepare(remoteMode);
             if (remoteMode)
             {
                 Uri candidate;
@@ -232,15 +240,19 @@ internal sealed class StudioWindow : Form
                 await Task.WhenAll(StartBackend(), InitializeBrowser());
             }
             if (IsDisposed) return;
-            web.DefaultBackgroundColor = ChromeBackground;
+            web.DefaultBackgroundColor = status.BackColor;
             web.CoreWebView2.Settings.IsWebMessageEnabled = true;
             web.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = true;
             web.CoreWebView2.Settings.AreHostObjectsAllowed = false;
             web.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            string projectPanel = remoteMode ? "" : "Object.defineProperty(window,'__faiProjectPanel',{value:true});";
+            await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
+                "if(window===window.top){Object.defineProperty(window,'__faiDesktop',{value:true});Object.defineProperty(window,'__faiAgentApps',{value:true});Object.defineProperty(window,'__faiPanelBrowser',{value:true});"+projectPanel+"}\n"+edgeScript);
             web.CoreWebView2.WebMessageReceived += HandleWindowCommand;
             web.CoreWebView2.NavigationStarting += (origin, e) => {
                 Uri target;
                 e.Cancel = !Uri.TryCreate(e.Uri, UriKind.Absolute, out target) || !IsLocal(target);
+                if (!e.Cancel) { ClosePanelBrowsers(); ClosePanelTerminals(); }
             };
             web.CoreWebView2.NewWindowRequested += OpenExternal;
             web.CoreWebView2.NavigationCompleted += (origin, e) => {
@@ -253,6 +265,7 @@ internal sealed class StudioWindow : Form
                     ShowFailure("工作台页面加载失败。");
             };
             RecordTiming("navigate");
+            status.LoadPage();
             web.Source = remoteMode ? remoteOrigin : local;
         }
         catch (WebView2RuntimeNotFoundException)
@@ -274,11 +287,23 @@ internal sealed class StudioWindow : Form
     private void HandleWindowCommand(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         Uri source;
-        var anchor = remoteOrigin ?? local;
-        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source) || source.Host != anchor.Host || source.Port != anchor.Port) return;
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source) || !IsLocal(source)) return;
         string command;
         try { command = e.TryGetWebMessageAsString(); }
         catch (ArgumentException) { return; }
+        if (command == "window-edge-state") { UpdateWebResizeState(true); return; }
+        if (command.StartsWith("window-resize:", StringComparison.Ordinal))
+        {
+            int direction;
+            if (Int32.TryParse(command.Substring(14), out direction)) BeginEdgeResize(direction);
+            return;
+        }
+        if (command.StartsWith("panel-browser:", StringComparison.Ordinal)) { HandlePanelBrowser(command, e); return; }
+        if (command.StartsWith("panel-project:", StringComparison.Ordinal)) { HandlePanelProject(command.Substring(14), source); return; }
+        if (command.StartsWith("panel-terminal:", StringComparison.Ordinal)) { HandlePanelTerminal(command.Substring(15), source); return; }
+        if (command.StartsWith("agent-relay:", StringComparison.Ordinal)) { HandleBrowserRelay(command); return; }
+        if (command.StartsWith("agent-app:", StringComparison.Ordinal)) { OpenAgentApp(command, source); return; }
+        if (command.StartsWith("general:", StringComparison.Ordinal)) { HandleGeneral(command.Substring(8), e); return; }
         if (command == "minimize") WindowState = FormWindowState.Minimized;
         if (command == "maximize") WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized;
         if (command == "close") Close();
@@ -289,13 +314,40 @@ internal sealed class StudioWindow : Form
         }
     }
 
+    private void OpenAgentApp(string command, Uri source)
+    {
+        string[] parts = command.Split(':');
+        Guid request;
+        if (parts.Length != 3 || !Guid.TryParseExact(parts[1], "D", out request)) return;
+        string name, file;
+        if (parts[2] == "calculator") { name = "计算器"; file = "calc.exe"; }
+        else if (parts[2] == "notepad") { name = "记事本"; file = "notepad.exe"; }
+        else return;
+        string state = "cancelled";
+        if (MessageBox.Show(this, "允许工作台打开 Windows " + name + "？", "智能体应用请求",
+            MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.OK)
+        {
+            try {
+                using (Process process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, file)) { UseShellExecute = false }))
+                    state = process != null ? "opened" : "failed";
+            }
+            catch (System.ComponentModel.Win32Exception) { state = "failed"; }
+            catch (InvalidOperationException) { state = "failed"; }
+        }
+        if (!IsDisposed && web.Source == source) web.CoreWebView2.PostWebMessageAsString("agent-app:" + request.ToString("D") + ":" + state);
+    }
+
     private void OpenExternal(object sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
         e.Handled = true;
         Uri url;
         if (!e.IsUserInitiated || !Uri.TryCreate(e.Uri, UriKind.Absolute, out url) || url.Scheme != Uri.UriSchemeHttps)
             return;
-        try { Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true }); }
+        try {
+            if (ReadFlag("confirmLinks", false) && MessageBox.Show(this, url.AbsoluteUri, "使用默认浏览器打开链接？",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
+            Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
+        }
         catch (System.ComponentModel.Win32Exception error)
         {
             MessageBox.Show(this, error.Message, "F-AI Studio", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -321,6 +373,8 @@ internal sealed class StudioWindow : Form
 #if FAI_USER_DESKTOP
         start.EnvironmentVariables["FAI_SERVE_STUDIO"] = "user";
 #endif
+        StartSessionMonitor();
+        start.EnvironmentVariables["FAI_WORKER_PAUSED"] = WorkerPaused() ? "1" : "0";
         start.EnvironmentVariables["NODE_COMPILE_CACHE"] = Path.Combine(Program.State, "node-compile-cache");
         start.EnvironmentVariables["FAI_LOCAL_STUDIO_PORT"] = local.Port.ToString();
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
@@ -335,6 +389,13 @@ internal sealed class StudioWindow : Form
         var trialEntry = new Uri(local, "?desktopTrial=1");
         backend = new Process { StartInfo = start, EnableRaisingEvents = true };
         backend.OutputDataReceived += (sender, e) => {
+            if (e.Data == "Studio worker busy" || e.Data == "Studio worker idle")
+            {
+                bool busy = e.Data == "Studio worker busy";
+                try { BeginInvoke((Action)(() => { workerBusy = busy; RefreshPower(); })); }
+                catch (InvalidOperationException) { }
+                return;
+            }
             if (e.Data == readyPrefix + local.AbsoluteUri || e.Data == readyPrefix + trialEntry.AbsoluteUri)
             {
                 RecordTiming("backend-ready");
@@ -364,13 +425,18 @@ internal sealed class StudioWindow : Form
             throw new InvalidOperationException("本地服务启动失败。请检查端口 18261 和日志。\n" +
                 Path.Combine(Program.State, "studio.log"));
         local = ready.Task.Result;
+        if (!IsDisposed) status.ServiceReady();
     }
 
     private void ShowFailure(string message)
     {
+        ClosePanelBrowsers();
+        ClosePanelTerminals();
+        workerBusy = false;
+        RefreshPower();
         StopBackend();
         web.Visible = false;
-        status.Text = message;
+        status.Fail(message);
         status.Visible = true;
     }
 
@@ -398,6 +464,10 @@ internal sealed class StudioWindow : Form
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        ClosePanelBrowsers();
+        ClosePanelTerminals();
+        StopSessionMonitor();
+        StopBrowserRelay();
         StopBackend();
         base.OnFormClosed(e);
     }

@@ -25,7 +25,7 @@ export async function accessibleProject(db, context, projectId, active = false, 
   return result;
 }
 
-export function registerProjects(app, db, withMemberEligibility) {
+export function registerProjectList(app, db) {
   route(app, 'GET', '/v1/projects', {
     tags, summary: 'List visible projects', querystring: object({ ...page.properties, state: choice('active', 'archived', 'all') }, []),
   }, async request => ({
@@ -35,6 +35,10 @@ export function registerProjects(app, db, withMemberEligibility) {
     [request.context.workspaceId, request.context.accountId, canManage(request.context), request.query.state ?? 'active', ...paginate(request.query)]),
   }));
 
+}
+
+export function registerProjects(app, db, withMemberEligibility) {
+  registerProjectList(app, db);
   route(app, 'POST', '/v1/projects', {
     manager: true, tags, body: object({ name: text(120) }), summary: 'Create a project',
   }, async (request, reply) => {

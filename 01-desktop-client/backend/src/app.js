@@ -9,7 +9,7 @@ import { registerMerchantSchedules } from './merchant-schedules.js';
 import { registerMerchantDraftReview } from './merchant-draft-review.js';
 import { registerMerchantAudit } from './merchant-audit.js';
 import { featureReleases, registerMerchantFeatures, requireFeature } from './merchant-features.js';
-import { registerProjects } from './merchant-projects.js';
+import { registerProjectList, registerProjects } from './merchant-projects.js';
 
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
@@ -219,7 +219,7 @@ export async function buildApp({
   registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir), { uiScope: serveStudio, dynamicConfig: studioDynamicConfig });
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
-  registerAuth(app, db, authVerification, trialEnabled);
+  registerAuth(app, db, authVerification, trialEnabled, !loopbackOnly);
   registerWorkspace(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
   app.decorate('verifyFeature', (context, plugin) => {
@@ -227,6 +227,7 @@ export async function buildApp({
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);
   });
 
+  if (isUserApi && !isAdminApi) registerProjectList(app, workspaceDb);
   if (isAdminApi) {
     const platform = { control: db, router: databaseRouter, requireOperator: platformOperator(platformOperatorIds), providers, realtimeVoice };
     registerPlatformControls(app, platform);
@@ -303,7 +304,7 @@ export async function buildApp({
     registerSmsChannel(app, workspaceDb, sms);
     registerSupport(app, workspaceDb, Boolean(modelVault));
     registerAgentConversations(app, workspaceDb);
-    registerAgentFileExtract(app);
+    registerAgentFileExtract(app, workspaceDb);
     registerCustomerService(app, workspaceDb, customerAnswer, integrations);
     registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers });
     registerCsOrderRoutes(app, workspaceDb, { vault: csVault, ...(csRuntimeOptions.orders ?? {}) });

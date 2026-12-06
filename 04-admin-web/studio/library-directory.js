@@ -6,7 +6,13 @@ import { mediaSkillRoute, mediaSkillTypes } from './studio-sections.js';
 import { skillStateLabel } from './media-skill-desk.js';
 import { describeError } from './studio-errors.js';
 
-const sections = { experts:['专家','members'], skills:['技能','capabilities'], connections:['连接器','connections'] };
+const sections = {
+  experts: ['专家', 'members'],
+  skills: ['技能', 'capabilities'],
+  connections: ['连接器', 'connections'],
+  catalog: ['插件市场', 'data'],
+  workbenches: ['工作台市场', 'desk'],
+};
 const sorts = [['default','综合'], ['links','最多关联'], ['recent','最新']];
 const choice = (key,value,label) => '<button type="button" data-lib-' + key + '="' + h(value) + '">' + h(label) + '</button>';
 const link = (route,label) => '<a href="#' + h(route) + '">' + h(label) + '</a>';
@@ -54,7 +60,7 @@ function catalogCard(entry) {
 
 function actions(ctx, skills) {
   const label = skills ? '技能' : '专家';
-  const links = [link('capabilities/favorites','我的收藏'),link('capabilities/catalog','插件市场'),link('capabilities/harness','Harness 插件')];
+  const links = [link('capabilities/favorites','我的收藏'),link('capabilities/harness','Harness 插件')];
   if(skills) links.unshift(link('capabilities/markets','技能套件与来源'));
   if (skills) links.unshift(link('copy-review','平台文案校验'));
   if (ctx.manager) {

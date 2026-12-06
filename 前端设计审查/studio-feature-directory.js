@@ -31,6 +31,9 @@ register('workspace-config','connections','检查企业接入配置；个人文�
   ['capabilities/connections','连接器'],['cloud-assets','个人网盘备份']
 ]);
 register('personal','activity','后台可查看允许汇总的任务与用量元数据。',[['tasks','我的任务记录']]);
+register('personal','activity','分镜草稿和素材留在成员账号。后台可核对关联任务与用量。',[
+  ['desk/video/workbench','商品视频分镜','video'],
+]);
 register('personal','schedules','后台查询企业计划与失败派发，成员在前台编辑自己的计划。',[['schedules','我的定时任务']]);
 register('submitted','feedback','仅主动共享给企业的反馈可由管理员查看与回复。',[['settings/feedback','共享反馈']]);
 register('submitted','draft-reviews','只审核主动送审时固定的文字与 SKU 快照。',[['drafts','我的商品草稿与送审']]);

@@ -1,0 +1,38 @@
+.settings-detail :is(.account-plan-stats,.account-credit-categories) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:16px}
+.account-plan-stats>div,.account-credit-category {min-width:0;display:grid;align-content:start;justify-items:start;gap:6px}
+.account-plan-stats>div+div {border-inline-start:1px solid var(--line-1);padding-inline-start:20px}
+.account-plan-stats span,.account-credit-category span {font-size:13px;color:var(--ink-2)}
+.account-plan-stats strong,.account-credit-category strong {font-variant-numeric:tabular-nums;color:var(--ink-1);font-size:24px;font-weight:650;line-height:1.25}
+.account-plan-stats .smallbtn {margin-top:6px}
+.account-credit-category {padding:14px 16px;border-radius:8px;background:var(--surface-rail)}
+.account-credit-category progress {appearance:none;display:block;width:100%;height:4px;overflow:hidden;margin-top:6px;border:0;border-radius:4px;background:var(--line-1);color:var(--brand)}
+.account-credit-category progress::-webkit-progress-bar {background:var(--line-1)}
+.account-credit-category progress::-webkit-progress-value {background:var(--brand);border-radius:inherit}
+.account-credit-category progress::-moz-progress-bar {background:var(--brand)}
+.settings-detail .account-plan>.live-muted,.account-credit-footer {border-top:1px solid var(--line-soft);margin:16px 0 0;padding-top:12px}
+.account-credit-footer {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.settings-detail .account-usage-scroll {overflow-x:auto}
+.settings-detail .account-usage-scroll td:first-child {overflow-wrap:anywhere}
+.settings-detail [data-mobile-guide] {overflow-wrap:anywhere}
+.mobile-companion {margin:0;background:#f6f7f9;color:#20242a;font:16px/1.55 system-ui,sans-serif;color-scheme:light dark}
+.mobile-companion main {max-width:42rem;margin:auto;padding:1.25rem}
+.mobile-companion h1 {font-size:1.65rem}
+.mobile-companion section {padding:clamp(1rem,4vw,1.6rem);border:1px solid #dce0e5;border-radius:1rem;background:white}
+.mobile-companion [hidden] {display:none!important}
+.mobile-companion form,.mobile-companion label {display:grid;gap:.35rem}
+.mobile-companion form {gap:.8rem}
+.mobile-companion input,.mobile-companion select,.mobile-companion button {font:inherit;min-height:2.6rem;padding:.35rem .65rem;border:1px solid #bec5cc;border-radius:.5rem;color:inherit;background:transparent}
+.mobile-companion button {cursor:pointer}
+.mobile-companion button[aria-pressed=true],.mobile-companion button[type=submit] {background:#284e54;color:#fff}
+.mobile-companion button:disabled {opacity:.55}
+.mobile-companion :is(.mobile-tools,nav) {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin:.6rem 0}
+.mobile-companion small,.mobile-companion article strong {display:block}
+.mobile-companion article {padding:.75rem 0;border-bottom:1px solid #c6ccd1;overflow-wrap:anywhere}
+.mobile-companion article button {margin-top:.4rem}
+.mobile-companion pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.mobile-companion img,.mobile-companion video {display:block;max-width:100%;height:auto}
+@media(prefers-color-scheme:dark){
+  .mobile-companion {background:#14171b;color:#e6e9ed}
+  .mobile-companion section {background:#20252a;border-color:#454b51}
+  .mobile-companion select option {background:#20252a}
+}

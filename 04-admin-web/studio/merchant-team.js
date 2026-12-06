@@ -1,4 +1,5 @@
 import { merchantLabels } from './studio-nav-labels.js';
+import { workbenchHref } from './studio-session.js';
 import { confirmDialog } from './live-ui.js';
 import { memberCreditLimit } from './merchant-credit-limit.js';
 import { action, date, field, form, grid, h, input, item, link, list, panel, path, select } from './live-ui.js';
@@ -15,9 +16,7 @@ function inviteToken() {
 
 function invitationLink(result) {
   if(location.protocol==='file:')return '<label>体验库一次性邀请码<input data-ticket readonly value="'+h(result.token)+'"></label>'+action('复制邀请码','copy-invite')+'<p class="live-muted">邀请已保存在本机体验库。跨设备邀请需要部署工作台服务。</p>';
-  const url = new URL('/', location.origin);
-  url.hash = 'team/' + result.token;
-  return '<label>一次性邀请链接<input data-ticket readonly value="' + h(url.href) + '"></label>' + action('复制链接', 'copy-invite') +
+  return '<label>一次性邀请链接<input data-ticket readonly value="' + h(workbenchHref('team/' + result.token)) + '"></label>' + action('复制链接', 'copy-invite') +
     '<p class="live-muted">有效期至 ' + h(date(result.expiresAt)) + '。请交给受邀邮箱的使用者。</p>';
 }
 

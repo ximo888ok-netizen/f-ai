@@ -3,7 +3,7 @@ import { assetPreview } from './live-asset-preview.js';
 import { downloadFile } from './live-files.js';
 import { readImageJob } from './image-generation/jobs.js';
 import { describeError } from './studio-errors.js';
-import { field, h, input, link, modelLabel, path, select, textarea } from './live-ui.js';
+import { confirmDialog, field, h, input, link, modelLabel, path, select, textarea } from './live-ui.js';
 
 const titles = { generate_image: '生成商品图', create_listing_draft: '新建商品草稿', resize_image: '调整图片尺寸', remember: '保存记忆' };
 const labels = { generate_image: '生成', create_listing_draft: '保存草稿', resize_image: '保存图片', remember: '记住' };
@@ -236,7 +236,9 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
       case 'confirm': void run(() => tools.confirm(current, { save, prompt: view.prompt, modelId: view.modelId, title: view.title, target:view.drafts?.find(d=>d.id===view.targetId) })); break;
       case 'archive': if(result)void run(()=>tools.archive(current,Number(result.dataset.toolResult),save));break;
       case 'cancel': void run(() => save({ status: 'cancelled' })); break;
-      case 'undo': void run(() => tools.undo(current, save)); break;
+      case 'undo': void run(async()=>{
+        if(await confirmDialog('删除已保存的记忆','这条个人记忆将从工作区移除。','删除记忆','取消',{focusCancel:true}))await tools.undo(current,save);
+      }); break;
       case 'report': void run(async () => {}); break;
       case 'load': loadOptions(); break;
       case 'draft': if (picture) onDraft?.(picture); break;

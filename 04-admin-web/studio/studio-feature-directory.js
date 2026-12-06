@@ -11,6 +11,20 @@ register('personal',null,'内容由当前账号查看。',[
   ['drafts/quality','草稿质量检查'],['roi','收益测算'],['image-plans','历史商品组图方案'],
   ['media','素材加工'],['media/images','图片处理'],['media/video','视频导出'],['media/storyboards','我的分镜'],['psd','分层设计']
 ]);
+register('personal',null,'由成员本人设置。工作区管理权限不会读取成员的私人内容。',[
+  ['settings/general','通用设置'],['settings/profile','个人主页'],['settings/appearance','外观设置'],
+  ['settings/shortcuts','快捷键'],['settings/personalization','个性化'],['settings/memory','记忆与进化'],
+  ['settings/agent','智能体设置'],['settings/devices','设备连接'],['settings/conversation','对话流'],
+  ['settings/data','个人数据管理'],['settings/security','个人智能体安全']
+]);
+register('personal','credits','成员查看自己的套餐和明细。后台核对企业流水和成员额度。',[['settings/credits','套餐与积分']]);
+register('workspace-config','models','后台管理企业模型接入；成员单独设置辅助任务模型。',[['settings/models','模型设置']]);
+register('workspace-config','connections','后台配置接入与授权，成员使用获准的工作区工具。',[
+  ['settings/assistant','助理接入'],['settings/apps','应用管理']
+]);
+register('shared-business','knowledge','成员向获授权的知识库导入，后台维护知识库和使用权限。',[['settings/import','数据导入']]);
+register('personal',null,'操作文档和版本信息在用户端提供。',[['settings/about','关于']]);
+register('submitted','feedback','只有成员主动共享的意见反馈可由企业回复。',[['settings/help','获取帮助']]);
 register('workspace-config','features','管理功能组策略与试用范围；具体操作依当前账号授权。',[
   ['home','工作台'],['desk','生产工作台'],['create','创作台'],['manager','工作区功能状态'],
   ['desk/image','快速生图','image','image.main-image'],['desk/image/advanced','高级生图','image','image.main-image'],
@@ -31,6 +45,10 @@ register('workspace-config','connections','检查企业接入配置；个人文�
   ['capabilities/connections','连接器'],['cloud-assets','个人网盘备份']
 ]);
 register('personal','activity','后台可查看允许汇总的任务与用量元数据。',[['tasks','我的任务记录']]);
+register('personal','activity','分镜草稿和素材留在成员账号。后台可核对关联任务与用量。',[
+  ['desk/video/workbench','商品视频分镜','video'],
+]);
+register('personal',null,'浏览行业灵感与商品创作示例。',[['inspirations','灵感']]);
 register('personal','schedules','后台查询企业计划与失败派发，成员在前台编辑自己的计划。',[['schedules','我的定时任务']]);
 register('submitted','feedback','仅主动共享给企业的反馈可由管理员查看与回复。',[['settings/feedback','共享反馈']]);
 register('submitted','draft-reviews','只审核主动送审时固定的文字与 SKU 快照。',[['drafts','我的商品草稿与送审']]);

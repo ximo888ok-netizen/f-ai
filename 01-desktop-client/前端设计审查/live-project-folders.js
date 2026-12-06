@@ -1,4 +1,5 @@
 import { h } from './live-ui.js';
+import { deviceCommand,deviceValue,native } from './studio-general-device.js';
 
 const supported = () => typeof window.showDirectoryPicker === 'function' && Boolean(window.indexedDB);
 const key = (ctx,id) => [ctx.workspace.id,ctx.account.id,id];
@@ -54,18 +55,60 @@ export async function openProjectFolder(ctx,id) {
     } else entries.push(...handles);
     up.hidden=!parent;
     out.innerHTML=(parent?'<p>'+h(path.map(p=>p.name).join(' / '))+'</p>':'')+(entries.length?entries.map((e,i)=>
-      e.kind==='directory'?'<button type="button" data-folder="'+i+'">'+h(e.name)+' /</button>':'<div>'+h(e.name)+'</div>').join(''):'<p>文件夹为空。</p>');
+      e.kind==='directory'?'<button type="button" data-folder="'+i+'">'+h(e.name)+' /</button>':'<button type="button" data-local-file="'+i+'">'+h(e.name)+'</button>').join(''):'<p>文件夹为空。</p>');
+    for(const button of out.querySelectorAll('[data-local-file]'))button.onclick=async()=>{
+      try {
+        const file=await entries[Number(button.dataset.localFile)].getFile();
+        if(!dialog.open)return;
+        if(deviceValue('localOpen')==='system' && native()?.postMessageWithAdditionalObjects){
+          await deviceCommand('openDocument','',file);return;
+        }
+        const textFile=/\.(txt|md|csv|log)$/i.test(file.name);
+        const picture=({'image/png':'png','image/jpeg':'jpeg','image/webp':'webp'})[file.type];
+        if(deviceValue('localOpen')!=='download' && textFile && file.size<=1024*1024) {
+          const pre=document.createElement('pre');pre.textContent=await file.text();
+          if(dialog.open){out.replaceChildren(pre);up.hidden=false;preview=true;}return;
+        }
+        const url=URL.createObjectURL(file);
+        if(deviceValue('localOpen')!=='download' && picture && file.size<=25*1024*1024) {
+          const image=document.createElement('img');image.alt=file.name;image.style.maxWidth='100%';
+          image.onload=image.onerror=()=>URL.revokeObjectURL(url);image.src=url;
+          out.replaceChildren(image);up.hidden=false;preview=true;
+        }else{
+          const a=document.createElement('a');a.href=url;a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+        }
+      }catch(error){ctx.notify(error.message,'error');}
+    };
     out.querySelectorAll('[data-folder]').forEach(btn=>btn.onclick=async()=>{
       const old=path;
       path=[...path,entries[Number(btn.dataset.folder)]];
       try {await list();} catch(error){path=old;ctx.notify(error.message,'error');}
     });
   }
-  up.onclick=async()=>{path.pop();try{await list();}catch(error){ctx.notify(error.message,'error');}};
+  let preview=false;
+  up.onclick=async()=>{if(preview)preview=false;else path.pop();try{await list();}catch(error){ctx.notify(error.message,'error');}};
   dialog.querySelector('[data-close]').onclick=()=>dialog.close();
   const close=()=>dialog.close();
   ctx.signal.addEventListener('abort',close,{once:true});
   dialog.addEventListener('close',()=>{ctx.signal.removeEventListener('abort',close);dialog.remove();},{once:true});
   if (!ctx.active()) return;
   document.body.append(dialog);dialog.showModal();await list();
+}
+
+const foldersKey='default-task-folders';
+export function canPickTaskFolder() {
+  return supportsProjectFolders() && typeof window.showSaveFilePicker==='function';
+}
+export async function taskFolder(ctx,created=Infinity) {
+  if(!canPickTaskFolder())return null;
+  const list=await projectFolders(ctx,foldersKey);
+  return list.findLast(entry=>entry.since<=created)?.directory??null;
+}
+export async function changeTaskFolder(ctx) {
+  const directory=await window.showDirectoryPicker({id:'fai-task-output',mode:'readwrite'});
+  if(!ctx.active())return null;
+  const history=await projectFolders(ctx,foldersKey);
+  if(!ctx.active())return null;
+  await saveProjectFolders(ctx,foldersKey,[...history,{since:Date.now(),directory}]);
+  return directory;
 }

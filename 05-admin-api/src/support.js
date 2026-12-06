@@ -21,8 +21,11 @@ const preferenceSchema = object({
   chatSendBehavior: choice('queue','interrupt'), chatDetail: choice('compact','detailed'),
   chatStarters: bool, chatFollowups: bool, userNickname: text(80,0), assistantNickname: text(80,0),
   replyStyle: choice('default','professional','friendly','direct','creative','practical','witty','coaching'),
-  standingInstructions: text(1500,0), auxiliaryModelId: text(128,0), cloudMemory:bool, chatSkillShortcuts:bool,
+  standingInstructions: text(1500,0), assistantPersona:text(1500,0), localMemoryEnabled:bool,
+  auxiliaryModelId: text(128,0), cloudMemory:bool, chatSkillShortcuts:bool,
   onboardingStep: integer(0, 6),
+  sidebarMenu: object({ primary: array(text(40, 1), 12), more: array(text(40, 1), 12) }, ['primary', 'more']),
+  favoriteInspirations: { ...array(text(80, 1), 200), uniqueItems: true },
   doNotDisturb: bool, taskNotifications: bool, memberNotifications: bool, rightsNotifications: bool, rememberConversations: bool, syncAgentConversations: bool,
 }, []);
 
@@ -76,6 +79,11 @@ export function registerSupport(app, db, runtimeModelSettings = false) {
 
   const scopeSchema = choice('personal', 'enterprise');
   registerMemoryChanges(app, db);
+  route(app,'DELETE','/v1/memory/personal/all',{tags:memoryTags,summary:'Clear your personal memories in this workspace'},async (request,reply)=>{
+    await db.query("DELETE FROM memory_items WHERE workspace_id=$1 AND account_id=$2 AND scope='personal'",
+      [request.context.workspaceId,request.context.accountId]);
+    reply.code(204).send();
+  });
   const memoryFields = 'id, content, scope, revision, created_at AS "createdAt"';
   route(app, 'GET', '/v1/memory', {
     tags: memoryTags, summary: 'Read personal or enterprise memory in the current workspace',

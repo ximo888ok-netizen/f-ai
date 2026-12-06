@@ -24,7 +24,7 @@ export function agentSelectionKey(ctx) {
 }
 
 export function newAgentThread(knowledgeBase=null) {
-  return {id:crypto.randomUUID(),persisted:false,title:'',revision:0,summary:'',summaryThrough:0,
+  return {id:crypto.randomUUID(),createdAt:new Date().toISOString(),persisted:false,title:'',revision:0,summary:'',summaryThrough:0,
     knowledgeBaseId:knowledgeBase?.id ?? null,knowledgeBase,messages:[],pictures:[],products:[],references:[],
     input:knowledgeBase?'查知识库 ':''};
 }
@@ -75,7 +75,8 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
   }
   function saveTab(thread){
     if(!remember || !session)return;
-    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
+    thread.updatedAt=new Date().toISOString();
+    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),updatedAt:thread.updatedAt,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
     session.setItem(tabKey(thread.id),JSON.stringify(thread));
     const list=read(indexKey,[]).filter(item=>item.id!==thread.id);
     if(thread.messages.length || thread.input)list.unshift(entry);
@@ -115,7 +116,7 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     const records=[...(Array.isArray(archive)?archive:[])].reverse().concat([current]);
     for(const [i,old] of records.entries()){
       if(!Array.isArray(old?.messages) || (!old.messages.length && !old.input))continue;
-      const thread=newAgentThread(old.knowledgeBase);
+      const thread={...newAgentThread(old.knowledgeBase),createdAt:null};
       // A stable local identifier also makes a partially completed import safe to repeat.
       thread.id='legacy-'+i;thread.local=true;thread.input=old.input ?? '';
       thread.messages=old.messages.map(({role,...content},j)=>({role,content,requestId:crypto.randomUUID(),sequence:j+1,revision:0}));
@@ -160,12 +161,12 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     }
     return [...entries,...local.filter(item=>!entries.some(row=>row.id===item.id))];
   }
-  async function load(id){
+  async function load(id,{select:activate=true}={}){
     const local=read(tabKey(id),null);
     if(!remember || (!sync && !local))throw Object.assign(new Error('当前历史记录设置下无法加载这个对话。'),{status:404});
     let thread;
     if(local && (!sync || local.local || !local.persisted)){
-      thread={...newAgentThread(),...local};
+      thread={...newAgentThread(),createdAt:null,...local};
     }else{
       const {conversation,items}=await ctx.api(root+'/'+encodeURIComponent(id));
       // The service bounds a conversation at 1000 messages and each page at 200.
@@ -179,7 +180,7 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     }
     if(thread.channel && thread.channel!==channel)throw Object.assign(new Error('此对话属于其他入口。'),{status:404});
     thread.input=session?.getItem(draftKey(id)) ?? thread.input;
-    return select(thread);
+    return activate?select(thread):thread;
   }
   async function initial(){
     if(!remember)return select(privateThreads.get(key) ?? newAgentThread());

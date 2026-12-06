@@ -1,6 +1,7 @@
 import { registerAgentImage } from './live-agent-actions.js';
 import { findImages, findProducts, recentDrafts, recentTasks } from './live-agent-tools.js';
 import { safeAgentRoute } from './live-agent-markdown.js';
+import { allowedAgentTool } from './live-agent-policy.js';
 
 const clean=value=>value.replace(/^[\s：:“”「」"']+|[\s。！？?！”」"']+$/gu,'').trim();
 const taskStates=[['失败','failed'],['取消','cancelled'],['排队','queued'],['执行中','running'],['成功','succeeded'],['已完成','succeeded']];
@@ -55,13 +56,17 @@ export async function shortcutReply(ctx,thread,user,tools,operationId) {
     return {text:'请在下方卡片确认。',cards:[card],shortcut:{...step,choices:null,selected:true},pictures:[picture]};
   }
   if(step.selected && !['更换主图','选择主图','做方形主图'].includes(input))return null;
+  if(!allowedAgentTool(ctx.chatPreferences,'search_assets'))return {text:'自动检索素材已关闭，请在输入框中选择一张主图。',shortcut:step};
   step.choices=await findImages(ctx);step.selected=false;
   return {text:step.choices.length?'请选择一张商品主图。':'素材库里还没有可用的主图，可以上传 JPEG 或 PNG 图片。',shortcut:step};
 }
 
-export async function localAgentReply(ctx,thread,text) {
+export async function localAgentReply(ctx,thread,text,readOnly=false) {
   const plan=localIntent(text);
   if(!plan)return null;
+  if(readOnly && plan.action==='open')return {text:'本轮只读模式不能打开页面。'};
+  const tool={products:'search_products',tasks:'list_tasks',drafts:'list_drafts',knowledge:'search_knowledge',open:'open_page'}[plan.action];
+  if(!allowedAgentTool(ctx.chatPreferences,tool))return {text:'已按智能体设置停用这项工作区操作。'};
   switch(plan.action) {
     case 'open': {
       const pages={...standardPages,...ctx.navigation};

@@ -3,6 +3,7 @@ import { bindJournal, journalPanel } from './live-task-edit.js';
 import { cardTitle } from './live-task-fields.js';
 import { getCatalog } from './live-catalog.js';
 import { downloadAsset } from './live-files.js';
+import { taskFolder } from './live-project-folders.js';
 import { replyStreamPanel, watchReplyStream } from './live-task-stream.js';
 import { mountTaskTrace } from './live-task-trace.js';
 import { action, date, h, heading, item, link, list, notice, panel, path, result, uid } from './live-ui.js';
@@ -25,6 +26,8 @@ function httpsUrl(value) {
 
 export async function taskDetails(ctx, id) {
   const [task, plugins] = await Promise.all([ctx.api(taskPath(id)), getCatalog(ctx)]);
+  try{ctx.taskOutputFolder=await taskFolder(ctx,Date.parse(task.createdAt));}
+  catch{if(ctx.active())ctx.notify('无法读取本机任务目录，导出时将使用浏览器默认位置。','error');}
   if (!ctx.active()) return;
   const capability = plugins.flatMap(plugin => plugin.capabilities).find(entry => entry.id === task.capabilityId);
   const output = task.result;

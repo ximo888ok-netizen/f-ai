@@ -1,10 +1,11 @@
+import { storyboardSourcesAvailable } from './asset-provenance.js';
 import { rows } from './db.js';
 import { catalog } from './catalog.js';
 import { choice, object, page, paginate, route } from './http.js';
 
 // Task outputs also cover older files created before derived_ai was recorded.
 // Read only metadata here. File previews use the existing owned-asset endpoints.
-const works = `
+const generatedEntries = `
   WITH completed AS (
     SELECT id, capability_id, result, updated_at, left(input->'parameters'->>'prompt',120) AS brief
     FROM tasks WHERE workspace_id=$1 AND account_id=$2 AND state='succeeded' AND provider_id<>'local'
@@ -27,8 +28,9 @@ const works = `
     FROM completed t WHERE t.result->>'type' IN ('image','video') AND t.result->>'url' ~* '^https://'
       AND t.result->>'assetId' IS NULL
       AND COALESCE(t.result->'files','[]'::jsonb)='[]'::jsonb
-  )
-  SELECT * FROM entries WHERE ($3::text IS NULL OR kind=$3)
+  )`;
+export const generatedContent = generatedEntries + ` SELECT a.media_type,a.data FROM entries e JOIN assets a ON a.id=e."assetId" WHERE a.id=$3 AND ${storyboardSourcesAvailable('a')}`;
+const works = generatedEntries + ` SELECT * FROM entries WHERE ($3::text IS NULL OR kind=$3)
   ORDER BY "createdAt" DESC, "assetId" NULLS LAST, "taskId" LIMIT $4 OFFSET $5`;
 
 export function registerGeneratedAssets(app, db) {

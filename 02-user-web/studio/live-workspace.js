@@ -152,7 +152,7 @@ async function account(ctx) {
     '<div><dt>累计消费</dt><dd>' + h(spending.spent) + '</dd></div><div><dt>额度上限</dt><dd>' + h(spending.limit ?? '不限') + '</dd></div></dl></section>' +
     '<section class="fuel-controls"><h2>' + (testing ? '给自己加测试积分' : '当前账号') + '</h2>' +
     (testing ? form('test-credit', field('积分数量', input('amount', 'type="number" min="1" max="100000" step="1" value="100" required')), '增加积分') :
-      notice('当前部署未配置在线充值。')) +
+      link('套餐与购买积分','settings/credits')) +
     '<div class="fuel-account"><span>' + h(ctx.account.displayName) + '</span>' + action('退出登录', 'logout') + '</div></section></div>' +
     (recipients.length ? '<section class="fuel-ledger"><h2>分配积分</h2>' + form('allocate', pickMember(recipients) +
       field('积分数量', input('amount', 'type="number" min="1" max="1000000" required')), '确认分配') + '</section>' : '') +

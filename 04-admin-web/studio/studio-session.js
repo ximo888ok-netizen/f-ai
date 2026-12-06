@@ -40,10 +40,11 @@ function splitPathAndQuery(url) {
 
 export function resolveApiUrl(url) {
   const raw = String(url || '');
-  if (!raw.startsWith('/v1/') && !raw.startsWith('/health') && !raw.startsWith('/ready')) return raw;
-  const cfg = studioConfig();
   const path = splitPathAndQuery(raw);
-  const isAdminRoute = adminApiPath.test(path);
+  const serviceStatus = ['/health', '/ready', '/version'].includes(path);
+  if (!path.startsWith('/v1/') && !serviceStatus) return raw;
+  const cfg = studioConfig();
+  const isAdminRoute = serviceStatus || adminApiPath.test(path);
   const base = String((isAdminRoute ? cfg.adminApiBaseUrl || cfg.apiBaseUrl : cfg.apiBaseUrl) || '').replace(/\/+$/, '');
   if (!base || base === globalThis.location?.origin) return raw;
   return base + raw;
@@ -55,6 +56,21 @@ export function isSplitOrigin(targetUrl = '/v1/auth/me') {
     try { return new URL(resolved).origin !== globalThis.location?.origin; } catch { return true; }
   }
   return studioConfig().authMode === 'bearer';
+}
+
+export function workbenchHref(route) {
+  const destination = studioConfig().workbenchUrl;
+  const url = new URL(destination || '/', globalThis.location.origin);
+  url.hash = route;
+  return destination ? url.href : url.pathname + url.hash;
+}
+
+export function applyCrossAppLinks() {
+  if (typeof document === 'undefined') return;
+  const cfg = studioConfig();
+  for (const [path, target] of [['/#home', workbenchHref('home')], ['/merchant', cfg.merchantUrl], ['/platform', cfg.platformUrl]]) {
+    if (target) document.querySelectorAll(`a[href="${path}"]`).forEach(link => { link.href = target; });
+  }
 }
 
 export async function requestStudio(url, { accountId, workspaceId, method = 'GET', body, raw = false, signal } = {}) {

@@ -21,6 +21,7 @@
 .merchant-filter-actions{flex:0 0 auto;align-self:flex-end}
 #studio #merchantContent .merchant-filter-actions button{height:auto;min-height:40px;min-block-size:40px;box-sizing:border-box}
 .merchant-empty{margin:12px 0;line-height:1.6}
+.merchant-app .settings-screenshot{display:block;max-width:100%;height:auto;margin-block:8px}
 .merchant-table{min-width:470px;font-size:13px;font-variant-numeric:tabular-nums}
 .merchant-table :is(th,td){vertical-align:middle}
 .merchant-table td:nth-child(1){min-width:110px}.merchant-table td:last-child{min-width:128px}

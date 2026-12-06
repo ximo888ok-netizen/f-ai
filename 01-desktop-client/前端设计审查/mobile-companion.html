@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>移动设备连接 · 寰球工作台</title><link rel="stylesheet" href="./live-settings-account.css"><script src="./studio-config.js"></script></head>
+<body class="mobile-companion"><main><h1>移动设备连接</h1>
+<section data-login>
+  <p>使用已开启移动设备连接的工作台账号登录。</p>
+  <form>
+    <label>用户名或手机号<input name="identifier" autocomplete="username" required maxlength="128"></label>
+    <label>密码<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label>
+    <label>图形验证码<input name="captchaAnswer" inputmode="numeric" autocomplete="off" required maxlength="16"></label>
+    <button type="button" data-refresh-captcha aria-label="刷新图形验证码"><img hidden alt="图形验证码"><span data-captcha-placeholder>加载中…</span></button>
+    <output data-captcha-status aria-live="polite"></output>
+    <button type="submit" disabled>连接工作台</button>
+  </form>
+</section>
+<section data-workspace hidden><div class="mobile-tools"><label>工作区<select name="workspace"></select></label><button data-disconnect>断开连接</button></div>
+<nav aria-label="查看内容"></nav><div data-content aria-live="polite"></div></section>
+<p data-status role="status"></p></main><script type="module" src="./mobile-companion.js"></script></body></html>

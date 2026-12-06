@@ -1,4 +1,5 @@
 import { action, date, field, h, input, item, list, notice, select, textarea, uid } from './live-ui.js';
+import { settingsScope } from './live-settings-directory.js';
 import { describeError } from './studio-errors.js';
 
 export function feedbackFields(enterprise) {
@@ -30,6 +31,11 @@ async function readDiagnostic(ctx) {
 }
 const reportText=report=>'服务'+(report.service==='ok'?'可用':'不可用')+' · 数据库'+(report.database==='ready'?'就绪':'未就绪');
 
+export function feedbackEvidence({ diagnostic, screenshots }) {
+  return (diagnostic ? notice(reportText(diagnostic)) : '') + screenshots.map((image, index) =>
+    '<img class="settings-screenshot" alt="反馈截图 ' + (index + 1) + '" src="data:image/jpeg;base64,' + h(image) + '">').join('');
+}
+
 async function screenshot(file) {
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>8*1024*1024) throw Error('请选择小于 8 MiB 的 PNG、JPEG 或 WebP 图片。');
   const bitmap=await createImageBitmap(file);
@@ -51,8 +57,9 @@ async function screenshot(file) {
 }
 
 export function bindFeedback(ctx, initial) {
-  const form=document.querySelector('[data-form=feedback]');
-  const history=document.querySelector('[data-feedback-history]');
+  const scope=settingsScope();
+  const form=scope.querySelector('[data-form=feedback]');
+  const history=scope.querySelector('[data-feedback-history]');
   const message=form.elements.message, upload=form.elements.screenshots, status=form.querySelector('[data-feedback-status]');
   const diagnose=form.querySelector('[data-test-feedback]'), send=form.querySelector('[type=submit]');
   let images=[],records=initial,report=null,busy=false,lastKey='',lastId;
@@ -116,8 +123,7 @@ export function bindFeedback(ctx, initial) {
     trigger.disabled=true;
     try {
       const details=await ctx.api('/v1/feedback/'+encodeURIComponent(trigger.dataset.feedbackEvidence)+'/evidence');
-      host.innerHTML=(details.diagnostic?notice(reportText(details.diagnostic)):'')+
-        details.screenshots.map((img,i)=>'<img class="settings-screenshot" alt="反馈截图 '+(i+1)+'" src="data:image/jpeg;base64,'+h(img)+'">').join('');
+      host.innerHTML=feedbackEvidence(details);
     }catch(error){host.textContent=describeError(error);}
     finally{trigger.disabled=false;}
   });

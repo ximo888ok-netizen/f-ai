@@ -1,7 +1,19 @@
 name: Clean separated deployment
 on:
   push:
-    branches: ['ci/studio-video-1206']
+    branches: [main, 'ci/studio-video-1206']
+    paths:
+      - '01-desktop-client/**'
+      - '02-user-web/**'
+      - '03-user-api/**'
+      - '04-admin-web/**'
+      - '05-admin-api/**'
+      - 'deploy/separated/**'
+      - 'docker-compose.separated.yml'
+      - 'DEPLOY-SEPARATED.md'
+      - 'backend/ops/build-separated.mjs'
+      - 'backend/acceptance/separated-deploy.mjs'
+      - '.github/workflows/separated-deploy.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +40,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.16.0'
-      - name: Regenerate all five deliverables outside the checkout and compare shipped files
+      - name: Package all five deliverables outside the checkout and compare shipped files
         run: |
           set -eu
           out="$RUNNER_TEMP/separated"
@@ -36,6 +48,9 @@ jobs:
           for path in 01-desktop-client 02-user-web 03-user-api 04-admin-web 05-admin-api docker-compose.separated.yml DEPLOY-SEPARATED.md; do
             diff --brief --recursive --strip-trailing-cr "$path" "$out/$path"
           done
+          if [ -d deploy/separated ]; then
+            diff --brief --recursive --strip-trailing-cr deploy/separated "$out/deploy/separated"
+          fi
           echo "COMPOSE_FILE=$out/docker-compose.separated.yml" >> "$GITHUB_ENV"
           echo "SMOKE_PLANNER_KEY=synthetic-model-key" > "$RUNNER_TEMP/models.env"
           echo "FAI_MODELS_ENV_FILE=$RUNNER_TEMP/models.env" >> "$GITHUB_ENV"

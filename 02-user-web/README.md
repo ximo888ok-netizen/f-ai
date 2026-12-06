@@ -16,3 +16,7 @@ globalThis.__FAI_CONFIG__ = {
 ## 2. 部署
 - **直接部署**：把 index.html、native-glass-design.css 和 studio 放在站点根目录。将 nginx.conf 模板中的 USER_API_UPSTREAM、ADMIN_API_UPSTREAM 占位符（含美元符号和花括号）替换为上游 URL，FAI_HTTPS_ONLY_PROXY 占位符替换为 0，再用 nginx -t 验证并加载站点配置。
 - **Docker 独立启动**：`docker build -t fai-user-web . && docker run -d -p 80:80 -e USER_API_UPSTREAM=https://user-api.example.com -e ADMIN_API_UPSTREAM=https://admin-api.example.com fai-user-web`
+
+## 移动设备连接
+
+桌面与用户网页须连接同一套用户和身份 API。在工作台「设置 → 设备连接」开启远程连接后，在手机浏览器打开用户网站的 `/studio/mobile-companion.html`，使用相同账号、密码和图形验证码登录。远程部署使用 HTTPS。手机可切换已授权的工作区，查看任务、分组、已同步会话及生成产物。关闭开关会撤销这个账号的全部移动会话，重新开启后须再次登录。纯本机部署会在设置中显示其访问范围。

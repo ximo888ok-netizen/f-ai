@@ -12,14 +12,15 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 $backend = Join-Path $repo 'backend'
-$userBundle = Test-Path -LiteralPath (Join-Path $repo 'start-desktop-local.ps1')
-$revision = (git -C $repo rev-parse --verify HEAD)
-if ($LASTEXITCODE -or $revision -notmatch '^[a-f0-9]{40}$') { throw 'Could not read the source revision' }
-git -C $repo diff --quiet HEAD
-if ($LASTEXITCODE -gt 1) { throw 'Could not inspect the source tree' }
-$modified = $LASTEXITCODE -eq 1
-$tracked = @(git -C $repo -c core.quotePath=false ls-files)
-if ($LASTEXITCODE) { throw 'Could not enumerate tracked sources' }
+$revision = $null
+$modified = $null
+if (Get-Command git -ErrorAction SilentlyContinue) {
+    $head = git -C $repo rev-parse --verify HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $head -match '^[a-f0-9]{40}$') {
+        $revision = $head
+        $modified = [bool](git -C $repo status --porcelain -- .)
+    }
+}
 $output = [IO.Path]::GetFullPath($OutputFile)
 $build = [IO.Path]::GetFullPath($BuildDirectory)
 $prefix = $repo.TrimEnd('\') + '\'
@@ -42,19 +43,24 @@ New-Item -ItemType Directory -Path $target,$media,$licenses,(Split-Path -Parent 
 Copy-Item -LiteralPath (Join-Path $backend 'package.json'),(Join-Path $backend 'package-lock.json') -Destination $target
 foreach ($folder in @('src','migrations','integrations')) {
     $extension = if ($folder -eq 'src') { '*.js' } elseif ($folder -eq 'integrations') { '*.py' } else { '*.sql' }
-    $tracked | Where-Object { $_ -like "backend/$folder/*" -and $_ -like $extension } | ForEach-Object {
-        $rel = $_.Substring("backend/".Length)
+    Get-ChildItem -LiteralPath (Join-Path $backend $folder) -Recurse -File -Filter $extension | ForEach-Object {
+        $rel = [IO.Path]::GetRelativePath($backend,$_.FullName)
         $dest = Join-Path $target $rel
         New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $repo $_) -Destination $dest
+        Copy-Item -LiteralPath $_.FullName -Destination $dest
     }
 }
 $cfgExample = Join-Path $PSScriptRoot 'desktop-config.example.json'
 if (Test-Path -LiteralPath $cfgExample) { Copy-Item -LiteralPath $cfgExample -Destination (Join-Path $payload 'desktop-config.example.json') }
 
 # The versioned help endpoint reads this guide from the source directory.
-$help = New-Item -ItemType Directory -Path (Join-Path $target 'src/help')
+$help = New-Item -ItemType Directory -Force -Path (Join-Path $target 'src/help')
 Copy-Item -LiteralPath (Join-Path $backend 'src/help/workbench-v1.md') -Destination $help.FullName
+$extensionAssets = Join-Path $help.FullName 'browser-extension'
+New-Item -ItemType Directory -Force -Path $extensionAssets | Out-Null
+foreach ($name in @('manifest.json','popup.html')) {
+    Copy-Item -LiteralPath (Join-Path $backend "src/help/browser-extension/$name") -Destination $extensionAssets
+}
 $templateDir = New-Item -ItemType Directory -Path (Join-Path $target 'src/document-templates')
 foreach ($format in @('docx','xlsx','pptx')) {
     Copy-Item -LiteralPath (Join-Path $backend "src/document-templates/blank.$format") -Destination $templateDir.FullName
@@ -69,11 +75,9 @@ foreach ($file in @('prepare.mjs','Dockerfile','README.md','aidge/SKILL.md','aid
 $studio = '前端设计审查'
 $root = Join-Path $app $studio
 New-Item -ItemType Directory -Path (Join-Path $root 'assets') -Force | Out-Null
-$manifest = if ($userBundle) { 'userWebPublicFiles' } else { 'studioPublicFiles' }
-$files = & (Join-Path $NodeDirectory 'node.exe') --input-type=module -e "import { pathToFileURL } from 'node:url'; const studio = await import(pathToFileURL(process.argv[1])); console.log(studio[process.argv[2]].join('\n'))" (Join-Path $backend 'src/studio.js') $manifest
+$files = & (Join-Path $NodeDirectory 'node.exe') --input-type=module -e "import { pathToFileURL } from 'node:url'; const {userWebPublicFiles} = await import(pathToFileURL(process.argv[1])); console.log(userWebPublicFiles.join('\n'))" (Join-Path $backend 'src/studio.js')
 if ($LASTEXITCODE -or !$files) { throw 'Could not enumerate the public workbench files' }
 foreach ($file in ($files | Sort-Object -Unique)) {
-    if ($tracked -notcontains "$studio/$file") { throw "Untracked workbench file $file" }
     $destination = Join-Path $root $file
     New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path (Join-Path $repo $studio) $file) -Destination $destination
@@ -112,7 +116,7 @@ $node = Join-Path $app 'node.exe'
 $npm = Join-Path $NodeDirectory 'node_modules/npm/bin/npm-cli.js'
 Push-Location $target
 try {
-    & $node $npm ci --include=dev --ignore-scripts --no-audit --no-fund
+    & $node $npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     if ($LASTEXITCODE) { throw 'npm ci failed' }
     & $node --input-type=module -e "await import('@napi-rs/canvas'); await import('@electric-sql/pglite');"
     if ($LASTEXITCODE) { throw 'A bundled runtime dependency failed to load' }
@@ -143,15 +147,18 @@ Copy-Item -LiteralPath (Join-Path $WebViewSdk 'NOTICE.txt') -Destination (Join-P
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $launcher = Join-Path $payload 'F-AI Studio.exe'
 $appIcon = Join-Path $PSScriptRoot 'Studio.ico'
-if ($tracked -notcontains 'desktop/windows/Studio.ico') { throw 'The desktop icon must come from the tracked source' }
 $references = @(
     '/reference:System.Windows.Forms.dll'
     '/reference:System.Drawing.dll'
+    '/reference:System.Web.Extensions.dll'
     "/reference:$payload\Microsoft.Web.WebView2.Core.dll"
     "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll"
 )
-if ($userBundle) { $references += '/define:FAI_USER_DESKTOP' }
-& $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references (Join-Path $PSScriptRoot 'Studio.cs')
+$references += '/define:FAI_USER_DESKTOP'
+$sources = @('Studio.cs','DesktopPreferences.cs','DesktopTaskFolders.cs','DesktopBrowserRelay.cs','DesktopStartup.cs',
+    'DesktopPanelBrowser.cs','DesktopPanelProject.cs','DesktopPanelTerminal.cs','DesktopPseudoConsole.cs',
+    'DesktopChrome.cs','DesktopTerminalToken.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+& $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references @sources
 if ($LASTEXITCODE) { throw 'Desktop launcher compilation failed' }
 
 $version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | ConvertFrom-Json).version

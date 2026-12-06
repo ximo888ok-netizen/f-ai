@@ -25,12 +25,23 @@ const scripts = ['studio-config.js', 'live-product-shot-models.js', 'live-produc
   'live-rights.js', 'live-skills.js', 'live-copy-review.js', 'live-copy-drafts.js', 'live-files.js', 'live-media.js', 'live-media-controls.js', 'live-image-presets.js',
   'live-image-studio.js', 'live-storyboards.js', 'live-task-stream.js', 'live-knowledge-tools.js', 'live-experts.js', 'merchant-credit-limit.js', 'merchant-readiness.js', 'live-copy-suggestions.js', 'live-record-tools.js', 'live-task-intake.js', 'live-task-edit.js', 'live-onboarding.js', 'live-text-delivery.js', 'live-nav-search.js', 'live-commerce-report.js', 'live-settings.js', 'live-model-settings.js', 'live-task-trace.js', 'live-voice.js', 'liquid-glass.js', 'studio-wallpaper.js', 'dot-matrix-switch.js'];
 const types = new Map([
+  ...['live-agent-conversation-dock.js','live-agent-search.js','live-agent-export.js','live-agent-panel.js',
+    'live-agent-panel-browser.js','live-agent-panel-project.js','live-agent-panel-terminal.js',
+    'vendor-terminal/xterm.js','vendor-terminal/addon-fit.js'].map(name => [name,'text/javascript; charset=utf-8']),
+  ...['live-agent-dock.css','live-agent-panel-project.css','vendor-terminal/xterm.css'].map(name => [name,'text/css; charset=utf-8']),
+  ...['vendor-terminal/xterm-LICENSE.txt','vendor-terminal/addon-fit-LICENSE.txt'].map(name => [name,'text/plain; charset=utf-8']),
+  ...['live-settings-general.js','studio-general-device.js','live-desktop-notifications.js','live-settings-controls.js',
+    'live-settings-memory.js','studio-local-memory.js','live-settings-runtime.js','live-agent-policy.js','agent-file-policy.js',
+    'live-settings-account.js','mobile-companion.js','live-agent-companions.js'].map(name => [name,'text/javascript; charset=utf-8']),
+  ['live-settings-account.css','text/css; charset=utf-8'],['mobile-companion.html','text/html; charset=utf-8'],
   ...['resource-directory.js','resource-detail.js','live-harness-plugins.js','capability-catalog.js','capability-owned.js',
     'live-agent-session-ui.js','live-agent-queue.js','live-agent-execution.js','live-agent-history.js',
     'live-settings-directory.js','live-settings-sections.js','live-settings-feedback.js','live-settings-tools.js','live-settings-shortcuts.js',
     'live-schedule-list.js','live-schedule-editor.js','live-task-management.js','live-project-rail.js',
+    'live-rail-menu.js','live-rail-conversations.js','live-project-menu.js',
     'live-project-folders.js','live-project-management.js','live-skill-markets.js'].map(name => [name,'text/javascript; charset=utf-8']),
-  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css'].map(name => [name,'text/css; charset=utf-8']),
+  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css','live-more-tools.css','live-shell-workbuddy.css','live-workbuddy-polish.css'].map(name => [name,'text/css; charset=utf-8']),
+  ...['live-more-tools.js','live-more-tools-meta.js','live-inspirations-data.js','live-inspirations.js','capability-workbenches.js','live-menubar.js','live-settings-modal.js','live-inbox-modal.js','live-sidebar-resize.js'].map(name => [name,'text/javascript; charset=utf-8']),
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
   ...[...styles, 'scene-desk.css','media-skills.css','cs-workbench.css','ops-workbench.css'].map(name => [name, 'text/css; charset=utf-8']),
@@ -115,4 +126,5 @@ export function registerStudio(app, packaged = false, desktop = false, { uiScope
   app.get('/studio/fonts/:name', staticFiles, resource('fonts/'));
   app.get('/studio/dot-matrix/:name', staticFiles, resource('dot-matrix/'));
   app.get('/studio/image-generation/:name', staticFiles, resource('image-generation/'));
+  app.get('/studio/vendor-terminal/:name', staticFiles, resource('vendor-terminal/'));
 }

@@ -1,4 +1,5 @@
 import { action, field, h, input } from './live-ui.js';
+import { settingsScope } from './live-settings-directory.js';
 
 const commands=[['find','查找功能','Ctrl / ⌘ + K'],['settings','打开设置','Ctrl / ⌘ + ,']];
 function storageKey(ctx){return 'fai.shortcuts:'+ctx?.account?.id+':'+ctx?.workspace?.id;}
@@ -12,7 +13,8 @@ export function shortcutPanel(){
     '</div><div data-shortcut-list></div>';
 }
 export function bindShortcuts(ctx){
-  const query=document.querySelector('[name=shortcutQuery]'),host=document.querySelector('[data-shortcut-list]');
+  const scope=settingsScope();
+  const query=scope.querySelector('[name=shortcutQuery]'),host=scope.querySelector('[data-shortcut-list]');
   const draw=()=>{
     const filtered=commands.filter(([,label,keys])=>(label+' '+keys).toLowerCase().includes(query.value.trim().toLowerCase()));
     host.innerHTML=filtered.length?'<table class="settings-table"><thead><tr><th>命令</th><th>按键绑定</th><th>操作</th></tr></thead><tbody>'+

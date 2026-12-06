@@ -2,6 +2,7 @@ import { zipSync, strToU8 } from 'fflate';
 import { row, rows } from './db.js';
 import { ApiError, array, choice, integer, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 import { readSkillPackage } from './skill-package.js';
+import { syncSourceSkills } from './workspace-library.js';
 import { auditWorkspaceResource } from './merchant-audit.js';
 
 const root='/v1/skill-markets';
@@ -71,6 +72,7 @@ export function registerSkillMarkets(app,db) {
         DO UPDATE SET name=excluded.name,kind=excluded.kind,definitions=excluded.definitions,
           revision=workspace_skill_markets.revision+1,updated_at=now() RETURNING ${fields}`,[...params,name,kind,encoded]);
       await auditWorkspaceResource(tx,request,existing?'skill-market.refreshed':'skill-market.added',saved.id,{count:saved.count,revision:saved.revision});
+      await syncSourceSkills(tx,request,saved.id,entries);
       if (!existing) reply.code(201);
       return saved;
     });

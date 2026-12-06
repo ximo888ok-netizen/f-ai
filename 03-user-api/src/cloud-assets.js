@@ -12,6 +12,7 @@ const fields='asset_id AS id,name,media_type AS "mediaType",sha256,size_bytes AS
 const details=object({id:uuid,name:text(200),mediaType:text(100),sha256:text(64,64),sizeBytes:integer(1,10*1024*1024),
   state:choice('pending','ready'),createdAt:{type:'string',format:'date-time'}});
 const confirm=object({confirmed:{type:'boolean',const:true}});
+const backup=object({...confirm.properties,agentBackup:bool},['confirmed']);
 const keyOf=request=>[request.context.workspaceId.toLowerCase(),request.context.accountId,request.params.id.toLowerCase()];
 const remoteName=key=>'fai-'+key.join('-');
 
@@ -36,9 +37,13 @@ async function markReady(db,key) {
 }
 
 export function registerCloudAssets(app,db,bindings) {
-  route(app,'GET',root+'/status',{tags,summary:'Check whether a file store is bound to the workspace',
-    response:{200:object({available:bool})}},async request=>({available:bindings.has(request.context.workspaceId.toLowerCase()) &&
-      await connectionEnabled(db,request.context.workspaceId,'webdav','workspace')}));
+  route(app,'GET',root+'/status',{tags,summary:'Check whether a file store is bound to the workspace',querystring:object({usage:bool},[]),
+    response:{200:object({available:bool,usedBytes:text(24)},['available'])}},async request=>{
+    const {workspaceId,accountId}=request.context;
+    const available=bindings.has(workspaceId.toLowerCase()) && await connectionEnabled(db,workspaceId,'webdav','workspace');
+    const usage=request.query.usage?await row(db,'SELECT COALESCE(SUM(size_bytes),0)::text AS "usedBytes" FROM asset_cloud_copies WHERE workspace_id=$1 AND account_id=$2',[workspaceId,accountId]):{};
+    return {available,...usage};
+  });
 
   route(app,'GET',root,{tags,summary:'List the current member’s backup copies',querystring:page,
     response:{200:object({items:array(details,100)})}},async request=>({
@@ -46,13 +51,14 @@ export function registerCloudAssets(app,db,bindings) {
       ORDER BY created_at DESC,asset_id LIMIT $3 OFFSET $4`,[request.context.workspaceId,request.context.accountId,...paginate(request.query)]),
   }));
 
-  route(app,'PUT',root+'/:id',{tags,params:idParams,body:confirm,summary:'Explicitly copy an owned asset to its workspace WebDAV store',
+  route(app,'PUT',root+'/:id',{tags,params:idParams,body:backup,summary:'Copy an owned asset to its workspace WebDAV store',
     response:{200:details}},async request=>{
     const key=keyOf(request);
     const store=await bindingFor(db,bindings,key[0]);
     const asset=await row(db,`SELECT *,${storyboardSourcesAvailable('assets')} AS sources_available
       FROM assets WHERE workspace_id=$1 AND account_id=$2 AND id=$3`,key);
     if (!asset) {
+      if(request.body.agentBackup)throw notFound('Asset');
       const prepared=await copyFor(db,key,store);
       await store.read(remoteName(key),prepared.size_bytes,prepared.sha256);
       return markReady(db,key);
@@ -61,10 +67,24 @@ export function registerCloudAssets(app,db,bindings) {
     const bytes=Buffer.from(asset.data);
     if (bytes.length>10*1024*1024) throw new ApiError(413,'ASSET_LIMIT','WebDAV copies are limited to 10 MiB');
     const digest=checksum(bytes);
-    await db.query(`INSERT INTO asset_cloud_copies(workspace_id,account_id,asset_id,binding_hash,name,media_type,source,purpose,
+    const reserve=tx=>tx.query(`INSERT INTO asset_cloud_copies(workspace_id,account_id,asset_id,binding_hash,name,media_type,source,purpose,
       consent_reference,consent_expires_at,sha256,size_bytes,state,derived_ai,storyboard_source_ids)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13,$14::uuid[]) ON CONFLICT DO NOTHING`,
     [...key,store.fingerprint,asset.name,asset.media_type,asset.source,asset.purpose,asset.consent_reference,asset.consent_expires_at,digest,bytes.length,asset.derived_ai,asset.storyboard_source_ids]);
+    if(request.body.agentBackup){
+      await db.transaction(async tx=>{
+        const owner=key.slice(0,2);
+        const settings=await row(tx,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2 FOR UPDATE',owner);
+        const prefs=settings?.preferences;
+        if(!prefs?.agentAutoBackup || prefs.agentDecision==='read')throw new ApiError(403,'AGENT_BACKUP_DISABLED','智能体自动备份未获授权。');
+        const usage=await row(tx,'SELECT COALESCE(SUM(size_bytes),0)::text AS used FROM asset_cloud_copies WHERE workspace_id=$1 AND account_id=$2 AND asset_id<>$3',key);
+        const mib=1024*1024;
+        if(bytes.length>(prefs.agentBackupFileMiB??10)*mib || Number(usage.used)+bytes.length>(prefs.agentBackupTotalMiB??256)*mib){
+          throw new ApiError(409,'AGENT_BACKUP_LIMIT','素材超过自动备份的单文件或总容量上限。');
+        }
+        await reserve(tx);
+      });
+    }else await reserve(db);
     const prepared=await copyFor(db,key,store);
     if (prepared.sha256!==digest) throw new ApiError(409,'CLOUD_COPY_MISMATCH','The local asset differs from the original copy');
     await store.write(remoteName(key),bytes,asset.media_type,digest);

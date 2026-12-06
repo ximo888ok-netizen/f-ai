@@ -15,9 +15,11 @@ curl -fsS http://localhost/ready
 curl -fsS http://localhost:8080/ready
 ```
 
-PostgreSQL 就绪后，migrate 容器执行全部迁移并退出。两个 API 就绪后，Nginx 开放用户工作台（http://localhost/）及管理界面（http://localhost:8080/merchant、http://localhost:8080/platform）。单机端口默认绑定回环地址。更新版本时重新执行同一条 up 命令，已应用的迁移会跳过。
+PostgreSQL 就绪后，migrate 容器执行全部迁移并退出。两个 API 就绪后，Nginx 开放用户工作台（http://localhost/）及管理界面（http://localhost:8080/merchant、http://localhost:8080/platform）。两个网站的 `/ready` 分别检查用户 API 和后台 API。单机端口默认绑定回环地址，分别用 `FAI_USER_WEB_PORT` 与 `FAI_ADMIN_WEB_PORT` 调整。更新版本时重新执行同一条 up 命令，已应用的迁移会跳过。
 
 独立部署时，先准备共享 PostgreSQL，再按 05-admin-api/README.md 执行迁移，最后启动两个 API 和两个 Web。独立 Docker Web 容器通过 USER_API_UPSTREAM、ADMIN_API_UPSTREAM 连接服务器内网中可达的上游地址。静态托管也可在 studio/studio-config.js 填写两个 API 的 HTTPS 地址并使用 bearer。
+
+运维环境变量可参考 `deploy/separated/deployment.env.example`。设置 `FAI_WORKBENCH_ORIGIN` 为用户站点的实际来源，地址不要带结尾斜杠。`WEB_ORIGINS` 填两个网站的完整来源。
 
 长期部署在首次启动前设置 POSTGRES_PASSWORD（建议使用随机十六进制字符串）、FAI_MODEL_SECRET_KEY（openssl rand -hex 32）和 FAI_MERCHANT_MODEL_KEY（openssl rand -base64 32），保持密钥稳定。
 
@@ -25,4 +27,4 @@ PostgreSQL 就绪后，migrate 容器执行全部迁移并退出。两个 API �
 
 用户 API 镜像包含 FFmpeg、ffprobe、libx264 及中文字幕字体。两个 API 使用相同的服务端模型目录，使用户端能选模型、管理端能看到已占用的别名。可在 Compose 根 .env 设置 MODEL_PROVIDERS_JSON。需要自定义 keyEnv 时，把该名称对应的密钥写入共享的 separated-models.env，或设置 FAI_MODELS_ENV_FILE 指向运维密钥目录中的环境文件。共享文件也可同时设置 MODEL_PROVIDERS_JSON 和它引用的密钥。采用 MODEL_PROVIDERS_FILE 时，将同一配置只读挂载到两个 API 的同一路径，并在共享环境文件设置该路径，省略 MODEL_PROVIDERS_JSON。格式示例见 03-user-api/model-providers.example.json。两个 API 配置相同的 FAI_MERCHANT_MODEL_KEY 后，商家也可新增工作区模型。
 
-注册验证按 05-admin-api/AUTH.md 设置 AUTH_SMS_* 和 AUTH_EMAIL_*。在 Compose 根 .env 或启动 compose 的 shell 中设置后，Compose 会传给管理 API。也可把它们写入 admin-api.env（FAI_ADMIN_ENV_FILE 可指向外部文件）。仅用户 API 需要的额外变量可写入 user-api.env（FAI_USER_ENV_FILE 可指定路径）。这些可选文件每行一个 NAME=value，后读取的专用文件覆盖共享文件；请将含凭证文件保存在仓库和分发包之外，并在重新执行 up 后生效。
+注册验证按 05-admin-api/AUTH.md 设置 AUTH_SMS_* 和 AUTH_EMAIL_*。在 Compose 根 .env 或启动 compose 的 shell 中设置后，Compose 会传给管理 API。也可把它们写入 admin-api.env（FAI_ADMIN_ENV_FILE 可指向外部文件）。仅用户 API 需要的额外变量可写入 user-api.env（FAI_USER_ENV_FILE 可指定路径）。迁移命令和两个 API 共用的变量（如独立数据库路由配置）可写入 separated-runtime.env，或通过 FAI_DEPLOY_ENV_FILE 指向外部文件。这些可选文件每行一个 NAME=value，后读取的专用文件覆盖共享文件；请将含凭证文件保存在仓库和分发包之外，并在重新执行 up 后生效。

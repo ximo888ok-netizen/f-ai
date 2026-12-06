@@ -1,0 +1,276 @@
+/* WorkBuddy UI polish across composer tray, flyouts, custom menu, account card, settings modal, search bar, inbox modal, and resizable sidebar */
+
+/* 1. Compact lower composer tray (less vertical bloat) */
+#studio #main #chatStage .composer-tray { min-height: 36px; padding: 5px 12px 6px; gap: 2px 8px; }
+#studio #main #chatStage .composer-tray-item {
+  margin: 0; height: 26px; min-height: 26px; padding: 0 7px; gap: 5px;
+  font-size: 12.5px; line-height: 1;
+}
+#studio #main #chatStage .composer-mode-wrap select.agent-mode { height: 24px; min-height: 0; line-height: 24px; }
+
+/* 2. Spacious More Tools flyout */
+#moreToolsFlyout.more-tools-flyout {
+  min-width: 228px; padding: 8px; border-radius: 14px; gap: 3px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .14);
+}
+#moreToolsFlyout .more-flyout-item {
+  min-height: 38px; padding: 8px 12px; gap: 11px; border-radius: 9px; font-size: 13.5px;
+}
+#moreToolsFlyout .more-flyout-sep { margin: 6px 8px; }
+
+/* 3. Spacious Custom Menu modal */
+dialog#customMenuDialog.custom-menu-dialog {
+  width: min(468px, calc(100vw - 32px)); padding: 0; border-radius: 18px; overflow: hidden;
+}
+#customMenuDialog .custom-menu-head {
+  padding: 18px 24px 14px; border-bottom: 1px solid var(--line-soft, var(--line-1));
+}
+#customMenuDialog .custom-menu-head h2 { font-size: 16px; line-height: 22px; }
+#customMenuDialog .custom-menu-close { top: 50%; right: 16px; transform: translateY(-50%); }
+#customMenuDialog .custom-menu-body { padding: 18px 24px 20px; gap: 18px; }
+#customMenuDialog .custom-menu-heading { margin: 0 0 10px; font-size: 12.5px; text-align: left; }
+#customMenuDialog .custom-menu-list { gap: 9px; }
+#customMenuDialog .custom-menu-row { min-height: 44px; padding: 10px 14px; border-radius: 11px; margin: 0; }
+#customMenuDialog .custom-menu-foot { padding: 14px 24px 18px; background: var(--surface-sunken, rgba(15, 23, 42, .02)); }
+#customMenuDialog .custom-menu-foot button {
+  min-height: 34px; padding: 0 15px !important; border-radius: 9px; font-size: 13px;
+  border: 1px solid var(--line-1); background: var(--surface-card); color: var(--ink-1);
+}
+#customMenuDialog .custom-menu-foot button:hover { background: var(--surface-hover); }
+#customMenuDialog .custom-menu-foot button.primary {
+  background: var(--brand); color: var(--on-brand); border-color: transparent;
+}
+
+/* 5. Find action beside window controls */
+.titlebar-find-pill {
+  display: inline-flex; align-items: center; gap: 7px; height: 28px; min-height: 28px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line-1, rgba(15, 23, 42, .1)); border-radius: 8px;
+  background: transparent; color: var(--ink-2, #475569);
+  font: 450 12.5px/1 var(--font); cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.titlebar-find-pill[hidden] { display: none !important; }
+.titlebar-find-pill:hover {
+  background: var(--surface-hover, rgba(15, 23, 42, .07)); border-color: var(--line-2, rgba(15, 23, 42, .16)); color: var(--ink-1, #0f172a);
+}
+.titlebar-find-pill kbd {
+  padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line-soft, var(--line-1));
+  background: transparent; color: var(--ink-3, #64748b); font: 500 10.5px/15px var(--font-mono);
+}
+.app-shell :is(.titlebar-right .titlebar-find-pill, .desktop-window-controls button, .sidebar .nav-item.more-tools-trigger, .sidebar-footer #sidebarInboxBtn) {
+  box-shadow: none; text-shadow: none; transform: none; filter: none; backdrop-filter: none;
+}
+.app-shell .sidebar .nav-item.more-tools-trigger,
+.app-shell .sidebar-footer #sidebarInboxBtn { background: transparent; }
+.app-shell .sidebar .nav-item.more-tools-trigger:is(:hover,[aria-expanded="true"]),
+.app-shell .sidebar-footer #sidebarInboxBtn:hover { background: var(--surface-hover); color: var(--ink-1); }
+.app-shell .desktop-window-controls button { background: transparent; }
+.app-shell .desktop-window-controls button:hover { background: var(--surface-hover); }
+.app-shell .desktop-window-controls [data-window-command="close"]:hover { background: var(--danger); }
+.app-shell :is(.titlebar-find-pill, .desktop-window-controls button, .more-tools-trigger, #sidebarInboxBtn):focus-visible {
+  outline: 2px solid var(--brand); outline-offset: 2px;
+}
+
+/* 6. Widened resizable sidebar + horizontal footer (profile + bell) */
+.app-shell .workspace-body .sidebar { width: var(--sidebar-width, 256px); flex-shrink: 0; }
+.app-shell .workspace-body .sidebar.desktop-hidden { display: none; }
+.sidebar-resizer { position: relative; flex: none; width: 6px; margin-inline: -3px; z-index: 25; cursor: col-resize; touch-action: none; }
+.sidebar-resizer[hidden] { display: none !important; }
+.sidebar-resizer::after { content: ""; position: absolute; inset: 0 2px; background: transparent; transition: background 120ms ease; }
+.sidebar-resizer:is(:hover, .is-dragging, :focus-visible)::after { background: color-mix(in srgb, var(--brand, #2563eb) 55%, transparent); }
+body[data-resizing-sidebar] * { user-select: none !important; cursor: col-resize !important; }
+
+.app-shell .sidebar-footer {
+  display: flex !important; flex-direction: row !important; align-items: center !important;
+  gap: 6px !important; padding-top: 10px;
+}
+.app-shell .sidebar-footer > #profile.account-trigger {
+  flex: 1 1 auto !important; width: auto !important; min-width: 0 !important;
+  transition: border-color .14s ease, color .14s ease !important;
+}
+.sidebar-inbox-btn {
+  position: relative; flex: none; display: inline-grid; place-items: center;
+  width: 36px; height: 36px; min-height: 36px; padding: 0; border-radius: 10px;
+  border: 1px solid transparent; background: transparent; color: var(--ink-2, #475569); cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.sidebar-inbox-btn[hidden] { display: none !important; }
+.sidebar-inbox-btn:hover { background: var(--surface-card, rgba(15, 23, 42, .05)); border-color: var(--line-1); color: var(--ink-1); }
+.sidebar-inbox-badge {
+  position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px;
+  border-radius: 999px; background: #ef4444; color: #fff; font: 700 10px/15px var(--font-mono);
+  text-align: center; box-shadow: 0 0 0 1.5px var(--surface-card, #fff);
+}
+.sidebar-inbox-badge[hidden] { display: none !important; }
+
+/* Dark & gray shell overrides (sidebar & popovers live outside #studio) */
+:root:is([data-material="dark"], [data-material="black"]) .sidebar-footer #profile {
+  background: rgba(255, 255, 255, .05) !important; border-color: rgba(255, 255, 255, .10); color: var(--ink-1);
+}
+:root[data-material="gray"] .sidebar-footer #profile {
+  background: rgba(255, 255, 255, .07) !important; border-color: rgba(255, 255, 255, .11); color: var(--ink-1);
+}
+:root:is([data-material="dark"], [data-material="black"], [data-material="gray"]) .sidebar-inbox-btn { color: var(--ink-2); }
+:root:is([data-material="dark"], [data-material="black"], [data-material="gray"]) .sidebar-inbox-btn:hover {
+  background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .12); color: var(--ink-1);
+}
+:root:is([data-material="dark"], [data-material="black"]) :is(#moreToolsFlyout, dialog#customMenuDialog, dialog#wbSettingsDialog, dialog#wbInboxDialog) {
+  background: #1c1e22; color: var(--ink-1); border-color: rgba(255, 255, 255, .11);
+}
+:root[data-material="gray"] :is(#moreToolsFlyout, dialog#customMenuDialog, dialog#wbSettingsDialog, dialog#wbInboxDialog) {
+  background: #2c2e33; color: var(--ink-1); border-color: rgba(255, 255, 255, .12);
+}
+
+/* 7. WorkBuddy centered Settings Modal (#wbSettingsDialog) */
+dialog#wbSettingsDialog.wb-settings-modal {
+  position: fixed; inset: 0 !important; margin: auto !important; padding: 0;
+  width: min(920px, calc(100vw - 48px)); max-width: calc(100vw - 32px);
+  height: min(650px, calc(100dvh - 64px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line-1, rgba(15, 23, 42, .1)); border-radius: 16px;
+  background: var(--surface-card, #fff); color: var(--ink-1, #0f172a);
+  box-shadow: 0 26px 72px rgba(15, 23, 42, .24); overflow: hidden; text-align: left;
+}
+dialog#wbSettingsDialog::backdrop, dialog#wbInboxDialog::backdrop { background: rgba(15, 23, 42, .28); backdrop-filter: blur(5px); }
+.wb-settings-close, .wb-inbox-close {
+  position: absolute; top: 14px; right: 16px; z-index: 6; width: 30px; height: 30px; min-height: 30px;
+  padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3, #64748b);
+  font-size: 20px; line-height: 1; display: grid; place-items: center; cursor: pointer;
+}
+.wb-settings-close:hover, .wb-inbox-close:hover { background: var(--surface-hover); color: var(--ink-1); }
+.wb-settings-body { height: 100%; overflow: hidden; }
+.wb-settings-loading { padding: 36px 28px; display: grid; gap: 14px; }
+#wbSettingsDialog .settings-shell {
+  height: 100%; max-width: none; grid-template-columns: 224px minmax(0, 1fr); gap: 0; align-items: stretch; text-align: left;
+}
+#wbSettingsDialog .settings-rail.card {
+  position: static; height: 100%; max-height: 100%; margin: 0; padding: 16px 12px 14px;
+  border: 0; border-right: 1px solid var(--line-soft, var(--line-1)); border-radius: 0; box-shadow: none;
+  background: var(--surface-sunken, rgba(15, 23, 42, .025));
+}
+#wbSettingsDialog .settings-rail-top { display: none; }
+#wbSettingsDialog .settings-search { margin: 0 2px 12px; }
+#wbSettingsDialog .settings-search input {
+  min-height: 34px; border-radius: 9px; background: var(--surface-hover, rgba(15, 23, 42, .05)); border-color: transparent;
+}
+#wbSettingsDialog .settings-rail nav a { min-height: 34px; padding: 6px 10px; border-radius: 8px; }
+#wbSettingsDialog .settings-rail nav a[aria-current] { background: var(--surface-hover, rgba(15, 23, 42, .07)); color: var(--ink-1); }
+#wbSettingsDialog .settings-rail nav a[aria-current]::before { display: none; }
+#wbSettingsDialog .settings-rail nav a[aria-current] .studio-icon { color: var(--ink-1); }
+#wbSettingsDialog .settings-detail {
+  height: 100%; overflow-y: auto; padding: 22px 32px 28px; align-content: start;
+  justify-items: stretch; text-align: left;
+}
+
+/* 8. WorkBuddy centered Message Center Modal (#wbInboxDialog) */
+dialog#wbInboxDialog.wb-inbox-modal {
+  position: fixed; inset: 0 !important; margin: auto !important; padding: 0;
+  width: min(740px, calc(100vw - 48px)); max-width: calc(100vw - 32px);
+  height: min(580px, calc(100dvh - 72px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line-1, rgba(15, 23, 42, .1)); border-radius: 16px;
+  background: var(--surface-card, #fff); color: var(--ink-1, #0f172a);
+  box-shadow: 0 26px 72px rgba(15, 23, 42, .24); display: flex; flex-direction: column; overflow: hidden;
+}
+dialog#wbInboxDialog:not([open]) { display: none; }
+.wb-inbox-head {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  min-height: 54px; padding: 14px 48px; border-bottom: 1px solid var(--line-soft, var(--line-1));
+}
+.wb-inbox-head h2 { margin: 0; font-size: 15.5px; font-weight: 650; color: var(--ink-1); }
+.wb-inbox-readall {
+  position: absolute; left: 18px; top: 50%; transform: translateY(-50%);
+  height: 28px; min-height: 28px; padding: 0 10px; border-radius: 7px;
+  border: 1px solid var(--line-1); background: transparent; color: var(--ink-2); font-size: 12px; cursor: pointer;
+}
+.wb-inbox-readall:hover { background: var(--surface-hover); color: var(--ink-1); }
+.wb-inbox-body { flex: 1; overflow-y: auto; padding: 18px 26px 24px; display: grid; gap: 18px; align-content: start; text-align: left; }
+.wb-inbox-empty { padding: 48px 16px; text-align: center; color: var(--ink-3); font-size: 13.5px; }
+.wb-inbox-entry { display: grid; gap: 8px; }
+.wb-inbox-date { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.wb-inbox-row { display: flex; align-items: center; gap: 12px; }
+.wb-inbox-orb {
+  position: relative; flex: none; width: 34px; height: 34px; border-radius: 50%;
+  background: color-mix(in srgb, var(--brand, #10b981) 14%, var(--surface-sunken)); display: grid; place-items: center;
+}
+.wb-inbox-orb svg { width: 20px; height: 20px; }
+.wb-inbox-orb i {
+  position: absolute; top: 0; right: 0; width: 8px; height: 8px; border-radius: 50%;
+  background: #ef4444; box-shadow: 0 0 0 1.5px var(--surface-card, #fff);
+}
+.wb-inbox-copy { flex: 1; min-width: 0; }
+.wb-inbox-copy h3 { margin: 0 0 3px; font-size: 14px; font-weight: 650; color: var(--ink-1); }
+.wb-inbox-desc { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-3); }
+.wb-inbox-expand { border: 0; background: transparent; color: var(--ink-2); font-size: 12px; padding: 0 0 0 6px; min-height: 0; cursor: pointer; }
+.wb-inbox-action { flex: none; }
+.wb-inbox-cta {
+  display: inline-flex; align-items: center; justify-content: center; height: 30px; min-height: 30px; padding: 0 12px;
+  border-radius: 8px; border: 1px solid var(--line-1); background: var(--surface-card); color: var(--ink-1);
+  font-size: 12.5px; font-weight: 500; text-decoration: none; cursor: pointer;
+}
+.wb-inbox-cta:hover { background: var(--surface-hover); border-color: var(--line-2); }
+.wb-inbox-read-tag { font-size: 12px; color: var(--ink-3); padding: 0 6px; }
+
+@media (max-width: 900px) {
+  .sidebar-resizer { display: none !important; }
+  #wbSettingsDialog .wb-settings-body { overflow-y: auto; }
+  #wbSettingsDialog .settings-shell { display: block; height: auto; }
+  #wbSettingsDialog .settings-rail.card { border-right: 0; border-bottom: 1px solid var(--line-1); height: auto; max-height: none; }
+  #wbSettingsDialog .settings-rail-top { display: flex; }
+  #wbSettingsDialog .settings-detail { height: auto; overflow: visible; padding: 16px; }
+}
+@media (max-width: 640px) {
+  .titlebar-find-pill { padding: 0 7px; }
+  .titlebar-find-pill :is(span, kbd) { display: none; }
+}
+
+/* 9. WorkBuddy 1:1 sidebar 最近/分组 tree & hide redundant center .agent-history dropdown */
+#chatStage:not(.agent-assistant) .agent-history {
+  position: absolute !important; width: 2px !important; height: 2px !important; min-height: 0 !important;
+  min-width: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important;
+  opacity: .005 !important; color: transparent !important; background: transparent !important; z-index: -1;
+}
+.wb-rail-root {
+  display: flex; flex-direction: column; gap: 8px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft, var(--line-1));
+}
+.wb-rail-section { display: grid; gap: 2px; }
+.wb-rail-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  min-height: 30px; padding: 2px 6px 2px 10px; border-radius: 8px; transition: background 140ms ease;
+}
+.wb-rail-groups-head:is(:hover, :focus-within, :has(.record-menu[open])) {
+  background: var(--surface-hover, rgba(15, 23, 42, .05));
+}
+.wb-rail-toggle {
+  display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; flex: 1; min-width: 0;
+  padding: 2px 0; min-height: 26px; border: 0; background: transparent; box-shadow: none;
+  font-size: 12px; font-weight: 550; color: var(--ink-3); cursor: pointer;
+}
+.wb-rail-toggle .wb-rail-chev { transition: transform 150ms ease; opacity: .75; }
+.wb-rail-toggle[aria-expanded="false"] .wb-rail-chev { transform: rotate(-90deg); }
+.wb-rail-head-actions { display: inline-flex; align-items: center; gap: 2px; opacity: 0; transition: opacity 140ms ease; }
+.wb-rail-groups-head:is(:hover, :focus-within, :has(.record-menu[open])) .wb-rail-head-actions { opacity: 1; }
+.wb-rail-ico {
+  width: 24px; height: 24px; min-height: 24px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-2); display: inline-grid; place-items: center; cursor: pointer;
+}
+.wb-rail-ico:hover { background: var(--surface-sunken, rgba(15, 23, 42, .06)); color: var(--ink-1); }
+.wb-rail-head-actions .record-menu > summary { min-width: 24px; min-height: 24px; color: var(--ink-2); }
+.wb-rail-folder-row { margin-top: 2px !important; padding: 2px 4px 2px 6px !important; }
+.wb-rail-folder-row > button:first-child { display: flex !important; align-items: center; gap: 7px; min-width: 0; }
+.wb-rail-folder-ico { flex: none; color: var(--ink-2); }
+.wb-rail-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ink-1); }
+#appSidebar [data-rail-items] .wb-rail-folder-items { padding-left: 16px; margin-left: 0; border-left: 0; display: grid; gap: 2px; }
+#appSidebar [data-rail-items] .wb-rail-thread {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 34px; padding: 5px 10px; border-radius: 9px; text-decoration: none;
+  color: var(--ink-2); font-size: 13px; transition: background 140ms ease, color 140ms ease;
+}
+#appSidebar [data-rail-items] .wb-rail-thread:hover { background: var(--surface-hover, rgba(15, 23, 42, .045)); color: var(--ink-1); }
+#appSidebar [data-rail-items] .wb-rail-thread[data-active="true"] {
+  background: var(--surface-hover, rgba(15, 23, 42, .07)); color: var(--ink-1); font-weight: 550;
+  box-shadow: inset 0 0 0 1px var(--line-soft, transparent);
+}
+.wb-rail-thread-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wb-rail-time { flex: none; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.wb-rail-empty { padding: 4px 10px; font-size: 12px; color: var(--ink-3); }

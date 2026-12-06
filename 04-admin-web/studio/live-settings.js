@@ -1,7 +1,7 @@
 import { preferenceLabels } from './studio-nav-labels.js';
 import { action, confirmDialog, date, field, form, heading, link, modelLabel, notice, panel, select } from './live-ui.js';
 import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
-import { bindDirectory, settingsFrame } from './live-settings-directory.js';
+import { bindDirectory, settingsFrame, settingsScope } from './live-settings-directory.js';
 import { settingsSection } from './live-settings-sections.js';
 import { appearance, bindAppearance, bindDiagnostic, bindPreferenceForms, bindProfile, conversationForm, diagnosticPanel,
   personalizationForm, preferencesForm, profile } from './live-settings-tools.js';
@@ -10,7 +10,7 @@ import { bindFeedback, feedbackFields, feedbackHistory } from './live-settings-f
 import { describeError } from './studio-errors.js';
 
 function bindInlineFeedback(ctx) {
-  const details=document.querySelector('[data-general-feedback]');
+  const details=settingsScope().querySelector('[data-general-feedback]');
   const body=details.querySelector('div');
   let loading=false;
   details.addEventListener('toggle',async()=>{
@@ -35,7 +35,7 @@ async function feedbackPage(ctx,direct){
   return {html:panel('意见反馈',direct?fields:action('填写反馈','open-feedback')+dialog)+panel('最近提交','<div data-feedback-history>'+feedbackHistory(items)+'</div>'),
     bind(){
       bindFeedback(ctx,items);
-      const modal=document.querySelector('.settings-feedback-dialog');
+      const modal=settingsScope().querySelector('.settings-feedback-dialog');
       if(!modal)return;
       ctx.click('open-feedback',()=>modal.showModal());
       ctx.click('close-feedback',()=>modal.close());
@@ -44,7 +44,7 @@ async function feedbackPage(ctx,direct){
 }
 
 async function storageUsage(ctx) {
-  const node=document.querySelector('[data-settings-storage]');
+  const node=settingsScope().querySelector('[data-settings-storage]');
   if(!node)return;
   try {
     const info=await navigator.storage?.estimate();
@@ -87,11 +87,11 @@ export async function settings(ctx) {
         '<details class="card live-panel live-fold" data-general-feedback><summary>意见反馈</summary><div></div></details>'+
         action('查找功能（Ctrl / ⌘ + K）','find-navigation'),
         bind(){bindPreferenceForms(ctx);bindDiagnostic(ctx);bindAppearance(ctx,p);bindInlineFeedback(ctx);void storageUsage(ctx);
-          if(route==='preferences'&&Object.hasOwn(preferenceLabels,sub))document.querySelector('[data-form=settings]')?.elements.namedItem(sub)?.focus();
+          if(route==='preferences'&&Object.hasOwn(preferenceLabels,sub))settingsScope().querySelector('[data-form=settings]')?.elements.namedItem(sub)?.focus();
         }};
       break;
     case 'profile':view={html:profile(ctx),bind:()=>bindProfile(ctx)};break;
-    case 'appearance':view={html:appearance(),bind(){bindAppearance(ctx,p);document.querySelector('#main [data-studio-style][aria-pressed="true"]')?.focus();}};break;
+    case 'appearance':view={html:appearance(),bind(){bindAppearance(ctx,p);settingsScope().querySelector('[data-studio-style][aria-pressed="true"]')?.focus();}};break;
     case 'shortcuts':view={html:panel('快捷键',shortcutPanel()),bind:()=>bindShortcuts(ctx)};break;
     case 'personalization':view={html:personalizationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
     case 'conversation':view={html:conversationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
@@ -121,5 +121,5 @@ export async function settings(ctx) {
   ctx.html(settingsFrame(key,view.html));
   bindDirectory();
   await view.bind?.();
-  if(ctx.active()&&route==='diagnostics')document.querySelector('[data-check]')?.focus();
+  if(ctx.active()&&route==='diagnostics')settingsScope().querySelector('[data-check]')?.focus();
 }

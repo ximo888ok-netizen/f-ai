@@ -1,5 +1,7 @@
 import { readAgentFile } from './live-agent-file.js';
 import { availableGuidance } from './library-collections.js';
+import { allowedConnector } from './live-agent-policy.js';
+import { checkAgentFile, checkAgentText } from './agent-file-policy.js';
 
 const path = encodeURIComponent;
 const library = new Set(['expert', 'team', 'skill']);
@@ -20,10 +22,11 @@ export function addReference(references, entry) {
 
 async function connectorList(ctx) {
   const [storage, inbox] = await Promise.all([
-    ctx.api(cloud + '/status'), ctx.manager ? ctx.api(feishu + '?limit=1') : null,
+    allowedConnector(ctx.chatPreferences,'webdav') ? ctx.api(cloud + '/status') : null,
+    ctx.manager && allowedConnector(ctx.chatPreferences,'feishu') ? ctx.api(feishu + '?limit=1') : null,
   ]);
   return [
-    ...(storage.available ? [{kind:'connector', id:'webdav', name:'WebDAV 网盘', detail:'引用最近备份的文件清单'}] : []),
+    ...(storage?.available ? [{kind:'connector', id:'webdav', name:'WebDAV 网盘', detail:'引用最近备份的文件清单'}] : []),
     ...(inbox?.available ? [{kind:'connector', id:'feishu', name:'飞书消息', detail:'引用最近 3 条收到的消息'}] : []),
   ];
 }
@@ -49,6 +52,7 @@ export async function sourceChoices(ctx, category, baseId) {
 }
 
 async function connectorContext(ctx, id) {
+  if(!allowedConnector(ctx.chatPreferences,id))throw new Error('安全中心已禁止引用此连接器。');
   if (id === 'webdav') {
     if (!(await ctx.api(cloud + '/status')).available) throw new Error('当前工作区无法访问此网盘。');
     const {items} = await ctx.api(cloud + '?limit=5');
@@ -70,6 +74,7 @@ export async function resolveReferences(ctx, references, image) {
     switch (r.kind) {
       case 'resource': {
         const url='/v1/resources/'+path(r.id),item=await ctx.api(url);
+        if(item.kind==='file')checkAgentFile(ctx.chatPreferences,item.name);
         if(item.kind==='link')return '资料链接《'+item.name+'》：'+item.url;
         if(item.kind==='file' && item.sizeBytes>0 && item.sizeBytes<=200*1024){
           if(['md','txt','csv','html'].includes(item.format)){
@@ -86,9 +91,12 @@ export async function resolveReferences(ctx, references, image) {
       }
       case 'document': {
         const doc = await ctx.api(documents(r.baseId) + '/' + path(r.id));
+        checkAgentFile(ctx.chatPreferences,doc.name);
         return '知识库文件《' + doc.name + '》\n' + doc.content;
       }
-      case 'text': return '本地文件《' + r.name + '》\n' + r.content;
+      case 'text':
+        checkAgentFile(ctx.chatPreferences,r.name);
+        return '本地文件《' + r.name + '》\n' + r.content;
       case 'project': return '所属项目：' + (await ctx.api('/v1/projects/' + path(r.id))).name;
       case 'product': {
         const product = (await products).find(p => p.id === r.id);
@@ -103,6 +111,7 @@ export async function resolveReferences(ctx, references, image) {
       default: throw new Error('请移除无法识别的引用。');
     }
   }));
+  for(const excerpt of excerpts)checkAgentText(ctx.chatPreferences,excerpt);
   return {guidanceIds, excerpts, projectId:entries.find(r => r.kind === 'project')?.id};
 }
 

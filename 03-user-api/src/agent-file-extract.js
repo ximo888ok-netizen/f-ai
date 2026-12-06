@@ -1,6 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import { ApiError, invalid, object, route, text } from './http.js';
 import { readOffice } from './agent-office-reader.js';
+import { row } from './db.js';
+import { checkAgentFile, checkAgentText } from './agent-file-policy.js';
 
 const maximumBytes=200*1024;
 const maximumChars=32000;
@@ -47,10 +49,19 @@ export async function extractAgentFile({name,dataBase64}) {
   return {text:characters.slice(0,maximumChars).join(''),truncated:parsed.truncated || characters.length>maximumChars};
 }
 
-export function registerAgentFileExtract(app) {
+export function registerAgentFileExtract(app,db) {
   route(app,'POST','/v1/agent/extract',{tags:['Agent conversations'],accountRateLimit:8,
     summary:'Extract bounded text from an uploaded PDF, DOCX or XLSX without storing the original file',
     body:object({name:text(255),dataBase64:text(Math.ceil(maximumBytes/3)*4)}),
     response:{200:object({text:text(maximumChars),truncated:{type:'boolean'}})},
-  },request=>extractAgentFile(request.body));
+  },async request=>{
+    const {workspaceId,accountId}=request.context;
+    const settings=await row(db,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',[workspaceId,accountId]);
+    try{checkAgentFile(settings?.preferences,request.body.name);}
+    catch(error){throw new ApiError(403,'AGENT_FILE_DENIED',error.message);}
+    const extracted=await extractAgentFile(request.body);
+    try{checkAgentText(settings?.preferences,extracted.text);}
+    catch(error){throw new ApiError(403,'AGENT_SENSITIVE_CONTENT',error.message);}
+    return extracted;
+  });
 }

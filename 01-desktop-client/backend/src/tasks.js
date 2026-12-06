@@ -196,8 +196,11 @@ export async function finishTask(db, task, state, result, errorCode) {
   await db.query('UPDATE tasks SET state = $2, result = $3, error_code = $4, lease_id = NULL, lease_until = NULL, updated_at = now() WHERE id = $1', [task.id, state, result, errorCode]);
   await finishCredits(db, task, state === 'succeeded');
   await logTask(db, task.id, state, task.attempts, errorCode);
-  await notify(db, task.workspace_id, task.account_id, 'task', 'task.' + state, 'task:' + task.id,
-    { taskId: task.id, capabilityId: task.capability_id, state, errorCode });
+  const scheduled = task.idempotency_key?.startsWith('schedule:') && Boolean(await row(db,
+    'SELECT id FROM schedules WHERE workspace_id=$1 AND account_id=$2 AND id::text=$3',
+    [task.workspace_id,task.account_id,task.idempotency_key.split(':')[1]]));
+  await notify(db, task.workspace_id, task.account_id, scheduled ? 'schedule' : 'task', 'task.' + state, 'task:' + task.id,
+    { taskId: task.id, capabilityId: task.capability_id, state, errorCode, ...(scheduled?{scheduled:true}:{}) });
 }
 
 export function registerTasks(app, db, providers, shops, retryProductImageTask) {

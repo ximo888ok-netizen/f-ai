@@ -30,7 +30,7 @@ async function reallocate(db, request) {
   const reference = 'admin-workspace:' + accountId + ':' + operationId;
   return db.transaction(async tx => {
     const accounts = [workspaceId, accountId, userId];
-    const wallets = await rows(tx, `SELECT account_id,balance,reserved FROM wallets
+    const wallets = await rows(tx, `SELECT account_id,balance,reserved,base_balance,reward_balance FROM wallets
       WHERE workspace_id=$1 AND account_id IN ($2,$3) ORDER BY account_id FOR UPDATE`, accounts);
     if (wallets.length !== 2) throw notFound('Member wallet');
     const entries = await rows(tx, `SELECT account_id,amount,operation FROM ledger

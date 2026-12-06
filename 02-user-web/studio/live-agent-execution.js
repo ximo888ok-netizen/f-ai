@@ -1,6 +1,7 @@
 import { describeError } from './studio-errors.js';
 import { runTurn } from './live-agent-loop.js';
 import { createAgentTools } from './live-agent-actions.js';
+import { refreshAgentPolicy } from './live-agent-policy.js';
 import { paintAgentResult } from './live-agent-render.js';
 import { renderAgentMarkdown, safeAgentRoute } from './live-agent-markdown.js';
 
@@ -35,6 +36,7 @@ export async function executeAgentTurn(ctx,{shown,renderMessage,sync,refreshActi
   };
   try {
     await controls.ready;
+    if(resume)await refreshAgentPolicy(ctx);
     signal.throwIfAborted();
     const result=await runTurn(ctx,target,{
       turnId:entry.content.turnId ?? entry.requestId,user,model:entry.content.model ?? controls.selection().selectedModel,

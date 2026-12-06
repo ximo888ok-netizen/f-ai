@@ -10,7 +10,7 @@ export const workbenchMenu = {
     [['inbox', '消息中心'], ['rights', '权利通知']],
   ],
   tools: [
-    [['capabilities', '能力中心'], ['skills', '技能运行']],
+    [['capabilities', '能力中心'], ['skills', '技能运行'], ['inspirations', '灵感']],
     [['create', '创作台'], ['models', '模型对话'], ['media', '媒体处理'], ['psd', '分层设计']],
     [['schedules', '定时任务'], ['roi', '收益测算'], ['cloud-assets', '网盘备份'], ['feishu', '飞书消息']],
   ],

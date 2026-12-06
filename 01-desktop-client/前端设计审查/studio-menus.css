@@ -1,4 +1,24 @@
 /* Workbench, merchant and operator shells share the same navigation hierarchy. */
+.app-shell .titlebar .menubar button.menu-item:is(:hover, [aria-expanded="true"]) {
+  background: var(--surface-hover);
+  color: var(--ink-1);
+}
+#menubarDropdown {
+  position: fixed; inset: auto; margin: 0; width: min(224px, calc(100vw - 24px)); padding: 5px;
+  border: 1px solid var(--line-1); border-radius: 10px; background: var(--surface-card); color: var(--ink-1);
+  box-shadow: 0 10px 28px rgb(16 24 40 / .13); overflow: auto; overscroll-behavior: contain;
+}
+#menubarDropdown:popover-open { display: grid; gap: 2px; }
+#menubarDropdown .menubar-option {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  min-height: 32px; width: 100%; margin: 0; padding: 4px 8px; border: 0; border-radius: 6px;
+  color: inherit; background: transparent; box-shadow: none; font: 500 13px/1.3 var(--font); text-align: start;
+}
+#menubarDropdown .menubar-option:is(:hover, :focus-visible) { background: var(--surface-hover); }
+#menubarDropdown .menubar-option:focus-visible { outline: 1px solid var(--brand); outline-offset: -1px; }
+#menubarDropdown .studio-icon { width: 15px; height: 15px; color: var(--ink-2); }
+#menubarDropdown kbd { color: var(--ink-2); font: 11px/1.2 var(--font-mono); white-space: nowrap; }
+#menubarDropdown .menubar-sep { height: 1px; margin: 3px 7px; background: var(--line-soft); }
 .menu-rule { grid-column: 1 / -1; flex: 0 0 100%; inline-size: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .section-content, .section-tabs, .section-menu, .menu-segment { min-inline-size: 0; }
 .section-menu { display: grid; align-content: start; gap: 4px; }

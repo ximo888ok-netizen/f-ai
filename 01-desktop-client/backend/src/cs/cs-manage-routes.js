@@ -1,3 +1,4 @@
+import { row } from '../db.js';
 import { ApiError, array, bool, choice, freeObject, integer, object, route, text, uuid } from '../http.js';
 import { invokeCsChat, sanitizeModelReply } from './cs-llm-bridge.js';
 import { listCsConversations, listCsMessages, listRiskLogs } from './cs-message-store.js';
@@ -210,22 +211,26 @@ export function registerCsManageRoutes(app, db, { vault = null, providers = null
     ...common,
     querystring: object({ shopId: uuid }, []),
   }, async req => {
-    const [rules, tickets, memories, risks, convs, kb] = await Promise.all([
-      listCsRules(db, req.context.workspaceId, { shopId: req.query.shopId }),
-      listCsTickets(db, req.context.workspaceId, { shopId: req.query.shopId, limit: 20 }),
-      listAgentMemories(db, req.context.workspaceId, { shopId: req.query.shopId, limit: 20 }),
-      listRiskLogs(db, req.context.workspaceId, { shopId: req.query.shopId, limit: 20 }),
-      listCsConversations(db, req.context.workspaceId, { shopId: req.query.shopId, limit: 100 }),
-      listCsKnowledge(db, req.context.workspaceId, { shopId: req.query.shopId }),
+    const { workspaceId } = req.context;
+    const { shopId } = req.query;
+    const scope = [workspaceId, shopId ?? null];
+    const scopedToShop = 'workspace_id = $1 AND ($2::uuid IS NULL OR shop_id = $2)';
+    const [rules, tickets, memories, risks, conversations, kb] = await Promise.all([
+      listCsRules(db, workspaceId, { shopId }),
+      row(db, `SELECT COUNT(*)::int AS "openTickets" FROM cs_tickets WHERE ${scopedToShop} AND status = 'open'`, scope),
+      listAgentMemories(db, workspaceId, { shopId, limit: 20 }),
+      listRiskLogs(db, workspaceId, { shopId, limit: 20 }),
+      row(db, `SELECT COUNT(*)::int AS sessions, COALESCE(SUM(unread_count), 0)::int AS unread,
+        COUNT(*) FILTER (WHERE handoff_active)::int AS "activeHandoffs"
+        FROM cs_conversations WHERE ${scopedToShop}`, scope),
+      listCsKnowledge(db, workspaceId, { shopId }),
     ]);
     return {
       rules: rules.length,
-      openTickets: tickets.filter(t => t.status === 'open').length,
+      openTickets: tickets.openTickets,
       memories: memories.length,
       recentRisks: risks.length,
-      sessions: convs.length,
-      unread: convs.reduce((n, c) => n + (Number(c.unreadCount) || 0), 0),
-      activeHandoffs: convs.filter(c => c.handoffActive).length,
+      ...conversations,
       knowledgeCount: kb.length,
     };
   });

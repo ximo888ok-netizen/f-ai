@@ -4,6 +4,7 @@ import { imageTypes, mainImageCapabilityId, platforms, quickRecipes, sizePresets
 import { deliverImageJob, imageTaskPending, newImageJob, readImageJob, submitImageJob } from './image-generation/jobs.js';
 import { findImages, productMatches, recentDrafts, recentTasks, renderCover, saveDraft, taskStates,requireMemoryScope,scopedToolDefinitions } from './live-agent-tools.js';
 import { mediaChoiceTool } from './live-agent-media.js';
+import { allowedAgentTool, requireAgentWrite, refreshAgentPolicy } from './live-agent-policy.js';
 
 const text = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const integer = (minimum, maximum, defaultValue) => ({
@@ -335,8 +336,9 @@ async function saveWrite(ctx, thread, card, save) {
 
 export function createAgentTools(ctx, thread) {
   return {
-    definitions: scopedToolDefinitions(ctx,agentTools),
+    definitions: scopedToolDefinitions(ctx,agentTools.filter(tool=>allowedAgentTool(ctx.chatPreferences,tool.name))),
     async perform(call, operationId) {
+      if(!allowedAgentTool(ctx.chatPreferences,call.name))throw new Error('智能体设置已禁止这项工具操作。');
       const args = parseAgentTool(call);
       if (call.name === mediaChoiceTool.name) return { kind: 'choice', directions: args, model: '{"status":"awaiting_selection"}' };
       if (!writeNames.has(call.name)) return readTool(ctx, thread, call.name, args);
@@ -345,6 +347,7 @@ export function createAgentTools(ctx, thread) {
     },
     async confirm(card, { save, prompt, modelId, title, target }) {
       if (!['pending', 'retry'].includes(card.status)) return;
+      await requireAgentWrite(ctx);
       if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       if (card.name === 'generate_image') {
         const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId) : {};
@@ -365,6 +368,7 @@ export function createAgentTools(ctx, thread) {
     async archive(card,index,save) {
       const job=card.jobs?.[index];
       if(!job?.external || !job.taskId)return;
+      await requireAgentWrite(ctx);
       const jobs=card.jobs.map((item,i)=>i===index?{...item,state:'preparing'}:item);
       await save({jobs,status:'running',reported:false,outcome:null});
       await advanceImageJobs(ctx,thread,card,{save});
@@ -373,6 +377,11 @@ export function createAgentTools(ctx, thread) {
       if (card.name === 'generate_image' && card.status === 'running') await advanceImageJobs(ctx, thread, card, { save });
     },
     async resume(card, save) {
+      await refreshAgentPolicy(ctx);
+      if(ctx.chatPreferences.agentDecision==='read'){
+        await save({status:'retry',error:'安全中心已启用只读模式，请核对操作结果后再试。'});
+        return;
+      }
       if(card.status==='running' && card.name==='remember' && !card.memoryRequestId){
         await save({status:'failed',error:'这是升级前提交的记忆，请到记忆设置核对保存结果。'});return;
       }
@@ -380,6 +389,7 @@ export function createAgentTools(ctx, thread) {
     },
     async undo(card, save) {
       if (card.status !== 'completed' || !card.outcome?.undo) return;
+      await requireAgentWrite(ctx);
       try { await ctx.api('/v1/memory/' + path(card.outcome.undo.id), { method: 'DELETE' }); }
       catch (error) { if (error.code !== 'NOT_FOUND') throw error; }
       await save({ status: 'undone', outcome: readResult({ status: 'undone' }, { text: '已撤销这条记忆。' }), reported: false });

@@ -1,3 +1,5 @@
+import { checkAgentFile, checkAgentText } from './agent-file-policy.js';
+
 const maxBytes=200*1024;
 const formats=/\.(txt|md|csv|pdf|docx|xlsx)$/i;
 function encode(bytes) {
@@ -16,6 +18,7 @@ function readText(bytes) {
 }
 
 export async function readAgentFile(ctx,file) {
+  checkAgentFile(ctx.chatPreferences,file.name);
   if (!formats.test(file.name) || file.size===0 || file.size>maxBytes) {
     throw new Error('请选择 200 KB 以内的 TXT、Markdown、CSV、PDF、DOCX 或 XLSX。');
   }
@@ -23,6 +26,7 @@ export async function readAgentFile(ctx,file) {
   const parsed=/\.(txt|md|csv)$/i.test(file.name)?{text:readText(bytes)}:
     await ctx.api('/v1/agent/extract',{method:'POST',body:{name:file.name,dataBase64:encode(bytes)}});
   const content=parsed.text.trim();
+  checkAgentText(ctx.chatPreferences,content);
   if(!content || content.includes('\0'))throw new Error('文件里没有可以引用的文本。');
   const points=Array.from(content);
   return {kind:'text',id:crypto.randomUUID(),name:file.name,content:points.slice(0,32000).join(''),

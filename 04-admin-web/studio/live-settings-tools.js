@@ -1,6 +1,7 @@
 import { action, field, form, h, input, item, link, panel, select, textarea } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { preferenceLabels } from './studio-nav-labels.js';
+import { settingsScope } from './live-settings-directory.js';
 
 function settingRow(name,title,control,description='',wide=false) {
   const id='setting-'+name;
@@ -54,7 +55,7 @@ export function personalizationForm(p){
 }
 
 export function bindPreferenceForms(ctx) {
-  for(const formNode of document.querySelectorAll('.settings-preferences[data-form]')){
+  for(const formNode of settingsScope().querySelectorAll('.settings-preferences[data-form]')){
     const mark=()=>{formNode.dataset.dirty='true';};
     formNode.addEventListener('input',mark);formNode.addEventListener('change',mark);
   }
@@ -87,7 +88,7 @@ export function appearance() {
     (window.studioStyleOptions?.()??'')+action('玻璃材质与壁纸','open-material'));
 }
 export function bindAppearance(ctx,p) {
-  const buttons=document.querySelectorAll('[data-select-palette]');
+  const buttons=settingsScope().querySelectorAll('[data-select-palette]');
   const selected=(palette,mode)=>buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.selectPalette===palette+'/'+mode)));
   selected(p.studioTheme??document.documentElement.dataset.theme,p.theme??document.documentElement.dataset.scheme);
   ctx.click('select-palette',value=>{
@@ -107,7 +108,7 @@ export function bindDiagnostic(ctx) {
   ctx.click('check',async()=>{
     const endpoints=[['运行状态','/health'],['数据库与迁移','/ready']];
     if(ctx.manager)endpoints.push(['资源诊断','/v1/diagnostics'],['工作区数据库','/v1/workspace/database']);
-    const host=document.querySelector('#checks');host.textContent='正在检查…';
+    const host=settingsScope().querySelector('#checks');host.textContent='正在检查…';
     const results=await Promise.allSettled(endpoints.map(([,url])=>ctx.api(url,url.startsWith('/v1/')?{}:{auth:false})));
     if(ctx.active())host.innerHTML=results.map((r,i)=>{
       if(r.status==='rejected')return item(endpoints[i][0],describeError(r.reason));
@@ -133,8 +134,9 @@ export function profile(ctx) {
     '<div class="settings-account-exit">'+action('退出登录','profile-logout')+'</div>';
 }
 export function bindProfile(ctx){
-  const node=document.querySelector('[data-form=profile-name]');
-  const preview=document.querySelector('[data-name-preview]');
+  const scope=settingsScope();
+  const node=scope.querySelector('[data-form=profile-name]');
+  const preview=scope.querySelector('[data-name-preview]');
   const edit=start=>{
     node.hidden=!start;preview.hidden=start;node.elements.displayName.value=ctx.account.displayName;
     if(start){node.elements.displayName.focus();node.elements.displayName.select();}

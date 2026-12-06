@@ -6,6 +6,10 @@
 
 在已配置 DeepSeek Harness 的电脑上，可从「能力中心 → 管理技能 → Harness 插件」管理本机个人工作区的扩展。启动 F/AI Studio 前，将 `FAI_HARNESS_CLI` 设为官方 `@deepseek-ai/dsh` 的 `lib/bin.js` 绝对路径，并让 pnpm 位于该安装的 `node_modules/.bin` 或系统 PATH。验收使用 Node.js 24.14、Harness 0.2.2-rc.5 和 pnpm 10.33。每个个人工作区使用桌面数据目录下独立的 `harness/<workspaceId>` 作为 `DSH_HOME`。启停修改下一次启动的 `web` profile。
 
+## 右侧栏 CMD 终端
+
+在右侧栏选择「打开终端」即可启动本机 Windows CMD。会话使用普通用户权限，起始目录为当前面板已选的本机 Git 仓库，未选仓库时打开用户目录。
+
 ## 构建
 
 在 x64 Windows 上准备 PowerShell 7、.NET Framework 的 C# 编译器、NSIS 3、带 npm 的 Windows x64 Node.js 24 ZIP、Microsoft.Web.WebView2 NuGet 包及带 `libopenh264` 的 Windows x64 FFmpeg LGPL 构建。解压各依赖并按上游提供的信息核对完整性。WebView2 包需要包含 `lib/net462` 和 `runtimes/win-x64/native`。FFmpeg 需要包含 `bin/ffmpeg.exe`、`bin/ffprobe.exe` 及对应的 DLL。安装包内附带依赖的许可证和 FFmpeg 构建出处。

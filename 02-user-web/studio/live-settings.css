@@ -1,3 +1,5 @@
+@import './live-settings-account.css';
+
 .settings-shell {
   display:grid; grid-template-columns:clamp(184px,18vw,228px) minmax(0,1fr); align-items:start;
   gap:clamp(18px,2.2vw,32px); max-width:1180px; margin-inline:auto; color:var(--ink-1);
@@ -9,73 +11,161 @@
 }
 .settings-rail-top {display:flex; align-items:center; justify-content:space-between; gap:8px; padding:2px 6px 12px}
 .settings-rail-top h2 {margin:0; font-size:20px; line-height:1.2; letter-spacing:-.03em}
-#main .settings-directory-toggle {display:none}
+#main .settings-directory-toggle, #wbSettingsDialog .settings-directory-toggle {display:none}
 #settings-directory-body {display:flex; flex:1 1 auto; min-height:0; flex-direction:column}
 .settings-search {position:relative; margin:0 2px 12px; flex:none}
 .settings-search .studio-icon {position:absolute; width:15px; height:15px; left:11px; top:50%; transform:translateY(-50%); color:var(--ink-3); pointer-events:none}
-#main .settings-search input {width:100%; min-width:0; min-height:38px; padding:7px 9px 7px 34px; color:var(--ink-1); font:inherit; background:var(--surface-rail); border:1px solid var(--line-1); border-radius:var(--r-control,8px)}
+:is(#main, #wbSettingsDialog) .settings-search input {width:100%; min-width:0; min-height:38px; padding:7px 9px 7px 34px; color:var(--ink-1); font:inherit; background:var(--surface-rail); border:1px solid var(--line-1); border-radius:var(--r-control,8px)}
 .settings-search input::placeholder {color:var(--ink-3)}
-#main .settings-rail nav {display:block; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; padding:0 3px 4px 2px; min-height:0}
+:is(#main, #wbSettingsDialog) .settings-rail nav {display:block; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; padding:0 3px 4px 2px; min-height:0}
 .settings-nav-group + .settings-nav-group {margin-top:12px; padding-top:12px; border-top:1px solid var(--line-1)}
 .settings-rail .settings-nav-group h3 {margin:0 9px 4px; font-size:12px; line-height:1.45; font-weight:650; color:var(--ink-3)}
-#main .settings-rail nav a {
+:is(#main, #wbSettingsDialog) .settings-rail nav a {
   display:flex; align-items:center; gap:9px; position:relative; min-height:32px; padding:5px 12px; margin:1px 0;
   color:var(--ink-2); line-height:1.4; border-radius:7px; border:none; text-decoration:none;
 }
-#main .settings-rail nav a .studio-icon {width:16px;height:16px;flex:none;color:var(--ink-3)}
-#main .settings-rail nav a:hover {background:var(--surface-hover);color:var(--ink-1)}
-#main .settings-rail nav a[aria-current] {background:var(--brand-soft);color:var(--brand);font-weight:650}
-#main .settings-rail nav a[aria-current] .studio-icon {color:var(--brand)}
+:is(#main, #wbSettingsDialog) .settings-rail nav a .studio-icon {width:16px;height:16px;flex:none;color:var(--ink-3)}
+:is(#main, #wbSettingsDialog) .settings-rail nav a:hover {background:var(--surface-hover);color:var(--ink-1)}
+:is(#main, #wbSettingsDialog) .settings-rail nav a[aria-current] {background:var(--brand-soft);color:var(--brand);font-weight:650}
+:is(#main, #wbSettingsDialog) .settings-rail nav a[aria-current] .studio-icon {color:var(--brand)}
 .settings-rail nav a[aria-current]::before {content:'';position:absolute;inset-inline-start:0;width:3px;height:13px;border-radius:3px;background:currentColor}
 .settings-rail [data-settings-empty] {margin:4px 8px 10px;color:var(--ink-3)}
-.settings-detail {display:grid; gap:16px; min-width:0; padding:4px 0 20px}
+.settings-detail {display:grid; grid-auto-rows:max-content; align-content:start; gap:14px; min-width:0; padding:4px 0 20px;container-type:inline-size}
+#wbSettingsDialog .settings-detail {grid-auto-rows:max-content}
 .settings-page-heading {padding:4px 2px 2px}
-#main .settings-page-heading h1 {margin:0; color:var(--ink-1); font-size:clamp(23px,2.1vw,31px); font-weight:700; line-height:1.25; letter-spacing:-.035em}
+:is(#main, #wbSettingsDialog) .settings-page-heading h1 {margin:0; color:var(--ink-1); font-size:clamp(23px,2.1vw,31px); font-weight:700; line-height:1.25; letter-spacing:-.035em}
 .settings-page-heading h1:focus {outline:none}
 .settings-page-heading h1:focus-visible {outline:2px solid var(--brand);outline-offset:4px;width:fit-content}
 .settings-page-heading p {margin:5px 0 0;color:var(--ink-3);font-size:14px;line-height:1.55}
-.settings-detail .card {margin:0}
 .settings-detail .live-row {flex-wrap:wrap}
-#main .settings-preferences {display:grid; gap:14px; min-width:0}
-#main .settings-group {padding:16px 20px 6px}
-#main .settings-group h2 {font-size:14px;font-weight:600;line-height:1.4;margin:0 0 6px;color:var(--ink-2)}
+:is(#studio #main, #wbSettingsDialog) .settings-detail {
+  --settings-pad:clamp(15px,3cqi,20px);
+  .card.live-panel {
+    min-width:0; margin:0; padding:16px var(--settings-pad); text-align:start;
+    background:var(--surface-card); border:1px solid var(--line-1); border-radius:12px; box-shadow:none;
+  }
+  .live-panel :is(h2,h3) {margin:0;color:var(--ink-1);font-size:15px;font-weight:650;line-height:1.45}
+  .live-panel > h2:not(:last-child) {margin-bottom:10px}
+  .live-muted {margin:0;color:var(--ink-3);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+  .account-plan>.live-muted {margin-top:14px}
+  .live-panel > .live-muted + :not(:empty) {margin-top:12px}
+  .live-row {display:flex;gap:8px;align-items:center}
+  .live-row:empty {display:none}
+  .settings-preferences,[data-runtime-preferences] {display:grid;gap:14px;min-width:0}
+  .settings-panel-head,.settings-style-line,.settings-shortcut-tools {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .settings-panel-head>div {flex:1 1 150px;min-width:0}
+  .settings-panel-head p {margin-top:4px}
+  .settings-panel-head + :is(article,#checks):not(:empty) {margin-top:14px;border-top:1px solid var(--line-soft);padding-top:12px}
+  .live-item {min-width:0;padding:12px 0;border:0;color:var(--ink-1)}
+  .live-item+.live-item {border-top:1px solid var(--line-soft)}
+  .live-item strong,.settings-row-copy strong {font-size:14px;font-weight:600;line-height:1.5}
+  .live-item p {margin:3px 0 0}
+  .live-item:last-child {padding-bottom:0}
+  .live-form,.settings-text-editor [data-text-edit] {display:grid;gap:12px;min-width:0}
+  .live-form label,.live-panel>label,.settings-shortcut-tools label,.settings-text-editor label {display:grid;gap:6px;min-width:0;color:var(--ink-2);font-size:13px;font-weight:550}
+  .live-form label:has(>input[type=checkbox]) {display:flex;align-items:center}
+  .live-form>button {justify-self:start}
+  :is(.smallbtn,button.plain,button.primary):where(:not([data-select-palette])) {
+    display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:34px;height:auto;
+    margin-inline:0;padding:5px 12px;border:1px solid var(--line-1);border-radius:7px;background:var(--surface-card);
+    color:var(--ink-1);box-shadow:none;text-decoration:none;font:inherit;font-size:13px;line-height:1.45;font-weight:550;cursor:pointer;
+  }
+  :is(a.smallbtn,button.plain,button.smallbtn):not(:disabled,[aria-current],[aria-pressed=true]):hover {background:var(--surface-hover);border-color:var(--line-2)}
+  button.primary {background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+  button:disabled {cursor:default;opacity:.55}
+  .quick-mode-switch,.studio-style-options {
+    display:flex;align-items:center;flex-wrap:wrap;justify-self:start;width:fit-content;max-width:100%;
+    gap:3px;margin:0;padding:3px;border:1px solid var(--line-soft);border-radius:9px;background:var(--surface-sunken);box-shadow:none;
+  }
+  :is(.quick-mode-switch,.studio-style-options) .smallbtn {
+    flex:none;min-height:30px;padding:4px 11px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink-2);
+  }
+  :is(.quick-mode-switch,.studio-style-options) .smallbtn:is([aria-current=page],[aria-pressed=true]) {
+    background:var(--surface-card);border-color:var(--line-1);color:var(--brand);font-weight:650;box-shadow:none;
+  }
+  .settings-shortcut-tools {align-items:end;margin-bottom:16px}
+  .settings-shortcut-tools label {flex:1 1 160px}
+  .settings-shortcut-tools input {width:100%}
+  .settings-table th {color:var(--ink-3);font-size:12px;font-weight:600}
+  .settings-table kbd {font:inherit;font-size:12px;white-space:nowrap;color:var(--ink-2);padding:3px 6px;border:1px solid var(--line-1);border-radius:5px;background:var(--surface-rail)}
+  [data-shortcut-list] :is(td,th):last-child {text-align:end}
+  .settings-table tr:last-child td {border-bottom:0}
+  details.live-fold > summary {min-height:22px;color:var(--ink-1);font-size:14px;line-height:1.55;font-weight:600;cursor:pointer}
+  details.live-fold[open] > summary {margin-bottom:14px}
+  [data-local-model-panel]>.live-panel {padding:0;border:none;border-radius:0}
+}
 .settings-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:22px;min-height:52px;padding:11px 0;min-width:0}
 .settings-row + .settings-row,.settings-group-action {border-top:1px solid var(--line-soft)}
 .settings-row-copy {min-width:0}
-#studio #main .settings-row-copy label {display:block;margin:0;color:var(--ink-1);font-size:14px;font-weight:550;line-height:1.45}
+:is(#studio #main, #wbSettingsDialog) .settings-row-copy label {display:block;margin:0;color:var(--ink-1);font-size:14px;font-weight:550;line-height:1.45}
 .settings-row-copy p {margin:3px 0 0;color:var(--ink-3);font-size:13px;line-height:1.5}
-#studio #main .settings-row > :is(input:not([type=checkbox]),select) {width:clamp(116px,16vw,190px);max-width:100%;min-width:0}
-#studio #main .settings-row > input[type=checkbox] {
+.settings-detail [data-general-status] {overflow-wrap:anywhere;min-width:0}
+:is(#studio #main, #wbSettingsDialog) .settings-row > :is(input:not([type=checkbox]),select) {width:clamp(116px,16vw,190px);max-width:100%;min-width:0}
+:is(#studio #main, #wbSettingsDialog) .settings-detail :is(select,input:not([type]),input:is([type=text],[type=search],[type=url],[type=password],[type=number]),textarea) {
+  box-sizing:border-box;min-width:0;max-width:100%;min-height:34px;padding:6px 10px;border:1px solid var(--line-1);border-radius:7px;
+  color:var(--ink-1);background:var(--surface-card);font:inherit;font-size:13px;line-height:1.45;
+}
+.settings-detail select:open {border-color:var(--brand)}
+@supports (appearance:base-select) and selector(::picker(select)) {
+  :is(#studio #main, #wbSettingsDialog) .settings-detail select:not([multiple],[size]),
+  .settings-detail select:not([multiple],[size])::picker(select) {appearance:base-select;background-image:none}
+  .settings-detail select::picker-icon {color:var(--ink-3);align-self:center}
+  .settings-detail select::picker(select) {
+    margin-block:4px;min-width:anchor-size(width);max-width:min(420px,calc(100vw - 24px));max-height:min(320px,50dvh);
+    padding:4px;border:1px solid var(--line-1);border-radius:9px;background:var(--surface-float);color:var(--ink-1);
+    box-shadow:0 5px 18px rgb(16 24 40 / .13);overflow:auto;font:inherit;font-size:13px;
+  }
+  .settings-detail option {min-height:32px;padding:6px 9px;gap:8px;border-radius:5px;white-space:normal;overflow-wrap:anywhere}
+  .settings-detail option:is(:hover,:focus-visible) {background:var(--surface-hover)}
+  .settings-detail option:checked {background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .settings-detail option::checkmark {order:1;margin-inline-start:auto}
+}
+.settings-detail textarea {display:block;width:100%;resize:vertical}
+:is(#studio #main, #wbSettingsDialog) .settings-row > input[type=checkbox] {
   appearance:none;position:relative;width:40px;height:22px;min-height:22px;min-width:40px;box-sizing:border-box;
   cursor:pointer;padding:0;margin:0;border:1px solid transparent;border-radius:22px;justify-self:end;
   background:color-mix(in srgb,var(--ink-3) 28%,transparent);color:#fff;box-shadow:none;
 }
-#studio #main .settings-row > input[type=checkbox]::before {
+:is(#studio #main, #wbSettingsDialog) .settings-row > input[type=checkbox]::before {
   content:'';position:absolute;width:16px;height:16px;inset-inline-start:2px;top:2px;
   border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .24);transition:inset-inline-start 150ms cubic-bezier(.2,.8,.2,1);
 }
 @media(prefers-reduced-motion:reduce){
-  #studio #main .settings-row > input[type=checkbox]::before {transition:none}
+  :is(#studio #main, #wbSettingsDialog) .settings-row > input[type=checkbox]::before {transition:none}
 }
-#studio #main .settings-row > input[type=checkbox]:checked {background:var(--brand);border-color:transparent;color:#fff}
-#studio #main .settings-row > input[type=checkbox]:checked::before {inset-inline-start:20px}
+:is(#studio #main, #wbSettingsDialog) .settings-row > input[type=checkbox]:checked {background:var(--ok);border-color:transparent;color:#fff}
+:is(#studio #main, #wbSettingsDialog) .settings-row > input[type=checkbox]:checked::before {inset-inline-start:20px}
 .settings-row.settings-row-wide {grid-template-columns:1fr;gap:8px}
 .settings-group-action {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;padding:11px 0}
 .settings-save,.settings-account-exit {display:flex;justify-content:flex-end}
 .settings-save .primary {min-width:74px;min-height:34px;padding:0 18px;border-radius:7px;font-weight:550}
-#studio #main .settings-preferences:not([data-dirty="true"]) .settings-save .primary {background:var(--surface-sunken);color:var(--ink-2);border:1px solid var(--line-1);opacity:1}
-#studio #main .settings-preferences:not([data-dirty="true"]) .settings-save .primary:hover {background:var(--surface-hover,var(--surface-sunken));color:var(--ink-1)}
-.settings-preview {min-height:125px;padding:24px;display:grid;align-content:end;gap:6px;border-radius:var(--r-card,10px);background:linear-gradient(120deg,color-mix(in srgb,currentColor 8%,transparent),transparent);border:1px solid var(--line-1)}
-.settings-preview strong {font-size:1.5rem}
-.settings-detail [data-guide-content] {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;margin-block:12px}
-.settings-themes {display:flex;gap:8px;flex-wrap:wrap;max-height:160px;overflow:auto;padding:8px 0}
+:is(#studio #main, #wbSettingsDialog) .settings-preferences:not([data-dirty="true"]) .settings-save .primary {background:var(--surface-sunken);color:var(--ink-2);border:1px solid var(--line-1);opacity:1}
+:is(#studio #main, #wbSettingsDialog) .settings-preferences:not([data-dirty="true"]) .settings-save .primary:hover {background:var(--surface-hover,var(--surface-sunken));color:var(--ink-1)}
+.settings-preview {min-height:150px;padding:20px;display:grid;align-content:end;border-radius:12px;background:var(--surface-rail);background-image:var(--studio-wallpaper-image,none);background-size:cover;background-position:center;border:1px solid var(--line-1)}
+.settings-preview-copy {width:fit-content;max-width:100%;display:grid;gap:5px;color:var(--ink-2);font-size:13px}
+:root[data-custom-wallpaper] .settings-preview-copy {padding:10px 14px;border-radius:8px;background:var(--surface-card)}
+.settings-preview strong {font-size:22px;font-weight:650;color:var(--ink-1);overflow-wrap:anywhere}
+.settings-detail [data-guide-content] {overflow-wrap:anywhere;line-height:1.65;margin-block:12px}
+.settings-themes {display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;padding:8px 0 12px}
+.settings-detail .settings-themes [data-select-palette] {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;justify-items:stretch;text-align:center;padding:6px 6px 8px;border:1px solid var(--line-1);border-radius:8px;background:var(--surface-card);color:var(--ink-1);font:inherit;font-size:13px}
+.settings-themes [aria-pressed=true] {outline:2px solid var(--brand);outline-offset:-2px}
+.settings-themes i {display:block;width:100%;height:32px;border-radius:5px;background:#f4f6f8;border:1px solid var(--line-1)}
+.settings-themes [data-select-palette="glass/dark"] i {background:#181b20}
+.settings-themes [data-select-palette="noir/dark"] i {background:#424852}
+.settings-themes [data-select-palette="glass/system"] i {background:linear-gradient(90deg,#f4f6f8 50%,#181b20 50%)}
+.settings-note,.settings-memory-entry summary {white-space:pre-wrap;overflow-wrap:anywhere}
+.settings-text-editor :is([data-text-preview],[data-text-edit]) {display:grid;gap:10px}
+.settings-text-editor [data-text-preview] {grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.settings-text-editor [data-text-preview] p {margin:0}
+.settings-memory-entry {border-top:1px solid var(--line-soft);padding:12px 0}
+.settings-memory-entry summary {cursor:pointer;font-weight:550}
 .settings-table {width:100%;border-collapse:collapse}
 .settings-table :is(th,td){text-align:start;padding:10px 4px;border-bottom:1px solid var(--line-1)}
 .settings-shots {display:flex;gap:8px;flex-wrap:wrap}
 .settings-shots figure {margin:0;display:grid;gap:4px;max-width:110px}
 .settings-shots img,.settings-screenshot {max-width:100%;height:auto}
 .settings-feedback-dialog {width:min(620px,94vw);max-height:88vh;overflow:auto}
-#main .settings-identity {display:flex;gap:16px;align-items:center;padding:24px}
+:is(#main, #wbSettingsDialog) .settings-identity {display:flex;gap:16px;align-items:center;padding:24px}
 .settings-avatar {display:grid;place-items:center;width:58px;height:58px;flex:none;background:var(--brand-soft);color:var(--brand);font-size:24px;font-weight:650;border:1px solid var(--line-1);border-radius:10px}
 .settings-identity-info {min-width:0;flex:1}
 .settings-profile-name {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -84,6 +174,9 @@
 .settings-profile-name label input {min-width:0;max-width:100%}
 .settings-email {margin:4px 0 0;overflow-wrap:anywhere;font-size:14px;color:var(--ink-3)}
 .settings-account-facts {margin:0}
+.settings-contact-list {display:flex;flex-wrap:wrap;gap:16px}
+.settings-contact-list figure {margin:0;display:grid;gap:6px;justify-items:center}
+.settings-contact-list img {width:100px;height:100px;object-fit:contain}
 .settings-account-facts > div {display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 0}
 .settings-account-facts > div + div {border-top:1px solid var(--line-soft)}
 .settings-account-facts dt {color:var(--ink-3);flex-shrink:0}
@@ -112,6 +205,12 @@
   #main .settings-identity {padding:16px;gap:12px}
   .settings-avatar {width:46px;height:46px;border-radius:12px;font-size:20px}
   .settings-profile-name strong {font-size:17px}
+}
+@media(max-width:900px){
+  #wbSettingsDialog .settings-directory-toggle {display:inline-flex;align-items:center;gap:6px}
+  #wbSettingsDialog .settings-rail-top {padding-inline-end:32px}
+  #wbSettingsDialog .settings-rail:not([data-directory-open]) #settings-directory-body {display:none}
+  #wbSettingsDialog .settings-rail nav {max-height:45dvh}
 }
 @media(forced-colors:active){
   #studio #main .settings-row > input[type=checkbox] {appearance:auto; width:22px; min-width:22px; accent-color:auto}

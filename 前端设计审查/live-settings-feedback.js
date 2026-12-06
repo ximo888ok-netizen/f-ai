@@ -30,6 +30,11 @@ async function readDiagnostic(ctx) {
 }
 const reportText=report=>'服务'+(report.service==='ok'?'可用':'不可用')+' · 数据库'+(report.database==='ready'?'就绪':'未就绪');
 
+export function feedbackEvidence({ diagnostic, screenshots }) {
+  return (diagnostic ? notice(reportText(diagnostic)) : '') + screenshots.map((image, index) =>
+    '<img class="settings-screenshot" alt="反馈截图 ' + (index + 1) + '" src="data:image/jpeg;base64,' + h(image) + '">').join('');
+}
+
 async function screenshot(file) {
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>8*1024*1024) throw Error('请选择小于 8 MiB 的 PNG、JPEG 或 WebP 图片。');
   const bitmap=await createImageBitmap(file);
@@ -116,8 +121,7 @@ export function bindFeedback(ctx, initial) {
     trigger.disabled=true;
     try {
       const details=await ctx.api('/v1/feedback/'+encodeURIComponent(trigger.dataset.feedbackEvidence)+'/evidence');
-      host.innerHTML=(details.diagnostic?notice(reportText(details.diagnostic)):'')+
-        details.screenshots.map((img,i)=>'<img class="settings-screenshot" alt="反馈截图 '+(i+1)+'" src="data:image/jpeg;base64,'+h(img)+'">').join('');
+      host.innerHTML=feedbackEvidence(details);
     }catch(error){host.textContent=describeError(error);}
     finally{trigger.disabled=false;}
   });

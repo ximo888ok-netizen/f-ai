@@ -108,7 +108,7 @@
     & .sidebar .workbench-more > summary { padding: 6px 12px; border-radius: var(--r-control); font-size: 13px; color: var(--ink-2); }
     & .sidebar .workbench-more > summary:hover { background: var(--surface-hover); color: var(--ink-1); }
     & .sidebar-footer #profile { border-color: var(--line-soft); border-radius: 10px !important; }
-    & #studio #main :is(.live-panel, .lib-feature, .lib-record, .lib-spotlight, .lib-connection,
+    & #studio #main :is(.live-panel:not(:where(.settings-detail *)), .lib-feature, .lib-record, .lib-spotlight, .lib-connection,
         .kb-center, .ai-work, .settings-rail, .schedule-card:not([data-selected="true"])) {
       background: var(--surface-card); border-color: var(--mist-rim); border-radius: var(--r-card); box-shadow: var(--elev-1);
     }
@@ -205,12 +205,12 @@
     }
     & #chatStage :is(.skill-pill, .suggest-card) { background: var(--surface-card); border-color: var(--line-soft); box-shadow: none; }
     & #chatStage :is(.skill-pill, .suggest-card):hover { background: var(--surface-float); border-color: var(--line-2); box-shadow: var(--elev-1); }
-    & #studio #main select:not(.schedule-source select, .agent-mode) {
+    & #studio #main select:not(.schedule-source select, .agent-mode, .settings-detail select) {
       appearance: none; -webkit-appearance: none; padding-inline: 10px 28px; border-radius: var(--r-control);
       background-color: var(--surface-float); background-image: var(--mist-select-arrow);
       background-repeat: no-repeat; background-position: right 8px center; background-size: 14px 14px; border-color: var(--line-1);
     }
-    & #studio #main select:not(.schedule-source select, .agent-mode):hover { border-color: var(--line-2); background-color: var(--surface-selected); }
+    & #studio #main select:not(.schedule-source select, .agent-mode, .settings-detail select):hover { border-color: var(--line-2); background-color: var(--surface-selected); }
     & #studio #main .resource-browser .resource-collection {
       background: var(--surface-card); border: 1px solid var(--mist-rim); border-radius: var(--r-card); box-shadow: var(--elev-1); padding: 6px 8px;
     }

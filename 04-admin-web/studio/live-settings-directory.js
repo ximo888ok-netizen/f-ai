@@ -62,10 +62,13 @@ export function settingsFrame(key,content) {
     (descriptions[key]?'<p>'+h(descriptions[key])+'</p>':'')+'</div>'+body+'</section></div>';
 }
 
+export const settingsScope = () => document.querySelector('#wbSettingsDialog[open]') ?? document;
+
 export function bindDirectory() {
-  const rail=document.querySelector('.settings-rail'), input=rail.querySelector('[data-settings-search]');
-  const toggle=rail.querySelector('.settings-directory-toggle'), nav=rail.querySelector('nav');
-  const entries=[...nav.querySelectorAll('a')],title=document.querySelector('#settings-page-title');
+  const scope = settingsScope();
+  const rail = scope.querySelector('.settings-rail'), input = rail.querySelector('[data-settings-search]');
+  const toggle = rail.querySelector('.settings-directory-toggle'), nav = rail.querySelector('nav');
+  const entries = [...nav.querySelectorAll('a')], title = scope.querySelector('#settings-page-title');
   const revealCurrent=()=>{
     const current=nav.querySelector('[aria-current=page]:not([hidden])');
     if(!current||!nav.isConnected||!nav.clientHeight)return;

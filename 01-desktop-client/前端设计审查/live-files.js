@@ -1,12 +1,14 @@
 import { path } from './live-ui.js';
+import { saveTaskOutput } from './studio-general-device.js';
 
 export function downloadAsset(ctx,id,name,variant='content',options={}) {
   return downloadFile(ctx,'/v1/assets/'+path(id)+'/'+variant,name,options);
 }
 
 export async function downloadFile(ctx,url,name,options={}) {
-  const response=await ctx.api(url,{...options,raw:true});
-  const blob=await response.blob();
+  const getBlob=async()=>(await ctx.api(url,{...options,raw:true})).blob();
+  if(ctx.taskOutputFolder)return saveTaskOutput(ctx,ctx.taskOutputFolder,name,getBlob);
+  const blob=await getBlob();
   if (!ctx.active()) return;
   const objectUrl=URL.createObjectURL(blob);
   const anchor=document.createElement('a');

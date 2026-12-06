@@ -5,7 +5,7 @@ import { bindPageActions } from './studio-page-actions.js';
 import { bindNavigationSearch, findNavigation } from './live-nav-search.js';
 import { bindStudioAppearance } from './studio-appearance.js';
 import { listenWorkspaceUpdates } from './workspace-updates.js';
-import { requestStudio, workspaceKey } from './studio-session.js';
+import { requestStudio, workbenchHref, workspaceKey } from './studio-session.js';
 import { h } from './live-ui.js';
 import { membersPage } from './merchant-team.js';
 import { projectsPage } from './merchant-projects.js';
@@ -62,7 +62,7 @@ const closeSearch = bindNavigationSearch(menu, {
 const customerTools = new Set(studioFeatureDirectory.map(entry=>entry.route.split('/')[0]));
 function workbenchDestination(route) {
   const id = route.split('/')[0];
-  return !Object.hasOwn(pages,id) && customerTools.has(id) ? '/#' + route : null;
+  return !Object.hasOwn(pages,id) && customerTools.has(id) ? workbenchHref(route) : null;
 }
 
 const sharedLinks = new MutationObserver(changes => {
@@ -319,7 +319,7 @@ async function render() {
       connectAppearance(null);
       updateMenu(eligible, workspace, '', canUsePlatform, canUsePlatform);
       anonymous.html(sectionTitle('当前账号没有管理权限', '请用企业所有者或管理员账号打开后台。') +
-        '<a class="plain" href="/">返回普通工作台</a> <button class="smallbtn" data-sign-out>切换账号</button>');
+        '<a class="plain" href="' + h(workbenchHref('home')) + '">返回普通工作台</a> <button class="smallbtn" data-sign-out>切换账号</button>');
       anonymous.click('sign-out', logout);
       return;
     } else {

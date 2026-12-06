@@ -64,6 +64,7 @@ const pages = {
   products: ['商品档案', productPage('products')],
   roi: ['投放收益测算', productPage('roi')],
   schedules: ['定时任务', taskPage('schedules')],
+  inspirations: ['灵感', loadPage(() => import('./live-inspirations.js'), 'inspirationsPage')],
   projects: ['我的项目', workspacePage('projects')],
   team: [workbenchLabels.team, workspacePage('team')],
   resources: [workbenchLabels.resources, workspacePage('resources')],

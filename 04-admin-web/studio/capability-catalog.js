@@ -1,5 +1,6 @@
 import { capLink, displayStatus, getCatalog } from './live-catalog.js';
-import { action, h, heading, item, link, notice, panel } from './live-ui.js';
+import { libraryTabs } from './library-directory.js';
+import { action, h, item, link, notice, panel } from './live-ui.js';
 import { cardTitle } from './live-task-fields.js';
 
 export async function capabilityCatalog(ctx) {
@@ -13,7 +14,8 @@ export async function capabilityCatalog(ctx) {
     const cards = plugins.flatMap(plugin => plugin.capabilities.filter(c => favorites.has(c.id)).map(c => tile(plugin, c, false)));
     return cards.length ? '<div class="live-grid">' + cards.join('') + '</div>' : notice('暂无收藏。');
   };
-  ctx.html('<section class="catalog-directory">' + heading('插件市场') +
+  ctx.html('<section class="lib-directory catalog-directory" aria-label="插件市场"><h1 class="lib-sr">能力中心</h1>' +
+    '<div class="lib-top">' + libraryTabs('catalog') + '</div>' +
     '<div class="live-row">'+link('技能运行','skills')+link('专家与专家团','library/experts')+
     link('平台文案校验','copy-review')+link('图片与视频处理','media')+link('Harness 插件','capabilities/harness')+'</div>' +
     '<div class="catalog-toolbar"><input type="search" aria-label="搜索插件能力" placeholder="搜索名称、用途或能力 ID" maxlength="100">' +

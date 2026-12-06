@@ -89,6 +89,7 @@ export async function agentHome(ctx) {
     historyPanel.replaceChildren(new Option('最近对话',''),
       ...entries.filter(item=>!item.archived).map(item=>new Option(item.title || '未命名对话',item.id)));
     sync();
+    document.dispatchEvent(new CustomEvent('studio-conversations-changed',{detail:{entries,activeId:thread.id,assistant}}));
   }
 
   function patchEntry(target,message,update) {
@@ -127,6 +128,7 @@ export async function agentHome(ctx) {
     controls.reset();ui.reset(thread);queue.open();
     for(const message of thread.messages)renderMessage(thread,message);
     refreshActions();sync();log.scrollTop=log.scrollHeight;
+    document.dispatchEvent(new CustomEvent('studio-active-conversation',{detail:{activeId:thread.id,assistant}}));
     if(thread.messages.findLast(m=>m.role==='assistant')?.content.status==='complete')queueMicrotask(()=>void queue.drain());
   }
 
@@ -285,6 +287,9 @@ export async function agentHome(ctx) {
     thread=store.select(newAgentThread());status.textContent='';loadThread();input.focus();
   });
   historyPanel.addEventListener('change',()=>void selectThread(historyPanel.value));
+  document.addEventListener('studio-select-conversation',event=>{
+    if(!assistant && event.detail?.id && ctx.active())void selectThread(event.detail.id);
+  },{signal:ctx.signal});
   async function selectThread(choice){
     if(!choice || busy)return;
     busy=true;sync();
@@ -299,6 +304,13 @@ export async function agentHome(ctx) {
     finally{if(ctx.active()){busy=false;sync();refreshActions();}}
   }
   loadThread();
+  const pendingPrompt = (() => { try { const v = sessionStorage.getItem('fai:pending-prompt'); sessionStorage.removeItem('fai:pending-prompt'); return v || ''; } catch { return ''; } })();
+  if (pendingPrompt) {
+    input.value = pendingPrompt;
+    store.saveInput(thread, input.value);
+    sync();
+    input.focus();
+  }
   function callSkill(kind,preferred){
     if(busy || !ctx.active())return;
     const target=thread;

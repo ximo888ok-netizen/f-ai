@@ -3,7 +3,7 @@ import { studioIcon } from './studio-icons.js';
 import { libraryDirectory, libraryTabs } from './library-directory.js';
 import { mediaSkillTypes } from './studio-sections.js';
 
-async function connectedEntries(ctx) {
+export async function connectedEntries(ctx) {
   const entries = [
     {id:'webdav',name:'WebDAV 网盘',description:'在自己的网盘备份、核验和恢复素材。',route:'cloud-assets',endpoint:'/v1/cloud-assets/status'},
     {id:'feishu',name:'飞书消息',description:'接收工作区私聊消息并在确认后回复。',route:ctx.manager?'feishu':null,endpoint:'/v1/channels/feishu?limit=1'},
@@ -20,6 +20,7 @@ async function connectedEntries(ctx) {
 export async function capabilityCenter(ctx) {
   const tab = ctx.args[0] ?? 'experts';
   if (tab === 'markets') return (await import('./live-skill-markets.js')).skillMarkets(ctx,ctx.args[1]);
+  if (tab === 'workbenches') return (await import('./capability-workbenches.js')).workbenchMarket(ctx);
   if (tab === 'harness') return (await import('./live-harness-plugins.js')).harnessPlugins(ctx);
   if (tab === 'catalog') return (await import('./capability-catalog.js')).capabilityCatalog(ctx);
   if (tab === 'mine' || tab === 'installed') return (await import('./capability-owned.js')).ownedDirectory(ctx,tab==='installed');

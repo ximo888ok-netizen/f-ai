@@ -98,14 +98,14 @@ function renderBuiltinList(builtin) {
 }
 
 export function modelSettingsPanel() {
-  return '<div data-local-model-panel hidden>' + panel(
+  return '<div data-local-model-panel>' + panel(
     '模型与 API 接入（保存即热生效）',
     '<div data-model-settings-host role="region" aria-label="模型与 API 接入">' + notice('正在读取当前工作区模型配置…') + '</div>'
   ) + '</div>';
 }
 
-export async function bindModelSettings(ctx, initialDefaults = {}) {
-  const host = document.querySelector('[data-model-settings-host]');
+export async function bindModelSettings(ctx, initialDefaults = {}, scope = document) {
+  const host = scope.querySelector('[data-model-settings-host]');
   if (!host || !ctx.manager) return;
   let discoveryMessage = '';
   let discovering = false;
