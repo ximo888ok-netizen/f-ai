@@ -65,14 +65,6 @@ export function workbenchHref(route) {
   return destination ? url.href : url.pathname + url.hash;
 }
 
-export function applyCrossAppLinks() {
-  if (typeof document === 'undefined') return;
-  const cfg = studioConfig();
-  for (const [path, target] of [['/#home', workbenchHref('home')], ['/merchant', cfg.merchantUrl], ['/platform', cfg.platformUrl]]) {
-    if (target) document.querySelectorAll(`a[href="${path}"]`).forEach(link => { link.href = target; });
-  }
-}
-
 export async function requestStudio(url, { accountId, workspaceId, method = 'GET', body, raw = false, signal } = {}) {
   const targetUrl = resolveApiUrl(url);
   const crossOrigin = /^https?:\/\//i.test(targetUrl) && (() => {

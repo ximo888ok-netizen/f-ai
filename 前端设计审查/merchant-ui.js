@@ -1,6 +1,14 @@
 import { action, date, h, heading, item, list, panel } from './live-ui.js';
 import { auditActions } from './admin-workspace.js';
-export { applyCrossAppLinks } from './studio-session.js';
+import { studioConfig, workbenchHref } from './studio-session.js';
+
+export function applyCrossAppLinks() {
+  if (typeof document === 'undefined') return;
+  const cfg = studioConfig();
+  for (const [path, target] of [['/#home', workbenchHref('home')], ['/merchant', cfg.merchantUrl], ['/platform', cfg.platformUrl]]) {
+    if (target) document.querySelectorAll(`a[href="${path}"]`).forEach(link => { link.href = target; });
+  }
+}
 
 export const roleNames = { owner: '企业所有者', admin: '企业管理员', member: '普通成员' };
 const statusTone = { active: 'success', suspended: 'warning', pending: 'progress', reachable: 'success', failed: 'error' };

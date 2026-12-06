@@ -61,21 +61,12 @@ jobs:
             tar -xf $archive -C $dir
           }
           Expand-Verified 'https://nodejs.org/dist/v24.16.0/node-v24.16.0-win-x64.zip' 'node.zip' 'edaca9bd58ec8e92037dac4e877d52f6b8f430b81c18b57e264b4e2fb111cd56'
-          $media = 'ffmpeg-n9.1-latest-win64-lgpl-shared-9.1'
-          $upstream = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest'
-          $source = "$upstream/$media.zip"
-          $checksum = Join-Path $dir 'ffmpeg-checksums.sha256'
-          curl.exe --fail --location --retry 3 --output $checksum "$upstream/checksums.sha256"
-          $entry = [regex]::Match((Get-Content -LiteralPath $checksum -Raw),
-            '(?im)^([0-9a-f]{64})\s+\*?(?:\./)?' + [regex]::Escape("$media.zip") + '\r?$')
-          if (!$entry.Success) { throw "No upstream checksum for $media.zip" }
-          Write-Host "FFmpeg archive SHA256 $($entry.Groups[1].Value)"
-          Expand-Verified $source 'media.zip' ($entry.Groups[1].Value)
+          $media = & './backend/ops/download-windows-ffmpeg.ps1' -Destination $dir
           nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
           if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
           $buildScript = './01-desktop-client/desktop/windows/Build-Installer.ps1'
-          & $buildScript -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory "$dir/$media" -MediaSource $source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
+          & $buildScript -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory $media.Directory -MediaSource $media.Source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer

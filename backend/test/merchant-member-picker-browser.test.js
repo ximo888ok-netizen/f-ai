@@ -201,7 +201,7 @@ test('member lookup reports authorization and service errors and ignores late re
   for (const [status, message] of [[403,'权限'],[503,'服务']]) {
     await page.route('**/v1/members?**', route => route.fulfill({ status, json: {
       error: { code: 'TEST_FAILURE', message: 'fixture failure' } } }), { times: 1 });
-    await search.fill(String(status));
+    await search.fill('no-such-member-' + status);
     await picker.getByRole('status').filter({ hasText: new RegExp(message) }).waitFor();
     assert.equal(await picker.getByRole('checkbox').count(), 0);
     await picker.getByRole('button', { name: '重新读取' }).click();

@@ -16,7 +16,8 @@ function inviteToken() {
 
 function invitationLink(result) {
   if(location.protocol==='file:')return '<label>体验库一次性邀请码<input data-ticket readonly value="'+h(result.token)+'"></label>'+action('复制邀请码','copy-invite')+'<p class="live-muted">邀请已保存在本机体验库。跨设备邀请需要部署工作台服务。</p>';
-  return '<label>一次性邀请链接<input data-ticket readonly value="' + h(workbenchHref('team/' + result.token)) + '"></label>' + action('复制链接', 'copy-invite') +
+  const url = new URL(workbenchHref('team/' + result.token), location.origin);
+  return '<label>一次性邀请链接<input data-ticket readonly value="' + h(url.href) + '"></label>' + action('复制链接', 'copy-invite') +
     '<p class="live-muted">有效期至 ' + h(date(result.expiresAt)) + '。请交给受邀邮箱的使用者。</p>';
 }
 
