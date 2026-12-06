@@ -51,7 +51,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = (Get-Content backend/package.json -Raw | ConvertFrom-Json).version
+          $version = (Get-Content 01-desktop-client/backend/package.json -Raw | ConvertFrom-Json).version
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v${version}测试") { throw 'Tag and package version differ' }
           $dir = $env:RUNNER_TEMP
           function Expand-Verified($url, $file, $sha) {
@@ -61,15 +61,20 @@ jobs:
             tar -xf $archive -C $dir
           }
           Expand-Verified 'https://nodejs.org/dist/v24.16.0/node-v24.16.0-win-x64.zip' 'node.zip' 'edaca9bd58ec8e92037dac4e877d52f6b8f430b81c18b57e264b4e2fb111cd56'
-          $media = 'ffmpeg-n9.0.2-61-gd59078794d-win64-lgpl-shared-9.0'
-          $source = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-21-12-37/$media.zip"
-          Expand-Verified $source 'media.zip' '499fa5e468f9ea6a4d38647f81f9ca4a9ac33655f30faf54b7a800ca9f4d6e5f'
+          $media = 'ffmpeg-n9.1-latest-win64-lgpl-shared-9.1'
+          $upstream = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest'
+          $source = "$upstream/$media.zip"
+          $checksum = Join-Path $dir 'ffmpeg-checksums.sha256'
+          curl.exe --fail --location --retry 3 --output $checksum "$upstream/checksums.sha256"
+          $entry = [regex]::Match((Get-Content -LiteralPath $checksum -Raw),
+            '(?im)^([0-9a-f]{64})\s+\*?(?:\./)?' + [regex]::Escape("$media.zip") + '\r?$')
+          if (!$entry.Success) { throw "No upstream checksum for $media.zip" }
+          Write-Host "FFmpeg archive SHA256 $($entry.Groups[1].Value)"
+          Expand-Verified $source 'media.zip' ($entry.Groups[1].Value)
           nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
           if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
-          $buildScript = if ($env:GITHUB_REF_NAME -eq 'ci/studio-video-1206') {
-            './01-desktop-client/desktop/windows/Build-Installer.ps1'
-          } else { './desktop/windows/Build-Installer.ps1' }
+          $buildScript = './01-desktop-client/desktop/windows/Build-Installer.ps1'
           & $buildScript -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory "$dir/$media" -MediaSource $source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
       - uses: actions/upload-artifact@v6
         with:
