@@ -28,11 +28,11 @@ export function agentControls() {
     '<div class="agent-bar-end"><button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
     studioIcon('sparkles') + '</button>' +
     '<button type="button" class="smallbtn composer-model" popovertarget="composer-models">' +
-    studioIcon('cpu') + '<span data-model-name>选择模型</span>' + studioIcon('chevronDown') + '</button>' +
+    studioIcon('cpu') + '<span data-model-name>正在读取模型…</span>' + studioIcon('chevronDown') + '</button>' +
     '<section id="composer-models" class="studio-popover composer-popover composer-models" popover aria-label="选择对话模型">' +
     '<div data-model-options></div>' +
     '<div class="popover-heading composer-model-foot" data-model-note role="status">正在读取模型…</div>' +
-    '<hr class="composer-menu-sep">' +
+    '<button type="button" data-retry-models hidden>重新读取模型</button><hr class="composer-menu-sep">' +
     '<a href="#settings/models" class="plain composer-model-link">' + studioIcon('settings') + '<span>模型设置</span>' + studioIcon('chevron') + '</a></section>' +
     '<button class="primary agent-send" type="submit" aria-label="发送消息" disabled>' +
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 16.2 16l-6.2-2.6L3.8 16z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>' +
@@ -120,6 +120,8 @@ export function bindAgentControls(view, ctx, callbacks) {
   const options = panel.querySelector('[data-model-options]'), note = panel.querySelector('[data-model-note]');
   const enhance = view.querySelector('.composer-enhance'), references = view.querySelector('.composer-references');
   const activeChip = view.querySelector('.composer-active-chip');
+  const retry = panel.querySelector('[data-retry-models]');
+  let loaded = false;
   let models = [], selected, busy = false, cost = 0, currentRefs = [];
 
   panel.addEventListener('toggle', () => {
@@ -157,19 +159,27 @@ export function bindAgentControls(view, ctx, callbacks) {
     ).join('');
     note.textContent = models.length ? '每次模型任务消耗 ' + cost + ' 积分' : '当前工作区尚未启用对话模型。';
     note.hidden = false;
+    retry.hidden = true;
+    loaded = true;
     choose(models.find(m => m.id === selected?.id) ?? models.find(m => m.preferred) ?? models[0]);
     position();
   }
-  onModelAdded(ctx, showModels, () => busy);
-  const ready = Promise.all([ctx.api('/v1/models?capabilityId=model.chat'), ctx.api('/v1/plugins')])
-    .then(([{items}, catalog]) => showModels(items,catalog)).catch(error => {
+  const directory = onModelAdded(ctx, showModels, () => busy, { initialize: true });
+  function showLoadError(error) {
     if (!ctx.active()) return;
-    choose(undefined);
     triggerLabel.textContent = '模型加载失败';
     note.textContent = describeError(error);
-    note.hidden = false;
+    retry.hidden = false;
     position();
-  });
+  }
+  const ready = directory.ready.catch(showLoadError);
+  retry.onclick = async () => {
+    retry.disabled = true;
+    note.textContent = '正在读取模型…';
+    try { await directory.refresh(true); }
+    catch (error) { showLoadError(error); }
+    finally { retry.disabled = false; }
+  };
   options.addEventListener('click', event => {
     const choice = event.target.closest('[data-model-id]');
     if (!choice) return;
@@ -190,7 +200,7 @@ export function bindAgentControls(view, ctx, callbacks) {
   });
   return {
     ready,chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
-    reset: () => choose(models.find(m => m.preferred) ?? models[0]),
+    reset() { if (loaded) choose(models.find(m => m.preferred) ?? models[0]); },
     references(entries) {
       currentRefs = entries;
       const persona = entries.find(r => r.kind === 'expert' || r.kind === 'team');

@@ -27,10 +27,9 @@ async function loginAndPlan({page, origin, credentials, session, workspace, act}
   const mainNav=page.getByRole('navigation',{name:'主导航',exact:true});
   const models=await act('新建任务读取模型',mainNav.getByRole('link',{name:'新建任务',exact:true}),
     {method:'GET',path:'/v1/models',status:200});
-  assert.equal(new URL(models.url()).searchParams.get('capabilityId'),'model.chat');
-  assert.ok((await models.json()).items.some(m=>m.id===modelId));
+  assert.ok((await models.json()).items.some(m=>m.id===modelId && m.kind==='text' && m.capabilities.includes('model.chat')));
   const composer=page.locator('.agent-home');
-  await composer.locator('.composer-model').click();
+  await composer.locator('.composer-model[data-available=true]').click();
   await composer.locator('[data-model-id="'+modelId+'"]').click();
   await composer.locator('textarea').fill('桌面收纳盒的盒盖和标签怎么展示？');
   const created=await act('提交商品拍摄建议任务',composer.getByRole('button',{name:'发送消息',exact:true}),
