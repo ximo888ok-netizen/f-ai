@@ -1,6 +1,7 @@
 name: Windows desktop installer
 on:
   push:
+    branches: ['ci/studio-video-1206']
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -66,7 +67,10 @@ jobs:
           nuget install Microsoft.Web.WebView2 -Version 1.0.2903.40 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
           if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
-          ./desktop/windows/Build-Installer.ps1 -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory "$dir/$media" -MediaSource $source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
+          $buildScript = if ($env:GITHUB_REF_NAME -eq 'ci/studio-video-1206') {
+            './01-desktop-client/desktop/windows/Build-Installer.ps1'
+          } else { './desktop/windows/Build-Installer.ps1' }
+          & $buildScript -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory "$dir/$media" -MediaSource $source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer

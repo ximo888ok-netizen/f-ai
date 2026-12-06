@@ -318,6 +318,9 @@ internal sealed class StudioWindow : Form
         start.EnvironmentVariables.Remove("NODE_PATH");
         start.EnvironmentVariables["FAI_DESKTOP_STATE_DIR"] = Path.Combine(Program.State, "data");
         start.EnvironmentVariables["FAI_DESKTOP_TRIAL"] = "1";
+#if FAI_USER_DESKTOP
+        start.EnvironmentVariables["FAI_SERVE_STUDIO"] = "user";
+#endif
         start.EnvironmentVariables["NODE_COMPILE_CACHE"] = Path.Combine(Program.State, "node-compile-cache");
         start.EnvironmentVariables["FAI_LOCAL_STUDIO_PORT"] = local.Port.ToString();
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");

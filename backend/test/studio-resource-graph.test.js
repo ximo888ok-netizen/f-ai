@@ -3,6 +3,18 @@ import test from 'node:test';
 import Fastify from 'fastify';
 import { registerStudio, studioPublicFiles } from '../src/studio.js';
 
+test('user-only desktop serves product video and omits unshipped administration assets', async t => {
+  const app = Fastify();
+  t.after(() => app.close());
+  registerStudio(app, false, false, { uiScope: 'user' });
+  for (const url of ['/', '/studio/live-product-video.js', '/studio/live-product-video.css']) {
+    assert.equal((await app.inject({ url })).statusCode, 200, url);
+  }
+  for (const url of ['/merchant', '/platform', '/studio/merchant.js', '/studio/platform-console.js']) {
+    assert.equal((await app.inject({ url })).statusCode, 404, url);
+  }
+});
+
 // Fetch the same URLs a browser resolves, including lazy modules and nested CSS imports.
 test('workbench, merchant and platform entry points serve their complete static dependency graph', async t => {
   const app = Fastify();

@@ -101,6 +101,15 @@ test('separated user-api and admin-api enforce strict route boundaries and share
   const s = reg.json();
   const wsId = s.workspaces[0].id;
 
+  const boards = {
+    method: 'GET', url: '/v1/media/product-storyboards',
+    headers: { authorization: 'Bearer ' + s.token, 'x-workspace-id': wsId },
+  };
+  assert.equal((await adminApp.inject(boards)).statusCode, 404);
+  const ownBoards = await userApp.inject(boards);
+  assert.equal(ownBoards.statusCode, 200, ownBoards.body);
+  assert.deepEqual(ownBoards.json().items, []);
+
   const imp = await userApp.inject({
     method: 'POST', url: '/v1/cs/shops/import-cookie',
     headers: { origin: 'http://web-user.local', authorization: 'Bearer ' + s.token, 'x-workspace-id': wsId },

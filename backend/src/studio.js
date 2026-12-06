@@ -71,6 +71,7 @@ function studioConnectionPolicy(...originLists) {
 
 export function registerStudio(app, packaged = false, desktop = false, { uiScope = 'all', dynamicConfig = null } = {}) {
   if (uiScope === 'none') return;
+  const userFiles = uiScope === 'user' ? new Set(userWebPublicFiles) : null;
   const cfgOrigins = [dynamicConfig?.apiBaseUrl, dynamicConfig?.adminApiBaseUrl].filter(Boolean).join(',');
   const connectPolicy = studioConnectionPolicy(process.env.STUDIO_ADMIN_CONNECT_ORIGINS, process.env.STUDIO_API_CONNECT_ORIGINS, cfgOrigins);
   const directory = new URL(packaged?'../public/':'../../前端设计审查/',import.meta.url);
@@ -102,7 +103,7 @@ export function registerStudio(app, packaged = false, desktop = false, { uiScope
   const resource = (prefix, fixedName) => async (request, reply) => {
     const name = fixedName ?? prefix + request.params.name;
     const type = types.get(name);
-    if (!type) throw notFound('Studio resource');
+    if (!type || (userFiles && !userFiles.has(name))) throw notFound('Studio resource');
     const bytes = await readFile(new URL(name, directory));
     return reply.header('cache-control', 'public, max-age=300').type(type).send(bytes);
   };
