@@ -61,6 +61,15 @@ jobs:
             echo "FAI_TEST_FFPROBE_PATH=$(command -v ffprobe)"
             echo 'FAI_TEST_VIDEO_ENCODER=libx264'
           } >> "$GITHUB_ENV"
+      - name: Install the supported Harness CLI and pnpm for the plugin fixture
+        if: matrix.group == 'core'
+        run: |
+          harness="$RUNNER_TEMP/harness-tools"
+          npm install --prefix "$harness" --no-audit --no-fund @deepseek-ai/dsh@0.2.2-rc.5 pnpm@10.33.0
+          cli="$harness/node_modules/@deepseek-ai/dsh/lib/bin.js"
+          test -f "$cli"
+          echo "FAI_TEST_HARNESS_CLI=$cli" >> "$GITHUB_ENV"
+          echo "$harness/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Prepare pinned integration and media sources for local fixtures
         if: matrix.group == 'core'
         env:
@@ -111,6 +120,24 @@ jobs:
             echo "FAI_QA_PG_BIN=$pg_bin"
             echo 'FAI_TEST_SMS_REAL_BACKOFF=1'
           } >> "$GITHUB_ENV"
+      - name: Exercise the official plugin manager against an isolated synthetic bundle
+        if: matrix.group == 'core'
+        run: |
+          set -eo pipefail
+          suite=test/harness-plugins.test.js
+          if [[ -n "${FAI_QA_PG_ADMIN_URL:-}" ]]; then
+            node test-support/run-postgres-suite.mjs "$suite" | tee "$RUNNER_TEMP/harness.tap"
+          else
+            node --test --test-reporter=tap "$suite" | tee "$RUNNER_TEMP/harness.tap"
+          fi
+          grep -qx '# skipped 0' "$RUNNER_TEMP/harness.tap"
+      - name: Verify a fresh source deployment and backup restore
+        if: matrix.database == 'PostgreSQL' && matrix.group == 'core'
+        run: |
+          if [[ ! -w /var/run/postgresql ]]; then
+            sudo setfacl -m "u:$(id -un):rwx" /var/run/postgresql
+          fi
+          FAI_QA_NPM_CACHE="$(npm config get cache)" npm run accept:deployment
       - name: Run every test and require zero skips
         env:
           TEST_GROUP: ${{ matrix.group }}
@@ -119,6 +146,8 @@ jobs:
           if [[ "$TEST_GROUP" == core ]]; then python -I -B test/media-profile-preflight.py; fi
           selected=()
           for suite in test/*.test.js; do
+            # The core job already ran this suite with the official CLI.
+            if [[ "$suite" == test/harness-plugins.test.js ]]; then continue; fi
             case "${suite##*/}" in
               ui-commerce-*|ui-platform-*) group=commerce-platform ;;
               ui-catalog-*|ui-media-*) group=catalog-media ;;
@@ -139,6 +168,7 @@ jobs:
           else
             node --test --test-concurrency=1 --test-reporter=tap "${selected[@]}" | tee "$report"
           fi
+          if [[ "$TEST_GROUP" == core ]]; then cat "$RUNNER_TEMP/harness.tap" >> "$report"; fi
           tests=$(awk '/^# tests / {sum+=$3} END {print sum+0}' "$report")
           passed=$(awk '/^# pass / {sum+=$3} END {print sum+0}' "$report")
           [[ "$tests" =~ ^[1-9][0-9]*$ && "$tests" == "$passed" ]]
@@ -161,13 +191,6 @@ jobs:
           path: ${{ runner.temp }}/product-video-evidence/
           if-no-files-found: error
           retention-days: 14
-      - name: Verify a fresh source deployment and backup restore
-        if: matrix.database == 'PostgreSQL' && matrix.group == 'core'
-        run: |
-          if [[ ! -w /var/run/postgresql ]]; then
-            sudo setfacl -m "u:$(id -un):rwx" /var/run/postgresql
-          fi
-          FAI_QA_NPM_CACHE="$(npm config get cache)" npm run accept:deployment
       - name: Stop the temporary database
         if: always() && matrix.database == 'PostgreSQL'
         run: |
