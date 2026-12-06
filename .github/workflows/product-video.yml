@@ -38,7 +38,8 @@ jobs:
           set -eo pipefail
           node --test --test-concurrency=1 --test-reporter=tap test/product-shot-model-inputs.test.js \
             test/product-storyboards.test.js test/product-storyboard-renderer.test.js \
-            test/product-video-draft.test.js test/product-video-workbench-browser.test.js test/ui-media-product-shot-tasks.test.js | tee "$RUNNER_TEMP/video.tap"
+            test/product-video-draft.test.js test/product-video-workbench-browser.test.js test/ui-media-product-shot-tasks.test.js \
+            test/ui-platform-actions-tasks.test.js | tee "$RUNNER_TEMP/video.tap"
           grep -q '^# skipped 0$' "$RUNNER_TEMP/video.tap"
       - uses: actions/upload-artifact@v6
         if: always()

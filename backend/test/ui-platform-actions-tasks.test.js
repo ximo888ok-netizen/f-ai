@@ -130,7 +130,7 @@ test('workspace shell, text and voice tasks, schedules, settings and notificatio
     const requested = page.waitForRequest(req => req.method()==='GET' && new URL(req.url()).pathname==='/v1/models');
     await start.click();
     await requested;
-    assert.equal(await picker.innerText(),'正在读取模型…');
+    await picker.getByText('正在读取模型…', { exact: true }).waitFor();
     await assistant.locator('textarea').fill('保留输入');
   } finally {
     release.resolve();
