@@ -323,9 +323,9 @@ internal sealed class StudioWindow : Form
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
         start.EnvironmentVariables["VIDEO_FFPROBE_PATH"] = Path.Combine(tools, "ffprobe.exe");
         start.EnvironmentVariables["VIDEO_EXPORT_ENCODER"] = "libopenh264";
-        if (!string.IsNullOrEmpty(desktopConfig?.ApiBaseUrl)) start.EnvironmentVariables["FAI_USER_API_URL"] = desktopConfig.ApiBaseUrl;
-        if (!string.IsNullOrEmpty(desktopConfig?.AdminApiBaseUrl)) start.EnvironmentVariables["FAI_ADMIN_API_URL"] = desktopConfig.AdminApiBaseUrl;
-        if (!string.IsNullOrEmpty(desktopConfig?.AuthMode)) start.EnvironmentVariables["FAI_AUTH_MODE"] = desktopConfig.AuthMode;
+        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.ApiBaseUrl)) start.EnvironmentVariables["FAI_USER_API_URL"] = desktopConfig.ApiBaseUrl;
+        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AdminApiBaseUrl)) start.EnvironmentVariables["FAI_ADMIN_API_URL"] = desktopConfig.AdminApiBaseUrl;
+        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AuthMode)) start.EnvironmentVariables["FAI_AUTH_MODE"] = desktopConfig.AuthMode;
 
         var ready = new TaskCompletionSource<bool>();
         backend = new Process { StartInfo = start, EnableRaisingEvents = true };
