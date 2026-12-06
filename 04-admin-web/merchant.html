@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" id="studio">
+<head>
+  <meta charset="utf-8">
+  <script src="/studio/themes.js"></script>
+  <script src="/studio/studio-config.js"></script>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>寰球 AI · 商家后台</title>
+  <link rel="stylesheet" href="/studio/studio.css">
+  <link rel="stylesheet" href="/studio/creation.css">
+  <link rel="stylesheet" href="/studio/glass.css">
+  <link rel="stylesheet" href="/studio/themes.css">
+  <link rel="stylesheet" href="/studio/studio-design-tokens.css">
+  <link rel="stylesheet" href="/studio/components.css">
+  <link rel="stylesheet" href="/studio/live.css">
+  <link rel="stylesheet" href="/studio/live-depth.css">
+  <link rel="stylesheet" href="/studio/live-spatial.css">
+  <link rel="stylesheet" href="/studio/live-light.css">
+  <link rel="stylesheet" href="/studio/liquid-glass.css">
+  <link rel="stylesheet" href="/studio/liquid-layout.css">
+  <link rel="stylesheet" href="/studio/studio-wallpaper.css">
+  <link rel="stylesheet" href="/studio/studio-foundation.css">
+  <link rel="stylesheet" href="/studio/studio-entry.css">
+  <link rel="stylesheet" href="/studio/dot-matrix-switch.css">
+  <script defer src="/studio/glass.js"></script><script defer src="/studio/theme-motion.js"></script><script defer src="/studio/dot-matrix-switch.js"></script>
+  <script type="module" src="/studio/merchant.js"></script>
+  <link rel="stylesheet" href="/studio/studio-optics.css">
+  <link rel="stylesheet" href="/studio/studio-admin.css">
+  <link rel="stylesheet" href="/studio/scene-desk.css">
+  <link rel="stylesheet" href="/studio/cs-workbench.css">
+  <link rel="stylesheet" href="/studio/ops-workbench.css">
+  <link rel="stylesheet" href="/studio/merchant.css">
+  <link rel="stylesheet" href="/studio/platform.css">
+  <link rel="stylesheet" href="/studio/studio-ui-foundation.css">
+  <link rel="stylesheet" href="/studio/studio-pro.css">
+  <link rel="stylesheet" href="/studio/studio-pro-shell.css">
+  <link rel="stylesheet" href="/studio/studio-pro-content.css">
+<link rel="stylesheet" href="/studio/studio-shell-feedback.css">
+<link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+<link rel="stylesheet" href="/studio/studio-menus.css">
+</head>
+<body class="merchant-app">
+  <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
+  <svg class="optical-defs" aria-hidden="true" focusable="false"><defs id="glassFilters"></defs></svg>
+  <a class="skip" href="#merchantContent">跳到内容</a>
+  <header class="merchant-head topline">
+    <div class="merchant-brand-group">
+      <a class="merchant-brand" href="/merchant">寰球 AI <span>商家后台</span></a>
+      <a class="plain smallbtn" href="/#home">返回工作台</a>
+    </div>
+    <div class="topActions"><div class="glass-presets" role="group" aria-label="玻璃主题"></div>
+      <button type="button" class="smallbtn menu-settings" popovertarget="merchantPrefs" aria-label="系统偏好">系统偏好</button>
+      <aside id="merchantPrefs" class="settings-drawer" popover aria-label="系统偏好">
+        <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="merchantPrefs" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+        <section><h3>外观主题</h3>
+      <button class="appearanceButton" data-theme-open aria-haspopup="dialog"><i aria-hidden="true"></i><span>材质</span></button>
+        </section>
+        <section data-authorized hidden><button type="button" class="plain" id="merchantLogout">退出登录</button></section>
+      </aside>
+    </div>
+  </header>
+  <div class="merchant-layout">
+    <aside class="card merchant-menu" hidden>
+      <label class="merchant-workspace-field" for="merchantWorkspace"><span id="merchantScopeLabel">企业工作区</span><select id="merchantWorkspace"></select></label>
+      <p id="merchantRole" class="live-muted"></p>
+      <label class="merchant-mobile-page">后台页面<select id="merchantPage"></select></label>
+      <a id="merchantDirectoryLink" class="smallbtn" href="#workbench">前台功能查找</a>
+      <nav id="merchantNav" class="section-menu" aria-label="主导航"></nav>
+      <div id="merchantFind"></div>
+    </aside>
+    <div class="section-content">
+      <p id="merchantContextLine" class="live-muted" hidden></p>
+    <main id="merchantContent" tabindex="-1">
+      <p role="status">正在验证后台权限…</p>
+    </main>
+    </div>
+  </div>
+  <div id="merchantNotice" class="toast" role="status"></div>
+  <noscript>请启用 JavaScript 后打开商家后台。</noscript>
+  <script type="module" src="/studio/liquid-glass.js"></script>
+  <script type="module" src="/studio/studio-wallpaper.js"></script>
+</body>
+</html>

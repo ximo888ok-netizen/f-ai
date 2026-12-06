@@ -2,7 +2,7 @@ import { describeError } from './studio-errors.js';
 import { runTurn } from './live-agent-loop.js';
 import { createAgentTools } from './live-agent-actions.js';
 import { paintAgentResult } from './live-agent-render.js';
-import { safeAgentRoute } from './live-agent-markdown.js';
+import { renderAgentMarkdown, safeAgentRoute } from './live-agent-markdown.js';
 
 export function keepNearEnd(log,operation) {
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<72;
@@ -18,12 +18,21 @@ export async function executeAgentTurn(ctx,{shown,renderMessage,sync,refreshActi
   old?.thinking?.destroy();old?.element.remove();shown.delete(entry.requestId);
   const display=renderMessage(target,entry,true);
   const thinking=display.thinking;
-  let text='',credits=0,excerpted=false,failure='',submittedTaskId;
+  let text='',credits=0,excerpted=false,failure='',submittedTaskId,paintTimer=0,lastPaint=0;
   sync();refreshActions();
-  const paintText=value=>keepNearEnd(log,()=>{
-    display.body.classList.add('agent-streaming');
-    display.body.textContent=value;
-  });
+  const flushText=value=>{
+    clearTimeout(paintTimer);paintTimer=0;lastPaint=Date.now();
+    keepNearEnd(log,()=>{
+      display.body.classList.add('agent-streaming');
+      if(value)display.body.innerHTML=renderAgentMarkdown(value);
+      else display.body.replaceChildren();
+    });
+  };
+  const paintText=value=>{
+    if(!value || Date.now()-lastPaint>=50){flushText(value);return;}
+    clearTimeout(paintTimer);
+    paintTimer=setTimeout(()=>{if(ctx.active())flushText(text);},50);
+  };
   try {
     await controls.ready;
     signal.throwIfAborted();
@@ -106,6 +115,7 @@ export async function executeAgentTurn(ctx,{shown,renderMessage,sync,refreshActi
     if(resumable)display.element.querySelector('[data-agent-resume]').hidden=false;
     failure||=reason;
   } finally {
+    clearTimeout(paintTimer);
     if(ctx.active()){
       if(failure)status.textContent=failure;
       end();

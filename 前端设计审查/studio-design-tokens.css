@@ -1,20 +1,20 @@
 /* Studio Light. Shared roles inherit from silver glass; only differences are overridden. */
 :root {
-  --surface-canvas: #EDEFF2;
-  --surface-rail: #F5F6F8;
+  --surface-canvas: #F3F4F6;
+  --surface-rail: #F9FAFB;
   --surface-card: #FFFFFF;
   --surface-float: var(--surface-card);
-  --surface-sunken: #E4E7EC;
-  --surface-preview: #E9ECEF;
-  --surface-hover: rgb(24 32 43 / .045);
+  --surface-sunken: #F1F2F4;
+  --surface-preview: #ECEEF1;
+  --surface-hover: rgb(17 24 39 / .045);
   --surface-selected: var(--surface-float);
   --ink-1: #18202B;
   --ink-2: #46515F;
-  --ink-3: #5E6875;
-  --ink-muted: #7A8492;
-  --line-1: #D9DEE5;
-  --line-2: #BFC7D2;
-  --line-soft: rgb(24 32 43 / .06);
+  --ink-3: #5A6472;
+  --ink-muted: #76808E;
+  --line-1: #E1E4E9;
+  --line-2: #C6CCD5;
+  --line-soft: rgb(17 24 39 / .06);
   --brand: #1F5F8A;
   --brand-hover: #174A6D;
   --brand-soft: #E8F0F6;
@@ -43,13 +43,13 @@
   --cat-task: #5B7A6B;
   --cat-knowledge: #6F6A8A;
   --cat-data: #4F6D8A;
-  --elev-1: 0 1px 2px rgb(16 24 40 / .05);
-  --elev-2: 0 8px 24px -12px rgb(16 24 40 / .14);
-  --elev-3: 0 18px 48px -18px rgb(16 24 40 / .22);
-  --r-control: 8px;
-  --r-card: 12px;
-  --r-dialog: 16px;
-  --r-composer: 20px;
+  --elev-1: 0 1px 2px rgb(15 23 42 / .04);
+  --elev-2: 0 4px 12px -4px rgb(15 23 42 / .08);
+  --elev-3: 0 12px 28px -8px rgb(15 23 42 / .14);
+  --r-control: 7px;
+  --r-card: 10px;
+  --r-dialog: 12px;
+  --r-composer: 14px;
 }
 
 :root:is([data-material="gray"], [data-material="dark"], [data-material="black"]) {
@@ -79,12 +79,12 @@
   --cat-data: #8FAECD;
 }
 :root[data-material="gray"] {
-  --surface-canvas: #272C33;
-  --surface-rail: #2E343C;
-  --surface-card: #343B44;
-  --surface-float: #3A424C;
-  --surface-sunken: #23282F;
-  --surface-preview: #2A2F36;
+  --surface-canvas: #25272B;
+  --surface-rail: #2C2E33;
+  --surface-card: #33363C;
+  --surface-float: #3A3D44;
+  --surface-sunken: #212327;
+  --surface-preview: #282A2F;
   --ink-1: #F3F6FA;
   --ink-2: #C9D2DD;
   --ink-3: #A6B1BF;
@@ -98,12 +98,12 @@
   --elev-3: 0 18px 48px -18px rgb(0 0 0 / .50);
 }
 :root:is([data-material="dark"], [data-material="black"]) {
-  --surface-canvas: #0E1116;
-  --surface-rail: #151920;
-  --surface-card: #1A1F27;
-  --surface-float: #20262F;
-  --surface-sunken: #0B0E12;
-  --surface-preview: #15181D;
+  --surface-canvas: #111214;
+  --surface-rail: #16181B;
+  --surface-card: #1C1E22;
+  --surface-float: #23252A;
+  --surface-sunken: #0D0E10;
+  --surface-preview: #15171A;
   --ink-1: #F2F5F9;
   --ink-2: #C3CBD6;
   --ink-3: #98A3B2;

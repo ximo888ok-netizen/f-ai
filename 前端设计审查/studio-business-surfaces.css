@@ -45,6 +45,11 @@
   }
 }
 
+#studio :is(#main, #merchantContent) .scene-desk :is(select, textarea, input:not([type=radio],[type=checkbox])) {
+  background: var(--surface-card);
+  border-color: var(--line-2);
+}
+
 #studio :is(#main, #merchantContent, #platformContent) table th {
   background: var(--surface-sunken);
   color: var(--ink-3);

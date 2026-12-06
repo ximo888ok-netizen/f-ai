@@ -28,14 +28,29 @@ export function platformLocation(fragment) {
 }
 
 async function overviewPage(ctx) {
-  const data = await ctx.api('/overview');
+  const [data, commerceRes] = await Promise.all([ctx.api('/overview'), ctx.api('/commerce-summary').catch(() => null)]);
   const metrics = [['客户工作区', 'workspaces', 'customers'], ['平台账号', 'accounts', 'accounts'], ['企业工作区', 'enterprises'],
     ['个人工作区', 'personal'], ['代理工作区', 'agents'], ['独立库工作区', 'dedicated']];
+  let commerceHtml = '';
+  if (commerceRes) {
+    const p = commerceRes.shopsByPlatform || {};
+    const cMetrics = [
+      ['已接入店铺', commerceRes.shopsTotal ?? 0],
+      ['已登录店铺', commerceRes.loggedInShops ?? 0],
+      ['拼多多 / 抖店 / 千牛', `${p.pdd ?? 0} / ${p.douyin ?? 0} / ${p.qianniu ?? 0}`],
+      ['待人工接管', commerceRes.activeHandoffs ?? 0],
+      ['未回复评价', commerceRes.unrepliedReviews ?? 0],
+      ['待邀评 / 活动报名', `${commerceRes.pendingInvites ?? 0} / ${commerceRes.enrollCount ?? 0}`],
+    ];
+    commerceHtml = sectionTitle('三平台店铺与 AI 运营总览', commerceRes.unavailableWorkspaces ? `另有 ${commerceRes.unavailableWorkspaces} 个独立库工作区暂不可读。` : '跨工作区汇总拼多多、抖店、千牛接入与 AI 客服/运营指标（不含敏感凭据）。') +
+      '<dl class="platform-metrics" aria-label="三平台经营统计">' + cMetrics.map(([k, v]) =>
+        '<div class="card"><dt>' + h(k) + '</dt><dd>' + h(v) + '</dd></div>').join('') + '</dl>';
+  }
   ctx.html(sectionTitle('平台总览', '查看平台账号、客户工作区和独立数据库的分布。',
     '<a class="primary" href="' + ctx.href('customers') + '">查看客户目录</a>') +
     '<dl class="platform-metrics" aria-label="平台统计">' + metrics.map(([name, key, route]) =>
       '<div class="card"><dt>' + (route ? '<a href="' + ctx.href(route) + '">' + h(name) + '</a>' : h(name)) +
-      '</dt><dd>' + h(data[key]) + '</dd></div>').join('') + '</dl>');
+      '</dt><dd>' + h(data[key]) + '</dd></div>').join('') + '</dl>' + commerceHtml);
 }
 
 export async function mountPlatformPage({target, signal, main, accountId, directoryRoute, navigate, html, notify, accessLost, prefix = ''}) {

@@ -121,6 +121,20 @@
 #chatStage.agent-assistant .agent-bar { display: flex; flex-flow: row wrap; align-items: center; gap: 4px; }
 #chatStage.agent-assistant .agent-bar-end { flex: 1 1 auto; justify-content: flex-end; min-width: 0; }
 #chatStage.agent-assistant .agent-status:empty { display: none; }
+#chatStage.agent-assistant .assistant-welcome {
+  max-width: 520px;
+  margin: clamp(32px, 10vh, 96px) auto 24px;
+  padding: 24px 20px;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+#chatStage.agent-assistant .assistant-welcome .ai-orb-logo { width: 48px; height: 48px; }
+#chatStage.agent-assistant .assistant-welcome .assistant-welcome-title { margin: 4px 0 0; font-size: 20px; font-weight: 650; letter-spacing: -.02em; color: var(--ink-1); }
+#chatStage.agent-assistant .assistant-welcome p { margin: 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; }
+#chatStage.agent-assistant .assistant-welcome-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 6px; }
+#chatStage.agent-assistant .assistant-welcome-prompts button { border-radius: 999px; }
 
 @media (max-width: 740px) {
   #studio #main #chatStage.agent-assistant { padding-inline: 0; }

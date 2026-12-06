@@ -162,6 +162,7 @@ input, textarea, select { font-family: var(--font); }
   color: var(--text-secondary);
 }
 #studio .live-form :is(label, legend) { color: var(--text-primary); }
+:root:is([data-material="gray"],[data-material="black"],[data-material="dark"]),
 :root:is([data-material="gray"],[data-material="black"],[data-material="dark"]) #studio select {
   color-scheme: dark;
 }

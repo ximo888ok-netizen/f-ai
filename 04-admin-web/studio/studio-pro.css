@@ -1,0 +1,374 @@
+/* Business surfaces share the active material's colors with the workbench. */
+:root[data-style="pro"] {
+  color-scheme: light;
+  accent-color: var(--brand);
+  --pro-canvas: var(--surface-canvas);
+  --pro-chrome: var(--surface-rail);
+  --pro-card: var(--surface-card);
+  --pro-pop: var(--surface-float);
+  --pro-field: var(--surface-sunken);
+  --pro-sunken: var(--surface-sunken);
+  --pro-raised: var(--surface-selected);
+  --pro-ink: var(--ink-1);
+  --pro-t1: var(--ink-1);
+  --pro-t2: var(--ink-2);
+  --pro-t3: var(--ink-3);
+  --pro-line: var(--line-1);
+  --pro-line-strong: var(--line-2);
+  --pro-hover: var(--surface-hover);
+  --pro-selected: var(--surface-selected);
+  --pro-accent: var(--brand);
+  --pro-primary: var(--action-strong);
+  --pro-primary-hover: var(--action-hover);
+  --pro-on-primary: var(--on-action-strong);
+  --pro-ok: var(--ok);
+  --pro-warn: var(--warn);
+  --pro-bad: var(--danger);
+  --pro-warm: var(--warm);
+  --pro-ai: var(--ai);
+  --pro-shadow-card: var(--elev-1);
+  --pro-shadow-raised: var(--elev-2);
+  --pro-shadow-pop: var(--elev-3);
+  --pro-r-control: var(--r-control);
+  --pro-r-card: var(--r-card);
+  --pro-r-composer: var(--r-composer);
+  --pro-cat-image: var(--cat-image);
+  --pro-cat-video: var(--cat-video);
+  --pro-cat-product: var(--cat-product);
+  --pro-cat-copy: var(--cat-copy);
+  --pro-cat-task: var(--cat-task);
+  --pro-cat-knowledge: var(--cat-knowledge);
+  --pro-cat-data: var(--cat-data);
+  --pro-ink-rgb: 23, 25, 29;
+  --pro-shade-rgb: 13, 13, 13;
+  --pro-scrim: rgba(var(--pro-shade-rgb), .32);
+  --pro-pressed: color-mix(in srgb, var(--ink-1) 8%, var(--surface-selected));
+  --pro-track: var(--line-2);
+  --pro-ring: color-mix(in srgb, var(--brand) 26%, transparent);
+  --pro-fast: 120ms;
+  --pro-base: 160ms;
+  --pro-ease: cubic-bezier(.2, .8, .2, 1);
+  --pro-r-inner: 10px;
+}
+:root[data-style="pro"]:is([data-material="dark"], [data-material="black"], [data-material="gray"]) {
+  color-scheme: dark;
+  --pro-ink-rgb: 245, 245, 245;
+  --pro-shade-rgb: 0, 0, 0;
+  --pro-scrim: rgba(var(--pro-shade-rgb), .56);
+}
+:root[data-style="pro"][data-material="gray"] {
+  --pro-ink-rgb: 243, 243, 243;
+  --pro-scrim: rgba(var(--pro-shade-rgb), .48);
+}
+
+/* 2. 旧令牌映射。工作台、业务页、弹层和商家后台在各自作用域里重定义了这些令牌，
+   所以同一组映射也写到这些作用域上（#studio 在商家后台是根节点本身）。 */
+:root[data-style="pro"],
+:root[data-style="pro"]#studio,
+:root[data-style="pro"] :is(#studio, dialog, .ui-dialog, .studio-popover, .glass-overlay) {
+  /* 文字 */
+  --hq-ink: var(--pro-ink-rgb);
+  --text-primary: var(--pro-t1);
+  --text-secondary: var(--pro-t2);
+  --text-tertiary: var(--pro-t3);
+  --text-muted: var(--ink-muted);
+  --ink: var(--pro-t1);
+  --sub: var(--pro-t2);
+  --muted: var(--pro-t3);
+  --mark: var(--pro-t1);
+  --brand-ink: var(--pro-t1);
+  --dot-ink: var(--pro-t3);
+  --title-start: var(--pro-t1);
+  --title-mid: var(--pro-t1);
+  --title-end: var(--pro-t1);
+  --studio-ink: var(--pro-t1);
+  --studio-secondary: var(--pro-t2);
+  --selected-ink: var(--pro-t1);
+  --type-shadow: none;
+  --micro-shadow: none;
+  --key-shadow: 0 0 #0000;
+
+  /* 表面 */
+  --canvas-bg: var(--pro-canvas);
+  --bg: var(--pro-canvas);
+  --sky: var(--pro-canvas);
+  --studio-canvas: var(--pro-canvas);
+  --studio-middle: var(--pro-canvas);
+  --studio-horizon: var(--pro-canvas);
+  --studio-light-pool: var(--pro-canvas);
+  --studio-color-pool: var(--pro-canvas);
+  --studio-wallpaper-image: linear-gradient(var(--pro-canvas), var(--pro-canvas));
+  --studio-wallpaper-scrim: linear-gradient(#0000, #0000);
+  --bg-glass: var(--pro-card);
+  --card-top: var(--pro-card);
+  --card-bottom: var(--pro-card);
+  --glass-fill: var(--pro-card);
+  --panel: var(--pro-card);
+  --paper: var(--pro-card);
+  --surface: var(--pro-card);
+  --control: var(--pro-chrome);
+  --chrome: var(--pro-chrome);
+  --studio-chrome: var(--pro-chrome);
+  --studio-solid: var(--pro-card);
+  --studio-sheet: var(--pro-card);
+  --frost-surface: var(--pro-card);
+  --lg-surface: var(--pro-card);
+  --lg-surface-soft: var(--pro-card);
+  --deck-light: var(--pro-card);
+  --deck-base: var(--pro-card);
+  --front-face: var(--pro-card);
+  --feature-light: var(--pro-card);
+  --slab-light: var(--pro-card);
+  --slab-mid: var(--pro-card);
+  --hero-start: var(--pro-card);
+  --hero-mid: var(--pro-card);
+  --hero-end: var(--pro-card);
+  --header-start: var(--pro-card);
+  --header-mid: var(--pro-card);
+  --header-end: var(--pro-card);
+  --hero-glow: transparent;
+  --bg-popover: var(--pro-pop);
+  --popup-top: var(--pro-pop);
+  --popup-bottom: var(--pro-pop);
+  --floating: var(--pro-pop);
+  --dialog: var(--pro-pop);
+  --opaque-surface: var(--pro-pop);
+  --studio-overlay: var(--pro-pop);
+  --bottle-label-bg: var(--pro-pop);
+  --bottle-label-ink: var(--pro-t1);
+  --well: var(--pro-sunken);
+  --field: var(--pro-field);
+  --studio-field: var(--pro-field);
+  --liquid-field: var(--pro-field);
+  --bg-input: var(--pro-hover);
+  --bg-input-hover: var(--pro-selected);
+  --studio-inset: var(--pro-hover);
+  --liquid-tint: var(--pro-hover);
+  --liquid-tint-light: transparent;
+  --liquid-tint-strong: var(--pro-selected);
+  --tab: var(--pro-raised);
+  --studio-selection: var(--pro-selected);
+  --studio-nav-selection: var(--pro-selected);
+  --spotlight: transparent;
+  --veil: var(--pro-scrim);
+
+  /* 边线 */
+  --edge: var(--pro-line);
+  --edge-subtle: var(--pro-line);
+  --edge-strong: var(--pro-line-strong);
+  --line: var(--pro-line);
+  --line-strong: var(--pro-line-strong);
+  --ink-edge: var(--pro-line);
+  --glass-static-border: var(--pro-line);
+  --liquid-border: var(--pro-line);
+  --liquid-panel-edge: var(--pro-line);
+  --studio-panel-border: var(--pro-line);
+  --nav-border: var(--pro-line);
+  --nav-edge: var(--pro-t1);
+  --front-edge: var(--pro-line);
+  --slab-edge: var(--pro-line);
+  --slab-rim: var(--pro-line);
+  --shell-lip: var(--pro-line);
+  --shell-facet: transparent;
+  --shell-contact: transparent;
+
+  /* 强调与状态 */
+  --accent: var(--pro-accent);
+  --studio-accent: var(--pro-accent);
+  --liquid-focus: var(--pro-accent);
+  --ui-focus: var(--pro-accent);
+  --liquid-glow: var(--pro-ring);
+  --ui-hover: var(--pro-line-strong);
+  --action: var(--pro-primary);
+  --action-ink: var(--pro-on-primary);
+  --primary: var(--pro-primary);
+  --on-primary: var(--pro-on-primary);
+  --studio-action: var(--pro-primary);
+  --studio-on-action: var(--pro-on-primary);
+  --track: var(--pro-track);
+  --rail: var(--pro-primary);
+  --thumb: var(--pro-raised);
+  --positive: var(--pro-ok);
+  --warn-fg: var(--pro-warn);
+  --warn-bg: var(--warn-soft);
+  --ui-success: var(--pro-ok);
+  --ui-progress: var(--pro-accent);
+  --ui-error: var(--pro-bad);
+  --ui-warning: var(--pro-warn);
+  --pigment: var(--pro-ink);
+  --sheen: var(--pro-ink);
+  --bloom: var(--pro-ink);
+  --palette-pigment: var(--pro-ink);
+  --palette-sheen: var(--pro-ink);
+  --palette-bloom: var(--pro-ink);
+
+  /* Logo */
+  --logo-box-start: var(--pro-card);
+  --logo-box-end: var(--pro-card);
+  --logo-box-stroke: var(--pro-line-strong);
+  --logo-rim: var(--pro-t1);
+  --logo-flow: var(--pro-t1);
+  --logo-digit: var(--pro-t3);
+
+  /* 阴影：卡片几乎不浮起，弹层大而淡。去掉 1.5px 光学倒角环，边线改用外描边阴影，不改盒子尺寸 */
+  --cut-highlight: transparent;
+  --cut-side: transparent;
+  --cut-shade: transparent;
+  --cast-shadow: rgba(var(--pro-shade-rgb), .06);
+  --cast-shadow-elev: rgba(var(--pro-shade-rgb), .12);
+  --inner-sheen: 0 0 #0000;
+  --shadow-glass: 0 0 #0000;
+  --shadow-popover: var(--pro-shadow-pop);
+  --optical-edge: 0 0 #0000;
+  --optical-popover: var(--pro-shadow-pop);
+  --bevel: 0 0 #0000;
+  --fine: 0 0 #0000;
+  --rim: 0 0 #0000;
+  --liquid-rim: 0 0 #0000;
+  --liquid-shadow: var(--pro-shadow-card);
+  --studio-rim: transparent;
+  --studio-shadow: var(--pro-shadow-pop);
+  --studio-panel-shadow: var(--pro-shadow-card);
+  --surface-rim: 0 0 #0000;
+  --lit-edge: transparent;
+  --contact: transparent;
+  --ambient: transparent;
+  --panel-lift: var(--pro-shadow-card);
+  --feature-lift: var(--pro-shadow-card);
+  --overlay-lift: var(--pro-shadow-pop);
+  --recess: 0 0 #0000;
+  --bevel-rim-grad: linear-gradient(#0000, #0000);
+  --bevel-shadow: 0 0 0 1px var(--pro-line), var(--pro-shadow-card);
+  --bevel-shadow-pill: 0 0 0 1px var(--pro-line);
+  --bevel-inner-chip: 0 0 0 1px var(--pro-line-strong);
+  --bevel-hover: 0 0 0 1px var(--pro-line-strong), var(--pro-shadow-card);
+  --surface-light: transparent;
+  --surface-shadow: transparent;
+
+  /* 去掉玻璃：模糊、膜层、颗粒、光晕 */
+  --card-optics: none;
+  --popup-optics: none;
+  --frost: none;
+  --glass-blur: 0px;
+  --glass-saturation: 1;
+  --studio-panel-filter: none;
+  --studio-dialog-filter: none;
+  --liquid-blur: none;
+  --liquid-optics: none;
+  --glass-film: linear-gradient(#0000, #0000);
+  --liquid-clear-layer: linear-gradient(#0000, #0000);
+  --liquid-specular: linear-gradient(#0000, #0000);
+  --glass-lip: transparent;
+  --glass-return: transparent;
+  --glass-top-catchlight: transparent;
+  --frost-grain: none;
+  --grain-opacity: 0;
+  --rim-strength: 0%;
+  --rim-falloff-bg: none;
+  --rim-falloff-alpha: 0;
+  --bloom-bg: none;
+  --bloom-opacity: 0;
+  --core-peak: transparent;
+  --core-mid: transparent;
+  --sheen-peak: transparent;
+  --glow-opacity: 0;
+  --ribbon-light: transparent;
+  --ribbon-haze: transparent;
+  --ribbon-edge: transparent;
+  --aurora-silk: transparent;
+
+  /* 圆角：按钮与输入框 8px，卡片与面板 12px */
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+  --radius: 12px;
+  --panel-radius: 12px;
+  --control-radius: 8px;
+
+  /* 动效 */
+  --liquid-speed: var(--pro-fast);
+  --liquid-press: 1;
+  --liquid-ease: var(--pro-ease);
+  --ease-spring: var(--pro-ease);
+  --ease-bounce: var(--pro-ease);
+}
+
+/* 3. 全局规则。下面三条要压过玻璃样式里带 !important 的 ID 选择器，所以提升到三个 ID 的权重。 */
+:root[data-style="pro"] :is(*, #pro-boost#pro-boost#pro-boost),
+:root[data-style="pro"] :is(*, #pro-boost#pro-boost#pro-boost)::before,
+:root[data-style="pro"] :is(*, #pro-boost#pro-boost#pro-boost)::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+
+:root[data-style="pro"] :is(dialog, #themeDialog)::backdrop {
+  background: var(--pro-scrim);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-style="pro"] body {
+  background: var(--pro-canvas);
+  color: var(--pro-t1);
+}
+
+:root[data-style="pro"] ::selection {
+  background: color-mix(in srgb, var(--pro-accent) 24%, transparent);
+}
+
+:root[data-style="pro"] ::-webkit-scrollbar-thumb { background: var(--pro-track); }
+:root[data-style="pro"] ::-webkit-scrollbar-thumb:hover { background: rgba(var(--pro-ink-rgb), .28); }
+
+:root[data-style="pro"] progress { accent-color: var(--pro-accent); }
+
+:root[data-style="pro"] .aurora-field {
+  background: var(--pro-canvas) !important;
+}
+
+:root[data-style="pro"] .aurora-field :is(canvas, #liquidGlassBg),
+:root[data-style="pro"] .aurora-field::before,
+:root[data-style="pro"] .aurora-field::after {
+  display: none !important;
+}
+
+:root[data-style="pro"] :is(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--pro-accent);
+  outline-offset: 2px;
+}
+
+/* 页面切换：150ms 纯淡入，不模糊、不位移；卡片不再逐张入场 */
+:root[data-style="pro"] .view-panel,
+:root[data-style="pro"] .sidebar-scroll {
+  filter: none;
+  transform: none;
+  transition: opacity 150ms var(--pro-ease), visibility 150ms;
+}
+
+:root[data-style="pro"] .stagger-card,
+:root[data-style="pro"] .view-panel.active .stagger-card {
+  animation: none;
+}
+
+/* 循环装饰动画全部停住（Logo 里的数字带行内动画，需要 !important） */
+:root[data-style="pro"] :is(.mobius-ribbon, .mobius-flow, .mobius-ring-halo, .mobius-digit, #hq-mobius-mark text,
+    .brand-orb text, .ai-orb-logo text, .composer-edge rect, .optic-ball) {
+  animation: none !important;
+}
+
+:root[data-style="pro"] .optic-large { transform: rotate(-20deg); }
+:root[data-style="pro"] .optic-small { transform: rotate(68deg); }
+
+/* 悬停不再上浮或缩放，只换底色和边线 */
+:root[data-style="pro"] :is(.btn, .material-trigger, .nav-back-btn, .glass-card, .suggest-card, .skill-pill,
+    .chip-btn, .icon-btn, .nav-item):is(:hover, :active) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style="pro"] .view-panel,
+  :root[data-style="pro"] .sidebar-scroll {
+    transition: none;
+  }
+}

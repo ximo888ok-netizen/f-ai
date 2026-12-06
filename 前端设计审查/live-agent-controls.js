@@ -24,14 +24,18 @@ function agentStarters() {
 
 export function agentControls() {
   return '<div class="composer-references" hidden></div><div class="agent-bar">' + contextPicker() +
+    '<div class="composer-active-chip" hidden></div>' +
     '<div class="agent-bar-end"><button class="smallbtn composer-enhance" type="button" aria-label="强化提示词" title="强化提示词" disabled>' +
-    studioIcon('capabilities') + '<span>强化提示词</span></button>' +
-    '<button type="button" class="smallbtn composer-model" popovertarget="composer-models">选择模型</button>' +
+    studioIcon('sparkles') + '</button>' +
+    '<button type="button" class="smallbtn composer-model" popovertarget="composer-models">' +
+    studioIcon('cpu') + '<span data-model-name>选择模型</span>' + studioIcon('chevronDown') + '</button>' +
     '<section id="composer-models" class="studio-popover composer-popover composer-models" popover aria-label="选择对话模型">' +
-    '<div class="popover-heading" data-model-note role="status">正在读取模型…</div>' +
-    '<div data-model-options></div><a href="#settings/models" class="plain">模型设置</a></section>' +
+    '<div data-model-options></div>' +
+    '<div class="popover-heading composer-model-foot" data-model-note role="status">正在读取模型…</div>' +
+    '<hr class="composer-menu-sep">' +
+    '<a href="#settings/models" class="plain composer-model-link">' + studioIcon('settings') + '<span>模型设置</span>' + studioIcon('chevron') + '</a></section>' +
     '<button class="primary agent-send" type="submit" aria-label="发送消息" disabled>' +
-    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5m-5 5 5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+    '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 16.2 16l-6.2-2.6L3.8 16z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>' +
     '</button></div></div>';
 }
 
@@ -56,9 +60,14 @@ function prepareAssistantLayout(stage){
 export function mountAgentComposer(ctx, remember, assistant=false) {
   const layout=document.querySelector('#chat-template').content.cloneNode(true);
   layout.querySelector('.agent-starters').innerHTML=agentStarters();
-  (layout.querySelector('.glow-body') ?? layout.querySelector('form')).insertAdjacentHTML('beforeend',agentControls());
+  const glowBody = layout.querySelector('.glow-body') ?? layout.querySelector('form');
+  glowBody.insertAdjacentHTML('beforeend', agentControls());
+  if (layout.querySelector('.glow-body')) {
+    layout.querySelector('.glow-body').insertAdjacentHTML('afterend', '<div class="composer-tray" role="group" aria-label="任务环境与权限"></div>');
+  }
   layout.querySelector('.agent-bar-end').insertAdjacentHTML('beforeend',
-    '<button type="button" class="smallbtn agent-stop" title="停止接收，已提交的模型任务仍可能继续并计费" hidden>停止</button>');
+    '<button type="button" class="smallbtn agent-stop" aria-label="停止" title="停止接收，已提交的模型任务仍可能继续并计费" hidden>'+
+    studioIcon('stop')+'</button>');
   layout.querySelector('.agent-composer').insertAdjacentHTML('beforebegin','<section class="agent-queue" aria-label="待发送消息" hidden></section>');
   if(assistant)prepareAssistantLayout(layout.firstElementChild);
   ctx.html(layout.firstElementChild.outerHTML);
@@ -72,7 +81,7 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
     view.classList.toggle('in-chat',active);
     view.querySelector('[data-agent-heading-label]').textContent=assistant?'工作区助理':active?(ctx.chatPreferences?.assistantNickname || '工作台助手'):
       ctx.chatPreferences?.chatWelcome===false?'新对话':(ctx.chatPreferences?.assistantNickname || '寰球 AI')+'，我帮你';
-    view.querySelector('[data-chat-scope]').textContent=ctx.workspace.name+' · '+(thread.knowledgeBase?.name ?? '电商 AI 助手');
+    view.querySelector('[data-chat-scope]').textContent=ctx.workspace.name+' · '+(thread.knowledgeBase?.name ?? '工作区对话');
     view.querySelector('.agent-starters').hidden=active || assistant || ctx.chatPreferences?.chatStarters===false;
     view.querySelector('.suggestions-list').hidden=active || assistant || ctx.chatPreferences?.chatStarters===false;
     reset.hidden=!active;
@@ -84,7 +93,9 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
     send.disabled=(busy && !running) || !input.value.trim();
     const sendLabel=running?(ctx.chatPreferences?.chatSendBehavior==='interrupt'?'立即发送':'加入队列'):'发送消息';
     send.setAttribute('aria-label',sendLabel);send.title=sendLabel;
-    stop.hidden=!running || running.controller.signal.aborted;
+    const showStop=Boolean(running && !running.controller.signal.aborted);
+    stop.hidden=!showStop;
+    send.hidden=showStop && !input.value.trim();
     const quick=pendingShortcut(thread);
     const next=view.querySelector('.agent-next');
     const choices=quick?.choices?.map((picture,i)=>['第'+(i+1)+'张',(i+1)+' · '+picture.name]) ?? [];
@@ -104,20 +115,26 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
 export function bindAgentControls(view, ctx, callbacks) {
   bindContextPicker(view, ctx, callbacks);
   const panel = view.querySelector('#composer-models'), trigger = view.querySelector('.composer-model');
+  const triggerLabel = trigger.querySelector('[data-model-name]');
   const position = bindPopover(trigger, panel, {end:true, signal:ctx.signal});
   const options = panel.querySelector('[data-model-options]'), note = panel.querySelector('[data-model-note]');
   const enhance = view.querySelector('.composer-enhance'), references = view.querySelector('.composer-references');
-  let models = [], selected, busy = false, cost=0;
+  const activeChip = view.querySelector('.composer-active-chip');
+  let models = [], selected, busy = false, cost = 0, currentRefs = [];
+
+  panel.addEventListener('toggle', () => {
+    trigger.dataset.open = String(panel.matches(':popover-open'));
+  }, {signal: ctx.signal});
 
   const enhancementModel=()=>ctx.chatPreferences?.auxiliaryModelId?models.find(m=>m.id===ctx.chatPreferences.auxiliaryModelId):selected;
   function refresh() {
     const helper=enhancementModel();
     enhance.disabled = busy || !helper || !view.querySelector('textarea').value.trim();
-    enhance.title = helper ? '使用 ' + modelName(helper) + ' 强化提示词' : '请在模型设置中选择可用的提示词增强模型';
+    enhance.title = helper ? '强化提示词（' + modelName(helper) + '）' : '请在模型设置中选择可用的提示词增强模型';
   }
   function choose(model) {
     selected = model;
-    trigger.textContent = modelName(model);
+    triggerLabel.textContent = modelName(model);
     trigger.dataset.available = String(Boolean(model));
     trigger.title = modelName(model);
     for (const item of options.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.modelId === (model?.id ?? '')));
@@ -132,9 +149,13 @@ export function bindAgentControls(view, ctx, callbacks) {
     if (available && !models.length) {
       models = [{id:null, model:'工作区网关'}];
     }
-    options.innerHTML = models.map(m => '<button type="button" title="' + h(modelName(m)) + '" data-model-id="' + h(m.id ?? '') +
-      '"><span>' + h(modelName(m)) + '</span></button>').join('');
-    note.textContent = models.length ? '每次模型任务 '+cost+' 积分' : '当前工作区尚未启用对话模型。';
+    const costText = cost > 0 ? cost + ' 积分' : '0 积分';
+    options.innerHTML = models.map(m =>
+      '<button type="button" title="' + h(modelName(m)) + '" data-model-id="' + h(m.id ?? '') +
+      '" data-cost="' + h(costText) + '"' + (m.preferred ? ' data-badge="默认"' : '') + '>' +
+      studioIcon('cpu') + '<span>' + h(modelName(m)) + '</span>' + studioIcon('check') + '</button>'
+    ).join('');
+    note.textContent = models.length ? '每次模型任务消耗 ' + cost + ' 积分' : '当前工作区尚未启用对话模型。';
     note.hidden = false;
     choose(models.find(m => m.id === selected?.id) ?? models.find(m => m.preferred) ?? models[0]);
     position();
@@ -144,7 +165,7 @@ export function bindAgentControls(view, ctx, callbacks) {
     .then(([{items}, catalog]) => showModels(items,catalog)).catch(error => {
     if (!ctx.active()) return;
     choose(undefined);
-    trigger.textContent = '模型加载失败';
+    triggerLabel.textContent = '模型加载失败';
     note.textContent = describeError(error);
     note.hidden = false;
     position();
@@ -161,12 +182,26 @@ export function bindAgentControls(view, ctx, callbacks) {
     const button = event.target.closest('[data-remove-ref]');
     if (button && !busy) callbacks.onRemove(Number(button.dataset.removeRef));
   });
+  activeChip.addEventListener('click', event => {
+    const btn = event.target.closest('[data-remove-persona]');
+    if (!btn || busy) return;
+    const index = currentRefs.findIndex(r => r.kind === 'expert' || r.kind === 'team');
+    if (index >= 0) callbacks.onRemove(index);
+  });
   return {
     ready,chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
     reset: () => choose(models.find(m => m.preferred) ?? models[0]),
     references(entries) {
+      currentRefs = entries;
+      const persona = entries.find(r => r.kind === 'expert' || r.kind === 'team');
+      activeChip.hidden = !persona;
+      activeChip.innerHTML = persona
+        ? '<span class="composer-active-avatar">' + studioIcon('members') + '</span>' +
+          '<span class="composer-active-name">' + h(persona.name) + '</span>' +
+          '<button type="button" class="composer-active-clear" data-remove-persona aria-label="取消使用 ' + h(persona.name) + '"' + (busy ? ' disabled' : '') + '>' + studioIcon('close') + '</button>'
+        : '';
       references.hidden = !entries.length;
-      references.innerHTML = entries.map((r,i) => '<button class="smallbtn" type="button" aria-label="移除引用 ' + h(r.name) +
+      references.innerHTML = entries.map((r,i) => '<button class="smallbtn" type="button" data-ref-kind="' + h(r.kind) + '" aria-label="移除引用 ' + h(r.name) +
         '" data-remove-ref="' + i + '"' + (busy ? ' disabled' : '') + '><span>@' + h(r.name) + '</span><i aria-hidden="true">×</i></button>').join('');
     },
     busy(value,canChooseModel=false) {

@@ -29,17 +29,24 @@ const tableCells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(value=>
 const tableRule=line=>line?.includes('|') && tableCells(line).every(cell=>/^:?-{3,}:?$/.test(cell));
 const listMark=/^\s*(?:([-*+])|(\d+)\.)\s+(.+)$/;
 
+function renderCodeBlock(lang, lines) {
+  return '<div class="agent-code-block"><div class="agent-code-head"><span>' + h(lang || '代码') +
+    '</span><button type="button" class="plain agent-code-copy" data-copy-code>复制代码</button></div>' +
+    '<pre><code>' + h(lines.join('\n')) + '</code></pre></div>';
+}
+
 export function renderAgentMarkdown(value) {
   const lines=String(value ?? '').replace(/\r\n?/g,'\n').split('\n');
   const result=[];
-  let list=null, code=null;
+  let list=null, code=null, codeLang='';
   function closeList() {if(list)result.push('</'+list+'>');list=null;}
   for (let i=0;i<lines.length;i++) {
     const line=lines[i];
-    if (/^\s*\x60{3}/.test(line)) {
+    const fence=/^\s*\x60{3}\s*([a-z0-9+#._-]{1,24})?/i.exec(line);
+    if (fence) {
       closeList();
-      if (code) {result.push('<pre><code>'+h(code.join('\n'))+'</code></pre>');code=null;}
-      else code=[];
+      if (code) {result.push(renderCodeBlock(codeLang,code));code=null;codeLang='';}
+      else {code=[];codeLang=fence[1] ?? '';}
       continue;
     }
     if (code) {code.push(line);continue;}
@@ -52,6 +59,14 @@ export function renderAgentMarkdown(value) {
     }
     closeList();
     if (!line.trim()) continue;
+    if (/^\s*---+\s*$/.test(line)) {result.push('<hr>');continue;}
+    const quote=/^\s*>\s?(.*)$/.exec(line);
+    if (quote) {
+      const quoted=[quote[1]];
+      while (/^\s*>\s?(.*)$/.test(lines[i+1] ?? '')) quoted.push(/^\s*>\s?(.*)$/.exec(lines[++i])[1]);
+      result.push('<blockquote><p>'+quoted.map(inline).join('<br>')+'</p></blockquote>');
+      continue;
+    }
     const heading=/^\s*(#{1,6})\s+(.+)$/.exec(line);
     if (heading) {
       const size=Math.min(6,heading[1].length+2);
@@ -68,6 +83,6 @@ export function renderAgentMarkdown(value) {
     } else result.push('<p>'+inline(line)+'</p>');
   }
   closeList();
-  if (code) result.push('<pre><code>'+h(code.join('\n'))+'</code></pre>');
+  if (code) result.push(renderCodeBlock(codeLang,code));
   return result.join('');
 }

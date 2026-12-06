@@ -67,11 +67,24 @@ import { installIntegrations, registerIntegrations } from './plugin-integrations
 import { installMediaSkills, registerMediaSkills } from './media-skill-runtime.js';
 import { registerDeskShops } from './desk-shops.js';
 import { taobaoSettings, registerShopAuth } from './shop-authorization.js';
+import { createCsLoginManager } from './cs/cs-login-manager.js';
+import { createPddScanLoginManager } from './cs/pdd-scan-login.js';
+import { registerCsShopRoutes } from './cs/cs-shop-routes.js';
+import { registerCsOrderRoutes } from './cs/cs-order-routes.js';
+import { createPddCsRuntime } from './cs/pdd-cs-runtime.js';
+import { createDouyinCsRuntime } from './cs/douyin-cs-runtime.js';
+import { createQianniuCsRuntime } from './cs/qianniu-cs-runtime.js';
+import { createCsRuntimeCoordinator } from './cs/cs-runtime-coordinator.js';
+import { registerCsRuntimeRoutes } from './cs/cs-runtime-routes.js';
+import { registerCsManageRoutes } from './cs/cs-manage-routes.js';
+import { registerOpsRoutes } from './ops/ops-routes.js';
+import { registerOpsParityRoutes } from './ops/ops-parity-routes.js';
 
 import { registerCopywritingDrafts } from './copywriting-drafts.js';
 import { platformOperator, platformOperators, registerPlatformControls } from './platform-controls.js';
 import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
+import { registerPlatformCommerce } from './platform-commerce.js';
 import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
 
 function reuseCompiledSchemas(compile, keyOf) {
@@ -97,9 +110,17 @@ export async function buildApp({
   cloudAssets = new Map(), feishu = new Map(), wechat = new Map(), sms = new Map(), realtimeVoice = new Map(),
   videoDelivery = null, customerAnswer = null, loopbackOnly = false, harnessPlugins = null,
   platformOperatorIds = platformOperators(), stateDir = null, desktopTrial = false,
+  csLoginOptions = {},
+  csRuntimeOptions = {},
+  opsOptions = {},
   requestRateLimitMax = 600,
+  serviceRole = 'all',
+  serveStudio = serviceRole === 'all' ? 'all' : 'none',
+  studioDynamicConfig = null,
   releases = featureReleases(process.env.FAI_FEATURE_RELEASES_JSON),
 }) {
+  const isUserApi = serviceRole === 'all' || serviceRole === 'user-api';
+  const isAdminApi = serviceRole === 'all' || serviceRole === 'admin-api';
   const app = Fastify({
     logger,
     trustProxy: !loopbackOnly && trustProxy.length ? trustProxy : false,
@@ -111,7 +132,7 @@ export async function buildApp({
   });
   await app.register(cors, {
     origin: origins,
-    allowedHeaders: ['authorization', 'content-type', 'x-workspace-id'],
+    allowedHeaders: ['authorization', 'content-type', 'x-workspace-id', 'x-fai-studio-account', 'idempotency-key'],
     exposedHeaders: ['content-disposition', 'x-content-sha256', 'x-request-id', 'retry-after'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
@@ -176,8 +197,8 @@ export async function buildApp({
   const requiredMigrations = await migrationFiles();
   const databaseRouter = workspaceDatabaseRouter(db, dedicatedDatabases, requiredMigrations);
   const workspaceDb = databaseRouter.db;
-  const runtimes = await installIntegrations(providers, integrations, integrationRunner);
-  const mediaDirectory=await installMediaSkills(providers,mediaRuntime,loopbackOnly);
+  const runtimes = isUserApi ? await installIntegrations(providers, integrations, integrationRunner) : null;
+  const mediaDirectory = isUserApi ? await installMediaSkills(providers, mediaRuntime, loopbackOnly) : null;
   app.decorate('workspaceDatabaseRouter', databaseRouter);
   app.decorate('withWorkspaceDatabase', (id, handler) => databaseRouter.run(id, handler));
   app.get('/health', { schema: { tags: ['Health'], summary: 'Check server liveness' } }, async () => ({ status: 'ok' }));
@@ -194,78 +215,109 @@ export async function buildApp({
   });
   if (publicOpenApi) app.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
 
-  registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir));
+  registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir), { uiScope: serveStudio, dynamicConfig: studioDynamicConfig });
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
   registerAuth(app, db, authVerification, trialEnabled);
-  registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
-  const platform = {control:db,router:databaseRouter,requireOperator:platformOperator(platformOperatorIds),providers,realtimeVoice};
-  registerPlatformControls(app, platform);
-  registerPlatformDirectory(app, platform);
-  registerPlatformActivity(app, platform);
+  registerWorkspace(app, workspaceDb);
+  registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
   app.decorate('verifyFeature', (context, plugin) => {
     const capability = catalog.get(plugin);
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);
   });
-  registerMerchantMembers(app, db);
-  registerMerchantActivity(app, workspaceDb);
-  registerMerchantSchedules(app, workspaceDb);
-  registerMerchantDraftReview(app, workspaceDb);
-  registerMerchantAudit(app, db, workspaceDb);
-  registerMerchantFeatures(app, workspaceDb, providers, releases, databaseRouter.withMemberEligibility);
-  registerProjects(app, workspaceDb, databaseRouter.withMemberEligibility);
-  registerMerchantConnections(app, workspaceDb, { providers, shops, cloudAssets, feishu, integrations });
-  registerMerchantModels(app, workspaceDb, providers);
-  registerMerchantModelCredentials(app, workspaceDb, providers);
-  route(app, 'GET', '/v1/merchant/context', {
-    manager: true, enterprise: true, database: 'identity', tags: ['Merchant'], summary: 'Read access to the merchant workspace',
-  }, request => ({ role: request.context.role, workspaceId: request.context.workspaceId }));
-  route(app,'GET','/v1/workspace/database',{
-    database:'identity', manager:true, tags:['Workspace support'], summary:'Read the current workspace database mode and connection state',
-    response:{200:object({mode:choice('shared','dedicated'),state:choice('ready','preparing','unavailable')})},
-  }, request => databaseRouter.status(request.context.workspaceId));
-  registerStudioProducts(app, workspaceDb);
-  registerStudioPsd(app, workspaceDb, videoDelivery);
-  registerVideoDelivery(app, workspaceDb, videoDelivery);
-  registerStoryboards(app,workspaceDb,videoDelivery);
-  registerListingDrafts(app, workspaceDb);
-  registerShopOperations(app, workspaceDb);
-  registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
-  registerWorkspaceAdmin(app, workspaceDb);
-  registerAgency(app,workspaceDb);
-  registerWorkspace(app, workspaceDb);
-  registerWorkspaceLibrary(app, workspaceDb);
-  registerWorkspaceResources(app, workspaceDb);
-  registerSkillMarkets(app, workspaceDb);
-  registerSkillRuns(app,workspaceDb,providers,shops);
-  registerRightsNotices(app,workspaceDb);
-  registerWorkspaceDiagnostics(app, workspaceDb, requiredMigrations);
+
+  if (isAdminApi) {
+    const platform = { control: db, router: databaseRouter, requireOperator: platformOperator(platformOperatorIds), providers, realtimeVoice };
+    registerPlatformControls(app, platform);
+    registerPlatformDirectory(app, platform);
+    registerPlatformActivity(app, platform);
+    registerPlatformCommerce(app, platform);
+    registerMerchantMembers(app, db);
+    registerMerchantActivity(app, workspaceDb);
+    registerMerchantSchedules(app, workspaceDb);
+    registerMerchantDraftReview(app, workspaceDb);
+    registerMerchantAudit(app, db, workspaceDb);
+    registerMerchantFeatures(app, workspaceDb, providers, releases, databaseRouter.withMemberEligibility);
+    registerProjects(app, workspaceDb, databaseRouter.withMemberEligibility);
+    registerMerchantConnections(app, workspaceDb, { providers, shops, cloudAssets, feishu, integrations });
+    registerMerchantModels(app, workspaceDb, providers);
+    registerMerchantModelCredentials(app, workspaceDb, providers);
+    route(app, 'GET', '/v1/merchant/context', {
+      manager: true, enterprise: true, database: 'identity', tags: ['Merchant'], summary: 'Read access to the merchant workspace',
+    }, request => ({ role: request.context.role, workspaceId: request.context.workspaceId }));
+    route(app, 'GET', '/v1/workspace/database', {
+      database: 'identity', manager: true, tags: ['Workspace support'], summary: 'Read the current workspace database mode and connection state',
+      response: { 200: object({ mode: choice('shared', 'dedicated'), state: choice('ready', 'preparing', 'unavailable') }) },
+    }, request => databaseRouter.status(request.context.workspaceId));
+    registerWorkspaceAdmin(app, workspaceDb);
+    registerAgency(app, workspaceDb);
+    registerWorkspaceDiagnostics(app, workspaceDb, requiredMigrations);
+  }
+
   const webSearchRegistry = createWebSearchRegistry(webSearch);
   const modelVault = stateDir ? await createModelVault({ stateDir }) : null;
   if (modelVault) await loadRuntimeModelConfigs(db, providers, modelVault, webSearchRegistry);
-  registerWebSearch(app, webSearchRegistry);
-  registerAssets(app, workspaceDb);
-  registerImageStudio(app,workspaceDb);
-  const retryProductImageTask = registerProductImagePlans(app, workspaceDb, providers, shops);
-  registerImagePreflight(app,workspaceDb);
-  registerCopywritingReview(app,workspaceDb);
-  registerCopywritingDrafts(app,workspaceDb);
-  registerCloudAssets(app,workspaceDb,cloudAssets);
-  registerFeishuChannel(app,workspaceDb,feishu);
-  registerWechatChannels(app,workspaceDb,wechat);
-  registerSmsChannel(app,workspaceDb,sms);
-  registerSupport(app, workspaceDb, Boolean(modelVault));
-  registerAgentConversations(app, workspaceDb);
-  registerAgentFileExtract(app);
-  registerCustomerService(app, workspaceDb, customerAnswer, integrations);
-  registerDeskShops(app, workspaceDb, integrations, shopAuth);
-  registerShopAuth(app, workspaceDb, shopAuth, shopTokenExchange);
-  registerIntegrations(app, workspaceDb, integrations, runtimes, integrationRunner, shopAuth);
-  registerMediaSkills(app,workspaceDb,providers,mediaDirectory);
-  registerModels(app, providers, workspaceDb);
-  registerRealtimeVoice(app, workspaceDb, realtimeVoice);
-  if (modelVault) registerRuntimeModels(app, workspaceDb, providers, modelVault, webSearchRegistry);
-  registerTasks(app, workspaceDb, providers, shops, retryProductImageTask);
-  registerSchedules(app, workspaceDb, providers, loopbackOnly && Boolean(stateDir));
+
+  if (isUserApi) {
+    registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
+    registerStudioProducts(app, workspaceDb);
+    registerStudioPsd(app, workspaceDb, videoDelivery);
+    registerVideoDelivery(app, workspaceDb, videoDelivery);
+    registerStoryboards(app, workspaceDb, videoDelivery);
+    registerListingDrafts(app, workspaceDb);
+    registerShopOperations(app, workspaceDb);
+    registerWorkspaceLibrary(app, workspaceDb);
+    registerWorkspaceResources(app, workspaceDb);
+    registerSkillMarkets(app, workspaceDb);
+    registerSkillRuns(app, workspaceDb, providers, shops);
+    registerRightsNotices(app, workspaceDb);
+
+    const csVault = csLoginOptions.vault ?? modelVault ?? await createModelVault({
+      stateDir,
+      secretHex: process.env.FAI_SHOP_GRANT_KEY || process.env.FAI_MODEL_SECRET_KEY,
+    });
+    const csLoginManager = createCsLoginManager({ db: workspaceDb, vault: csVault, stateDir, ...csLoginOptions });
+    const pddScanManager = createPddScanLoginManager({
+      db: workspaceDb, vault: csVault, verifiers: csLoginOptions.verifiers, fetchImpl: csLoginOptions.pddScanFetchImpl,
+    });
+    const pddCsRuntime = createPddCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.pdd ?? {}) });
+    const douyinCsRuntime = createDouyinCsRuntime({ db: workspaceDb, vault: csVault, providers, stateDir, ...csRuntimeOptions, ...(csRuntimeOptions.douyin ?? {}) });
+    const qianniuCsRuntime = createQianniuCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.qianniu ?? {}) });
+    const csRuntime = createCsRuntimeCoordinator({ db: workspaceDb, providers, pdd: pddCsRuntime, douyin: douyinCsRuntime, qianniu: qianniuCsRuntime });
+    app.addHook('onClose', async () => {
+      await csRuntime.closeAll();
+      await csLoginManager.closeAll();
+    });
+    registerWebSearch(app, webSearchRegistry);
+    registerAssets(app, workspaceDb);
+    registerImageStudio(app, workspaceDb);
+    const retryProductImageTask = registerProductImagePlans(app, workspaceDb, providers, shops);
+    registerImagePreflight(app, workspaceDb);
+    registerCopywritingReview(app, workspaceDb);
+    registerCopywritingDrafts(app, workspaceDb);
+    registerCloudAssets(app, workspaceDb, cloudAssets);
+    registerFeishuChannel(app, workspaceDb, feishu);
+    registerWechatChannels(app, workspaceDb, wechat);
+    registerSmsChannel(app, workspaceDb, sms);
+    registerSupport(app, workspaceDb, Boolean(modelVault));
+    registerAgentConversations(app, workspaceDb);
+    registerAgentFileExtract(app);
+    registerCustomerService(app, workspaceDb, customerAnswer, integrations);
+    registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers });
+    registerCsOrderRoutes(app, workspaceDb, { vault: csVault, ...(csRuntimeOptions.orders ?? {}) });
+    registerCsRuntimeRoutes(app, workspaceDb, { csRuntime });
+    registerCsManageRoutes(app, workspaceDb, { vault: csVault, providers });
+    registerOpsRoutes(app, workspaceDb, { vault: csVault, providers, ...opsOptions });
+    registerOpsParityRoutes(app, workspaceDb, { vault: csVault, providers, ...opsOptions });
+    registerDeskShops(app, workspaceDb, integrations, shopAuth);
+    registerShopAuth(app, workspaceDb, shopAuth, shopTokenExchange);
+    registerIntegrations(app, workspaceDb, integrations, runtimes, integrationRunner, shopAuth);
+    registerMediaSkills(app, workspaceDb, providers, mediaDirectory);
+    registerModels(app, providers, workspaceDb);
+    registerRealtimeVoice(app, workspaceDb, realtimeVoice);
+    if (modelVault) registerRuntimeModels(app, workspaceDb, providers, modelVault, webSearchRegistry);
+    registerTasks(app, workspaceDb, providers, shops, retryProductImageTask);
+    registerSchedules(app, workspaceDb, providers, loopbackOnly && Boolean(stateDir));
+  }
   return app;
 }

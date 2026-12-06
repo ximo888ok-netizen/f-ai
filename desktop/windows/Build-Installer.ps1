@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$NodeDirectory,
@@ -40,12 +40,16 @@ $licenses = Join-Path $payload 'licenses'
 New-Item -ItemType Directory -Path $target,$media,$licenses,(Split-Path -Parent $output) -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $backend 'package.json'),(Join-Path $backend 'package-lock.json') -Destination $target
 foreach ($folder in @('src','migrations','integrations')) {
-    $subdirectory = New-Item -ItemType Directory -Path (Join-Path $target $folder)
     $extension = if ($folder -eq 'src') { '*.js' } elseif ($folder -eq 'integrations') { '*.py' } else { '*.sql' }
-    $tracked | Where-Object { $_ -like "backend/$folder/$extension" } | ForEach-Object {
-        Copy-Item -LiteralPath (Join-Path $repo $_) -Destination $subdirectory.FullName
+    $tracked | Where-Object { $_ -like "backend/$folder/*" -and $_ -like $extension } | ForEach-Object {
+        $rel = $_.Substring("backend/".Length)
+        $dest = Join-Path $target $rel
+        New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repo $_) -Destination $dest
     }
 }
+$cfgExample = Join-Path $PSScriptRoot 'desktop-config.example.json'
+if (Test-Path -LiteralPath $cfgExample) { Copy-Item -LiteralPath $cfgExample -Destination (Join-Path $payload 'desktop-config.example.json') }
 
 # The versioned help endpoint reads this guide from the source directory.
 $help = New-Item -ItemType Directory -Path (Join-Path $target 'src/help')

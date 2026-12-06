@@ -1,0 +1,40 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { ApiError, bool, object, route, text } from './http.js';
+import metadata from '../package.json' with {type:'json'};
+
+const version='v1';
+const url='/v1/help/'+version+'/workbench.md';
+async function guide() {
+  let content;
+  try { content=await readFile(new URL('./help/workbench-v1.md',import.meta.url)); }
+  catch { throw new ApiError(503,'HELP_UNAVAILABLE','The bundled guide is unavailable'); }
+  return {content,sha256:createHash('sha256').update(content).digest('hex')};
+}
+
+export function registerReleaseCheck(app) {
+  route(app,'GET','/v1/help/releases',{tags:['Help'],summary:'Check published desktop versions',accountRateLimit:6,
+    response:{200:object({latest:{anyOf:[text(40),{type:'null'}]},updateAvailable:bool})}},async ()=>{
+    const response=await fetch('https://api.github.com/repos/ximo888ok-netizen/f-ai/releases?per_page=25',{
+      headers:{accept:'application/vnd.github+json','user-agent':'f-ai-desktop-update-check'},signal:AbortSignal.timeout(8000)});
+    if(!response.ok)throw new ApiError(503,'RELEASES_UNAVAILABLE','Public release directory is unavailable');
+    const records=await response.json();
+    const versions=records.filter(r=>!r.draft && /^v?\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(r.tag_name) &&
+      r.assets?.some(a=>/\.exe$/i.test(a.name))).map(r=>r.tag_name.replace(/^v/,''));
+    const compare=(a,b)=>{const right=b.split('.').map(Number);return a.split('.').map((n,i)=>Number(n)-right[i]).find(Boolean)??0;};
+    versions.sort((a,b)=>compare(b,a));
+    return {latest:versions[0]??null,updateAvailable:!!versions[0] && compare(versions[0],metadata.version)>0};
+  });
+}
+export function registerVersionHelp(app) {
+  app.get('/v1/help',{schema:{tags:['Help'],summary:'Find the workbench guide shipped with this running release'}},async ()=>{
+    const revision=process.env.FAI_RELEASE_REVISION;
+    const {sha256}=await guide();
+    return {version,appVersion:metadata.version,revision:/^[a-f0-9]{40}$/.test(revision ?? '')?revision:null,
+      locale:'zh-CN',title:'F-AI 工作台操作指南',url,sha256};
+  });
+  app.get(url,{schema:{tags:['Help'],summary:'Read the bundled workbench guide',produces:['text/markdown']}},async (_request,reply)=>{
+    const {content,sha256}=await guide();
+    return reply.header('etag','"'+sha256+'"').header('cache-control','no-cache').type('text/markdown; charset=utf-8').send(content);
+  });
+}

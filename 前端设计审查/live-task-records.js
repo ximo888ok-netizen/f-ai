@@ -2,6 +2,7 @@ import { bindTaskRows, selectingTasks, taskRow } from './live-task-management.js
 import { cardTitle, platforms } from './live-task-fields.js';
 import { getCatalog } from './live-catalog.js';
 import { action, date, h, heading, item, link, list, notice, panel, path } from './live-ui.js';
+import { bindCsShopsPanel, csShopsPane } from './cs-shops-panel.js';
 import { platformLabel } from './desk-shops.js';
 import { workbenchLabels } from './studio-nav-labels.js';
 
@@ -70,8 +71,17 @@ export { schedules } from './live-schedule-list.js';
 export async function shops(ctx) {
   const [plugins, shops] = await Promise.all([getCatalog(ctx), getManagersShops(ctx)]);
   const plugin = plugins.find(entry => entry.id === 'operations');
-  ctx.html(heading('店铺运营') + (ctx.manager ? link(platformLabel('commerce', shops), 'commerce') : '') + link(platformLabel('drafts', shops), 'drafts') + panel('已授权店铺', !ctx.manager ? notice('需要工作区管理员权限。') :
+  const legacy = panel('工作区已授权店铺', !ctx.manager ? notice('需要工作区管理员权限。') :
     list(shops, shop => item(shop.name, platforms[shop.platform]+' · '+(shop.authorizedUntil?(Date.parse(shop.authorizedUntil)<=Date.now()?'授权已到期 · ':'授权至 ')+date(shop.authorizedUntil):'未登记到期日'),
       shop.capabilities.map(id => link(plugin?.capabilities.find(cap => cap.id === id)?.name ?? id, 'create/operations/' + id)).join(' ')),
-    '当前工作区没有已绑定的店铺。')) + link('查看运营能力', 'create/operations'));
+    '当前工作区暂未配置旧版通道店铺档案。'));
+  ctx.html(heading('店铺管理') +
+    (ctx.manager ? csShopsPane() : notice('三平台店铺连接由工作区管理员管理。')) +
+    legacy +
+    '<div class="scene-related">' +
+    (ctx.manager ? link(platformLabel('commerce', shops), 'commerce') : '') +
+    link('AI 客服接待台', 'customer/live') +
+    link('商品草稿', 'drafts') +
+    '</div>');
+  if (ctx.manager) bindCsShopsPanel(ctx);
 }

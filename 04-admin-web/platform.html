@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" id="studio">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>寰球 AI · 平台服务商后台</title>
+  <link rel="icon" href="data:,">
+  <script src="/studio/themes.js"></script>
+  <script src="/studio/studio-config.js"></script>
+  <link rel="stylesheet" href="/studio/studio.css">
+  <link rel="stylesheet" href="/studio/creation.css">
+  <link rel="stylesheet" href="/studio/glass.css">
+  <link rel="stylesheet" href="/studio/themes.css">
+  <link rel="stylesheet" href="/studio/studio-design-tokens.css">
+  <link rel="stylesheet" href="/studio/components.css">
+  <link rel="stylesheet" href="/studio/live.css">
+  <link rel="stylesheet" href="/studio/live-depth.css">
+  <link rel="stylesheet" href="/studio/live-spatial.css">
+  <link rel="stylesheet" href="/studio/live-light.css">
+  <link rel="stylesheet" href="/studio/liquid-glass.css">
+  <link rel="stylesheet" href="/studio/liquid-layout.css">
+  <link rel="stylesheet" href="/studio/studio-wallpaper.css">
+  <link rel="stylesheet" href="/studio/studio-foundation.css">
+  <link rel="stylesheet" href="/studio/studio-entry.css?v=platform-login">
+  <link rel="stylesheet" href="/studio/dot-matrix-switch.css">
+  <link rel="stylesheet" href="/studio/studio-optics.css">
+  <link rel="stylesheet" href="/studio/studio-admin.css">
+  <link rel="stylesheet" href="/studio/merchant.css">
+  <link rel="stylesheet" href="/studio/platform.css?v=platform-login">
+  <script defer src="/studio/glass.js"></script>
+  <script defer src="/studio/theme-motion.js"></script>
+  <script defer src="/studio/dot-matrix-switch.js"></script>
+  <script type="module" src="/studio/platform-console.js"></script>
+  <link rel="stylesheet" href="/studio/studio-ui-foundation.css">
+  <link rel="stylesheet" href="/studio/studio-pro.css">
+  <link rel="stylesheet" href="/studio/studio-pro-shell.css">
+  <link rel="stylesheet" href="/studio/studio-pro-content.css">
+  <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+  <link rel="stylesheet" href="/studio/studio-menus.css">
+</head>
+<body class="platform-app">
+  <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
+  <svg class="optical-defs" aria-hidden="true" focusable="false"><defs id="glassFilters"></defs></svg>
+  <a class="skip" href="#platformContent">跳到内容</a>
+  <header class="merchant-head topline">
+    <div class="merchant-brand-group">
+      <a class="merchant-brand" href="/platform">寰球 AI <span>平台服务商后台</span></a>
+      <a class="plain smallbtn" href="/#home">返回工作台</a>
+    </div>
+    <div class="topActions">
+      <div class="glass-presets" role="group" aria-label="玻璃主题"></div>
+      <button type="button" class="smallbtn menu-settings" popovertarget="platformPrefs" aria-label="系统偏好">系统偏好</button>
+      <aside id="platformPrefs" class="settings-drawer" popover aria-label="系统偏好">
+        <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="platformPrefs" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+        <section data-authorized hidden><h3>平台操作者</h3><strong id="platformOperator"></strong></section>
+        <section><h3>外观主题</h3>
+          <button class="appearanceButton" data-theme-open aria-haspopup="dialog"><i aria-hidden="true"></i><span>材质</span></button>
+        </section>
+        <section data-authorized hidden><button type="button" class="plain" data-sign-out>退出登录</button></section>
+      </aside>
+    </div>
+  </header>
+  <div class="platform-layout">
+    <aside class="card platform-menu" hidden>
+      <nav id="platformPrimary" class="section-menu" aria-label="主导航"></nav>
+    </aside>
+    <div class="section-content">
+      <nav id="platformNav" class="section-tabs" aria-label="工作区页面" hidden></nav>
+      <main id="platformContent" tabindex="-1" aria-busy="true">
+        <p role="status">正在验证平台权限…</p>
+      </main>
+    </div>
+  </div>
+  <div id="platformNotice" class="toast" role="status"></div>
+  <noscript>请启用 JavaScript 后打开平台服务商后台。</noscript>
+  <script type="module" src="/studio/liquid-glass.js"></script>
+  <script type="module" src="/studio/studio-wallpaper.js"></script>
+</body>
+</html>

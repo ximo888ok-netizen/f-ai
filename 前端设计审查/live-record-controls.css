@@ -21,11 +21,21 @@
 .record-menu>div button,.record-menu>div a {width:100%;text-align:start;background:transparent;color:var(--text);
   border:0;border-radius:5px;padding:7px 10px;text-decoration:none;}
 .record-menu>div button:hover,.record-menu>div a:hover { background:var(--surface-sunken); }
-[data-rail-items] .record-line { display:flex;flex-wrap:nowrap;gap:3px;margin:0;padding:2px 2px 2px 8px;border:0;background:transparent;box-shadow:none; }
+[data-rail-items] .record-line { display:flex;flex-wrap:nowrap;align-items:center;gap:3px;margin:0;padding:3px 4px 3px 8px;border:0;border-radius:var(--r-control,9px);background:transparent;box-shadow:none; }
+[data-rail-items] .record-line:hover { background:var(--surface-hover,var(--surface-sunken)); }
 [data-rail-items] .record-compact .record-info { min-width:0; }
-[data-rail-items] .record-group { flex-wrap:nowrap;gap:2px;}
+[data-rail-items] .record-group { flex-wrap:nowrap;gap:2px;margin-top:6px;padding:2px 4px;border-radius:var(--r-control,9px); }
+[data-rail-items] .record-group:hover { background:var(--surface-hover,var(--surface-sunken)); }
+#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *) { background:transparent;border:0;box-shadow:none;min-height:26px;padding:2px 6px;border-radius:6px;color:var(--ink-2,var(--sub)); }
+#appSidebar [data-rail-items] :is(.record-group,.record-line) :is(button,a):not(.record-menu div *):hover { background:var(--surface-sunken);color:var(--ink-1,var(--ink)); }
+#appSidebar [data-rail-items] > .record-group { margin-top:10px; }
+#appSidebar [data-rail-items] .live-notice { padding:4px 10px;margin:0;font-size:12px;color:var(--ink-3,var(--sub));background:transparent;border:0; }
+@media (hover:hover) and (pointer:fine) {
+  #appSidebar [data-rail-items] :is(.record-line,.record-group) :is(.record-menu,a[title="新建任务"]) { opacity:0;transition:opacity 140ms ease; }
+  #appSidebar [data-rail-items] :is(.record-line,.record-group):is(:hover,:focus-within,:has(.record-menu[open])) :is(.record-menu,a[title="新建任务"]) { opacity:1; }
+}
 [data-rail-items] .record-group>button:first-child,[data-rail-items] .record-group>a:first-child {flex:1;text-align:start;overflow-wrap:anywhere;}
-[data-rail-items] [data-group-tasks] { padding-left:8px;border-left:1px solid var(--line); }
+[data-rail-items] [data-group-tasks] { padding-left:10px;margin-left:6px;border-left:1px solid var(--line); }
 [data-rail-items] .record-menu[open]>div {position:static;min-width:98px;}
 [data-rail-items] .record-line:has(.record-menu[open]),[data-rail-items] .record-group:has(.record-menu[open]) { flex-wrap:wrap; }
 .record-folder [data-folder-items] { display:grid;gap:6px;max-height:55vh;overflow:auto; }
@@ -65,19 +75,19 @@
 .schedule-source select {width:92px;cursor:pointer;}
 .schedule-project-nav { margin:0 0 10px;color:var(--ink-3);font-size:12px; }
 #main .schedule-project-nav a {font-size:12px;color:var(--ink-2);padding:0;background:none;border:0;box-shadow:none;}
-.schedule-states { display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line-1);padding-bottom:11px;overflow-x:auto; }
-#main .schedule-board .schedule-states button { flex:none;display:inline-flex;align-items:baseline;gap:6px;padding:6px 10px;line-height:18px; }
+.schedule-states { display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line-soft,var(--line-1));padding-bottom:11px;overflow-x:auto; }
+#main .schedule-board .schedule-states button { flex:none;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 11px;line-height:18px;border-radius:var(--r-control,7px); }
 .schedule-states button span {color:var(--ink-3);font-size:11px;font-variant-numeric:tabular-nums;}
 #main .schedule-board .schedule-states button:hover { background:var(--surface-hover); }
 #main .schedule-board .schedule-states button[aria-pressed=true] {background:var(--surface-card);border-color:var(--line-1);color:var(--ink-1);box-shadow:var(--elev-1);}
 .schedule-board [data-schedule-results] { display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,325px),1fr));gap:12px;padding:16px 0 6px; }
-.schedule-card { padding:16px 17px 11px;min-width:0;display:flex;flex-direction:column;gap:10px;background:var(--surface-card);border:1px solid var(--line-1);
+.schedule-card { padding:18px 20px 14px;min-width:0;display:flex;flex-direction:column;gap:10px;background:var(--surface-card);border:1px solid var(--line-1);
   border-radius:var(--r-card);box-shadow:var(--elev-1); }
 .schedule-card:hover,.schedule-card:focus-within { border-color:var(--line-2); }
 .schedule-card[data-selected=true] { border-color:var(--brand);background:color-mix(in srgb,var(--brand-soft) 25%,var(--surface-card)); }
-.schedule-card .schedule-card-heading { display:flex;align-items:center;gap:7px;min-width:0; }
+.schedule-card .schedule-card-heading { display:flex;align-items:center;gap:8px;min-width:0; }
 .schedule-card h2 { flex:1;min-width:0;overflow-wrap:anywhere;margin:0;font-size:16px;line-height:1.4;letter-spacing:-.015em;color:var(--ink-1); }
-.schedule-kind { display:grid;place-items:center;flex:none;width:27px;height:27px;color:var(--cat-task);
+.schedule-kind { display:grid;place-items:center;flex:none;width:28px;height:28px;color:var(--cat-task);
   border-radius:7px;background:color-mix(in srgb,var(--cat-task) 11%,var(--surface-card)); }
 .schedule-card-body { flex:1;min-width:0;min-height:32px; }
 .schedule-card-body p { overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
@@ -87,7 +97,7 @@
 .schedule-card .schedule-card-meta .studio-icon { width:14px;height:14px; }
 .schedule-card .schedule-card-meta time { font-variant-numeric:tabular-nums;white-space:nowrap; }
 .schedule-card .schedule-origin { max-width:100%;overflow-wrap:anywhere; }
-.schedule-card .schedule-card-meta .schedule-status {margin-inline-start:auto;font-weight:550;color:var(--plan-tone,var(--ink-3));white-space:nowrap;}
+.schedule-card .schedule-card-meta .schedule-status {margin-inline-start:auto;font-size:11.5px;font-weight:550;color:var(--plan-tone,var(--ink-3));white-space:nowrap;padding:2px 8px;border-radius:5px;background:color-mix(in srgb,var(--plan-tone,var(--ink-3)) 11%,transparent);}
 .schedule-card .schedule-status::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor;}
 .schedule-card[data-plan-state=pending] {--plan-tone:var(--info);}
 .schedule-card[data-plan-state=paused] {--plan-tone:var(--warn);}
@@ -101,7 +111,7 @@
   .schedule-row-actions {opacity:0;}
   .schedule-card:hover .schedule-row-actions,.schedule-card:focus-within .schedule-row-actions {opacity:1;}
 }
-.schedule-empty {grid-column:1/-1;text-align:center;padding:44px 14px;border:1px dashed var(--line-2);border-radius:var(--r-card);color:var(--ink-2);}
+.schedule-empty {grid-column:1/-1;text-align:center;padding:44px 14px;border:1px solid var(--line-1);border-radius:var(--r-card);color:var(--ink-2);}
 .schedule-empty>.studio-icon {width:24px;height:24px;color:var(--ink-3);}
 .schedule-empty>p {margin:9px 0;font-size:14px;}
 .schedule-board input[type=checkbox] {accent-color:var(--brand);width:16px;height:16px;flex:none;margin:0;}

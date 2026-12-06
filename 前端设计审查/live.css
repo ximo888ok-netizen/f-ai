@@ -7,7 +7,7 @@
 .live-panel p:last-child{margin-bottom:0}
 .live-form{display:grid;gap:.85rem}
 .live-form label{display:grid;gap:.35rem}
-.live-form input,.live-form textarea,.live-form select,.topActions select{width:100%;max-width:100%;color:inherit;border:1px solid var(--line,#7f839a);border-radius:9px;padding:.52rem .65rem;background:var(--panel,transparent)}
+.live-form input,.live-form textarea,.live-form select,.topActions select{box-sizing:border-box;width:100%;max-width:100%;min-height:36px;color:inherit;border:1px solid var(--line,#7f839a);border-radius:var(--r-control,7px);padding:.45rem .65rem;background:var(--panel,transparent)}
 .live-form input[type=checkbox]{width:1.2rem;height:1.2rem}
 .live-form .live-check{display:flex;align-items:center;gap:.5rem}
 .live-form input[type=file]{padding:.38rem}
@@ -20,12 +20,14 @@
 .live-facts dt{font-weight:600}
 .live-facts dd{margin:0;overflow-wrap:anywhere}
 .live-item button+button,.live-panel>[data-storyboard-export],.live-panel>[data-storyboard-delete]{margin-inline-start:.5rem}
+.live-item>:is(button,a.smallbtn){margin-top:8px}
 [data-skill-result]:not(:empty),[data-story-prompts]:not(:empty),[data-copy-result]:not(:empty){margin-top:1rem}
 .live-row{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.6rem 0}
 .live-item{border-top:1px solid var(--line,#8887);padding:.83rem 0;overflow-wrap:anywhere}
 .live-item:first-child{border-top:0}
+.live-grid>.live-item{border-top:0;padding-top:0}
 .live-table{width:100%;border-collapse:collapse}
-.live-table td,.live-table th{border-top:1px solid var(--line,#8887);padding:.6rem;text-align:left;overflow-wrap:anywhere}
+.live-table td,.live-table th{border-top:1px solid var(--line,#8887);padding:.6rem;text-align:left;vertical-align:middle;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .live-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:34rem;overflow:auto;font:inherit}
 #reply-text:empty{display:none}
 .live-error{color:var(--danger,#ad3b22);overflow-wrap:anywhere}

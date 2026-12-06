@@ -1,0 +1,125 @@
+/* Materials are assigned by surface role so new workspace pages inherit the theme. */
+@import url("theme-palettes.css");
+:root[data-theme] body{background:var(--bg);color:var(--ink)}
+:root[data-theme] :is(.rail,.topline){background:var(--chrome);backdrop-filter:var(--frost);border-color:var(--line)}
+:root[data-theme] :is(.card,.example,.deskTile,.toolList button,.quickGrid button,.miniStats button,.hubLink,.guideBar,.styleChoice,.shotCard){background:var(--surface);color:var(--ink);border-color:var(--line);border-radius:var(--radius);box-shadow:var(--bevel);backdrop-filter:var(--frost)}
+:root[data-theme] :is(.panelhead,.canvasfoot,.editorTools,.rows th){background:var(--control);color:var(--sub);border-color:var(--line);box-shadow:var(--fine)}
+:root[data-theme] :is(.panelhead strong,.canvasfoot b,.miniStats b,.quickGrid b,.tileLink strong,.caseLine strong,.heading h1){color:var(--ink)}
+:root[data-theme] :is(.sideGroup,.sideChildren button,.railFoot>a,.railToggle,.localState,#crumb,.crumbHome,.chev,.profile i,.quickGrid .chev,.sampleAction,.caseLine>span,.labelRow>button){color:var(--sub)}
+:root[data-theme] #nav .navitem{color:var(--sub)}
+:root[data-theme] :is(#nav .navitem.active,.sideGroup[aria-expanded=true],.sideChildren button[aria-current]){background:var(--tab);color:var(--mark);border-color:var(--line);box-shadow:var(--fine)}
+:root[data-theme] #queueLink,:root[data-theme] :is(.profile,.parameter,.uploadButton,.smallbtn,.plain,.motionToggle,.appearanceButton,.dragNode,.tileIcon,.hubIcon,.tag,.styleChoice,.sceneSave){background:var(--control);color:var(--ink);border:1px solid var(--line);box-shadow:var(--fine)}
+:root[data-theme] #queueLink,:root[data-theme] :is(.smallbtn,.plain,.parameter,.uploadButton,.appearanceButton,.motionToggle){backdrop-filter:var(--frost)}
+:root[data-theme] :is(.deskTile>div,.deskTile .fav,.sideGroup svg,#nav .navitem.active svg,.sampleAction svg,.parameter svg,.uploadButton svg,.hubIcon,.tileIcon,.timeLine small,.resultItem strong,.quote,.brandline i,.sideChildren button:hover){color:var(--accent)}
+:root[data-theme] :is(.brandline,.navitem.active,#crumb b){color:var(--ink)}
+:root[data-theme] :is(.resultItem,.card .sample,.metric,.bubble,.notice,.tag.off,.materialTile label,.tabs .pill:not(.sel),.rows td){color:var(--ink);background:var(--well);border-color:var(--line)}
+:root[data-theme] :is(.resultItem,.metric,.bubble,.notice,.materialTile label){box-shadow:var(--fine)}
+:root[data-theme] :is(.minor,.muted,.sub,.plugin p,.hubRow small,.hubLink small,.caseLine small,.recipeList dt,.tileLink small,.stockrow small,.miniStats span,.resultItem small,.guideSteps,.shotRow>span,.hubLink i,.guideBar small,.toolList span){color:var(--sub)}
+:root[data-theme] .profile b{background:var(--tab);color:var(--mark)}
+:root[data-theme] :is(input,select,textarea):not([type=range],[type=file],[type=radio],[type=checkbox]){background:var(--well);border-color:var(--line);color:var(--ink);box-shadow:var(--fine)}
+:root[data-theme] :is(input,textarea)::placeholder{color:var(--muted)}
+:root[data-theme] .compose textarea,:root[data-theme] .parameter select{background:transparent;border:0;box-shadow:none}
+:root[data-theme] select option{background:var(--paper);color:var(--ink)}
+:root[data-theme] :is(.notice.warn,mark){background:var(--warn-bg);color:var(--warn-fg)}
+:root[data-theme] :is(.primary,.start){background:var(--primary);color:var(--on-primary);border-color:var(--line-strong);box-shadow:var(--fine)}
+:root[data-theme] :is(.glass-segment,.filters,.formats) button{color:var(--sub)}
+:root[data-theme] .glass-segment:is(.hubTabs,.modes,.medium,.tabs,.slideTabs){background:var(--control);border-color:var(--line-strong);box-shadow:var(--bevel)}
+:root[data-theme] .glass-segment .glass-thumb{background:var(--tab);border-color:var(--line-strong);box-shadow:var(--fine)}
+:root[data-theme] .glass-segment button:is([aria-pressed=true],.sel){color:var(--ink);background:none;text-shadow:none;border-color:transparent;box-shadow:none}
+:root[data-theme] .glass-segment .pill:not(.sel){background:transparent;color:var(--sub);box-shadow:none;border-color:transparent}
+:root[data-theme] :is(.nodeWorld .node,.quickFloat){background:var(--floating);color:var(--ink)}
+:root[data-theme] :is(.composerShell,dialog,.toast){background:var(--dialog);color:var(--ink);border-color:var(--line-strong)}
+:root[data-theme] :is(.rail,.topline){box-shadow:var(--fine)}
+:root[data-theme] :is(.quickFloat,.medium,.nodeWorld .node){backdrop-filter:none}
+:root[data-theme] :is(.floatGrid button,.sceneSave){background:linear-gradient(135deg,#def2ff31,#2337549e);box-shadow:var(--fine)}
+:root[data-theme] .deskHero{background-color:var(--well);box-shadow:var(--bevel)}
+:root[data-theme] .composerShell{background:linear-gradient(140deg,#d1e8ff19,#c2dafa0a),rgba(22,36,58,.69)}
+:root[data-theme] .rows td{background:rgba(156,198,242,.045)}
+:root[data-theme] .review-guide section{background:var(--surface);backdrop-filter:var(--frost);box-shadow:var(--bevel)}
+:root[data-theme] :is(.primary,.plain,.smallbtn,.deskTile,.hubLink,.quickGrid button,.toolList button,.example,.miniStats button):hover{border-color:var(--line-strong)}
+:root[data-theme] :is(button,a,input,textarea,select):focus-visible{outline-color:var(--accent)}
+:root[data-theme] .deskHero .floatGrip{color:var(--ink)}
+:root[data-theme] :is(.hubTabs,.medium,.modes,.slideTabs,.tabs) button:disabled{opacity:.5}
+.appearanceButton{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:20px;padding:5px 11px;font:inherit;font-size:12px;white-space:nowrap}
+.appearanceButton i{width:11px;height:11px;border-radius:50%;background:var(--tab);border:1px solid var(--accent);box-shadow:inset 0 1px 2px #fff6}
+.themeGrid{border:0;margin:0 0 17px;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.themeChoice{position:relative;overflow:hidden;display:block;margin:0!important;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--well);cursor:pointer}
+.themeChoice:has(:checked){outline:2px solid var(--accent);outline-offset:-2px}
+.themeChoice:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.themeChoice input,.themeSr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;margin:0}
+.themeMeta{display:block;padding:8px 10px}.themeMeta strong,.themeMeta small{display:block}.themeMeta small{margin-top:2px;font-size:var(--text-caption, 0.75rem);color:var(--sub);font-weight:400}
+.themeCheck{display:none;position:absolute;right:7px;bottom:12px;width:18px;height:18px;line-height:18px;border-radius:50%;text-align:center;background:var(--primary);color:var(--on-primary)}
+.themeChoice:has(:checked) .themeCheck{display:block}
+.themeDemo{position:relative;display:block;height:63px;overflow:hidden;background:var(--demo-bg);border-bottom:1px solid var(--line)}
+.themeDemo i,.themeDemo b,.themeDemo em{position:absolute;display:block;border:1px solid var(--demo-line);box-shadow:var(--demo-edge);background:var(--demo-panel);border-radius:var(--demo-radius)}
+.themeDemo i{width:18%;top:0;bottom:0;left:0;border-radius:0}.themeDemo b{left:24%;right:10%;top:11px;height:22px}.themeDemo em{left:24%;right:41%;top:40px;height:12px}
+#themeDialog form{text-align:right}.review-guide [data-theme-open]{float:right;margin-left:8px}
+@media(max-width:600px){.appearanceButton{width:29px;height:28px;padding:0}.appearanceButton span{display:none}.appearanceButton i{width:12px;height:12px}.themeGrid{gap:8px}.themeMeta{padding:7px}}
+@media print{.appearanceButton,#themeDialog{display:none}:root[data-theme] .review-guide{background:white;color:black}:root[data-theme] .review-guide :is(header,section,th,td,p,code,.call,h1,h2,h3){background:white;color:black;box-shadow:none}}
+
+
+/* Give type over photographs a local backing while leaving the far edge clear. */
+:root[data-theme] .card.live-panel[data-optical-surface] {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--paper) 32%, transparent) 0 28%, transparent 85%), var(--surface);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  :root[data-theme] { --surface: var(--paper); --floating: var(--paper); --dialog: var(--paper); --chrome: var(--paper);
+    --hero-start: var(--front-face); --hero-mid: var(--paper); --hero-end: var(--deck-light); }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme] { --surface: var(--paper); --floating: var(--paper); --dialog: var(--paper); --chrome: var(--paper); --frost: none;
+    --hero-start: var(--front-face); --hero-mid: var(--paper); --hero-end: var(--deck-light); }
+  :root[data-theme] :is(.app-shell,.merchant-layout,.ui-dialog,.topline,[data-optical-surface]),
+  :root[data-theme] :is(.app-shell,.merchant-layout,.ui-dialog) * { backdrop-filter: none !important; }
+}
+:root[data-theme] :is(input,textarea,select):not([type=range],[type=file],[type=radio],[type=checkbox]){background:var(--well);border:1px solid var(--line);box-shadow:none}
+:root[data-theme] .compose textarea,:root[data-theme] .parameter select{background:transparent;border:0;box-shadow:none}
+:root[data-theme] .profile small{color:var(--sub)}
+
+.appearanceModes { border: 0; margin: 0 0 16px; padding: 0; min-width: 0; }
+#themeDialog legend { margin: 0 0 8px; padding: 0; color: var(--sub); font-size: 13px; font-weight: 600; }
+.appearanceModes > div {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px;
+  background: var(--well); border: 1px solid var(--line); border-radius: 10px;
+}
+.appearanceModes label { position: relative; display: block; margin: 0; cursor: pointer; }
+.appearanceModes input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.appearanceModes span {
+  display: block; padding: 7px 2px; border: 1px solid transparent;
+  border-radius: 7px; text-align: center; font-size: 13px; color: var(--sub);
+}
+.appearanceModes :checked + span { background: var(--tab); border-color: var(--line-strong); color: var(--mark); box-shadow: var(--fine); }
+.appearanceModes :focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.appearanceModes [data-mode-flight] { position: relative; isolation: isolate; }
+.appearanceModes [data-mode-flight] label { z-index: 1; }
+.appearanceModes [data-mode-flight="moving"] :checked + span {
+  background: transparent; border-color: transparent; box-shadow: none;
+}
+.mode-traveller {
+  position: absolute; z-index: 0; pointer-events: none; box-sizing: border-box;
+  display: flex; align-items: center; padding-inline: 2px;
+  border: 1px solid var(--line-strong); border-radius: 7px;
+  background: linear-gradient(145deg, #ffffff25, transparent 62%), color-mix(in srgb, var(--paper) 76%, transparent);
+}
+.mode-traveller canvas { width: clamp(12px, 3.2vw, 25px); height: auto; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .studio-mode-blend .appearanceModes > div { view-transition-name: studio-mode-track; }
+  .studio-mode-blend::view-transition { pointer-events: none; }
+  .studio-mode-blend::view-transition-old(root) {
+    z-index: 1; mix-blend-mode: normal; animation: studio-mode-dissolve 160ms ease-out both;
+  }
+  .studio-mode-blend::view-transition-new(root) { mix-blend-mode: normal; animation: none; }
+  .studio-mode-blend::view-transition-group(studio-mode-track),
+  .studio-mode-blend::view-transition-new(studio-mode-track) { animation: none; mix-blend-mode: normal; }
+  .studio-mode-blend::view-transition-old(studio-mode-track) { display: none; }
+}
+@keyframes studio-mode-dissolve { to { opacity: 0; } }
+.themeDemo {
+  --demo-bg: linear-gradient(120deg, light-dark(#f8f9fb, #14151a), color-mix(in srgb, var(--bloom) 52%, light-dark(#fff, #12151a)), var(--sheen));
+  --demo-line: color-mix(in srgb, var(--pigment) 34%, light-dark(#9ba5b6, var(--sheen)));
+  --demo-panel: color-mix(in srgb, var(--sheen) 20%, light-dark(#ffffffad, #151821a8));
+  --demo-edge: inset 0 1px 1px #ffffff72; --demo-radius: 6px;
+}
+:root[data-scheme=light] .live-error { color: var(--ui-error); }
+:root[data-scheme=light] .live-muted { opacity: 1; color: var(--muted); }
+:root[data-scheme=light] :is(.composerShell,.review-guide section) { background: var(--surface); }

@@ -1,0 +1,7 @@
+{
+  "mode": "local",
+  "webUrl": "",
+  "apiBaseUrl": "https://user-api.example.com",
+  "adminApiBaseUrl": "https://admin-api.example.com",
+  "authMode": "bearer"
+}

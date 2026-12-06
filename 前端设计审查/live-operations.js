@@ -6,6 +6,14 @@ import { commerceReport } from './live-commerce-report.js';
 import { action, field, form, grid, h, heading, input, item, link, list, notice, panel, path, select, textarea } from './live-ui.js';
 import { parseValue, readOperationsCsv, template } from './operations-file.js';
 import { workbenchLabels } from './studio-nav-labels.js';
+import { bindOpsReviewsPanel, opsReviewsPane } from './ops-reviews-panel.js';
+import { bindOpsAdsPanel, opsAdsPane } from './ops-ads-panel.js';
+import { bindOpsInvitesPanel, opsInvitesPane } from './ops-invites-panel.js';
+import { bindOpsListingPanel, opsListingPane } from './ops-listing-panel.js';
+import { bindCsShopsPanel, csShopsPane } from './cs-shops-panel.js';
+import { bindOpsDeckPanel, opsDeckPane } from './ops-deck-panel.js';
+import { bindOpsEnrollPanel, opsEnrollPane } from './ops-enroll-panel.js';
+import { bindOpsKolPanel, opsKolPane } from './ops-kol-panel.js';
 
 const root = '/v1/studio/pinduoduo';
 const pageSize = 25;
@@ -133,8 +141,9 @@ export async function operationsPage(ctx) {
   if (!ctx.manager) { ctx.html(heading(workbenchLabels.commerce) + notice('店铺业务台账由工作区所有者或管理员管理。')); return; }
   const [id,kind,view,key] = ctx.args;
   const books = await ctx.all(root + '/books');
-  const workbenchTabs = ['query','report','books','shops'];
-  if (!id || (ctx.merchant ? workbenchTabs.includes(id) : id === 'shops')) {
+  const workbenchTabs = ['query', 'report', 'books', 'shops'];
+  const opsTabs = ['deck', 'reviews', 'ads', 'invites', 'enroll', 'listing', 'kol'];
+  if (!id || opsTabs.includes(id) || (ctx.merchant ? workbenchTabs.includes(id) : id === 'shops')) {
     const directory=await storesFor(ctx);
     if(!ctx.active())return;
     const title = platformLabel('commerce',directory.items,rememberedShop(ctx,directory.items));
@@ -142,13 +151,36 @@ export async function operationsPage(ctx) {
       panel('新建台账',form('book',field('店铺或台账名称',input('name','maxlength="120" required placeholder="输入店铺或台账名称"')),'创建台账'))) +
       '<div class="scene-related">'+link('检查我的商品草稿','drafts/quality') + link('客服工作台','customer')+'</div>';
     sceneDesk(ctx,'operations',[
+      {id:'deck',label:'指挥台',icon:'operations',body:opsDeckPane()},
       {id:'query',label:'店铺数据',icon:'operations',body:'<section class="scene-work" data-commerce-query-pane><p role="status">正在读取店铺授权…</p></section>'},
       {id:'report',label:'经营日报',icon:'tasks',body:integrationSlot('mcp-cn-commerce')},
+      {id:'reviews',label:'评价与回评',icon:'service',body:opsReviewsPane()},
+      {id:'ads',label:'推广投流',icon:'operations',body:opsAdsPane()},
+      {id:'invites',label:'合规邀评',icon:'copywriting',body:opsInvitesPane()},
+      {id:'enroll',label:'活动报名',icon:'tasks',body:opsEnrollPane()},
+      {id:'listing',label:'商品优化',icon:'copywriting',body:opsListingPane()},
+      {id:'kol',label:'达人外联',icon:'connections',body:opsKolPane()},
       {id:'books',label:'运营台账',icon:'data',count:books.length,body:ledger},
-      {id:'shops',label:'店铺管理',icon:'desk',count:directory.items.length,body:shopPane(ctx,directory,'commerce')},
+      {id:'shops',label:'店铺管理',icon:'desk',count:directory.items.length,body:csShopsPane() + '<div style="margin-top:14px">' + shopPane(ctx,directory,'commerce') + '</div>'},
     ],id || (ctx.merchant && !directory.items.some(shop => shop.commerce) ? 'books' : 'query'),link('投放收益测算','roi'), title);
+    const jumpTab = tab => document.getElementById('scene-operations-' + tab + '-tab')?.click();
     bindShopPane(ctx,directory);
     void bindCommerceSdk(ctx,directory);
+    const deckPanel = bindOpsDeckPanel(ctx, jumpTab);
+    const reviewsPanel = bindOpsReviewsPanel(ctx);
+    const adsPanel = bindOpsAdsPanel(ctx);
+    const invitesPanel = bindOpsInvitesPanel(ctx);
+    const enrollPanel = bindOpsEnrollPanel(ctx);
+    const listingPanel = bindOpsListingPanel(ctx);
+    const kolPanel = bindOpsKolPanel(ctx);
+    bindCsShopsPanel(ctx, () => {
+      deckPanel?.reload?.();
+      reviewsPanel?.reload?.();
+      adsPanel?.reload?.();
+      invitesPanel?.reload?.();
+      enrollPanel?.reload?.();
+      kolPanel?.reload?.();
+    });
     ctx.submit('book',async f => { const book = await ctx.api(root + '/books',{method:'POST',body:{name:f.get('name')}}); ctx.go('commerce/' + book.id); });
     return;
   }

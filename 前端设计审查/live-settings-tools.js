@@ -54,6 +54,10 @@ export function personalizationForm(p){
 }
 
 export function bindPreferenceForms(ctx) {
+  for(const formNode of document.querySelectorAll('.settings-preferences[data-form]')){
+    const mark=()=>{formNode.dataset.dirty='true';};
+    formNode.addEventListener('input',mark);formNode.addEventListener('change',mark);
+  }
   const save=async values=>{
     await ctx.api('/v1/settings',{method:'PATCH',body:values});
     if(values.rememberConversations===false) {

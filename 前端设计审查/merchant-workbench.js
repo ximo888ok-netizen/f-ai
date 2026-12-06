@@ -1,6 +1,7 @@
 import { h, link } from './live-ui.js';
 import { studioFeatureDirectory } from './studio-feature-directory.js';
 import { formShortcut, sectionTitle } from './merchant-ui.js';
+import { bindCsShopsPanel, csShopsPane } from './cs-shops-panel.js';
 import { bindShopPane, shopPane } from './desk-shops.js';
 
 const ownershipNames={'workspace-config':'企业配置','shared-business':'企业共享业务',personal:'成员私有',submitted:'主动交审或共享'};
@@ -61,7 +62,8 @@ export async function workbenchPage(ctx) {
 export async function shopsPage(ctx) {
   const directory = await ctx.api('/v1/desk-shops');
   if (!ctx.active()) return;
-  ctx.html(sectionTitle('店铺管理', '与客服、运营工作台共用本企业的店铺档案。',ctx.workspace.role === 'owner' ? formShortcut('新建店铺','shop-add') : '') +
-    '<div class="scene-desk merchant-shop-surface" data-scene-kind="operations">' + shopPane(ctx, directory, 'commerce') + '</div>');
+  ctx.html(sectionTitle('店铺管理', '三平台（拼多多/抖店/千牛）独立登录与企业店铺档案。',ctx.workspace.role === 'owner' ? formShortcut('新建店铺','shop-add') : '') +
+    '<div class="scene-desk merchant-shop-surface" data-scene-kind="operations">' + csShopsPane() + '<div style="margin-top:14px">' + shopPane(ctx, directory, 'commerce') + '</div></div>');
+  bindCsShopsPanel(ctx);
   bindShopPane(ctx, directory);
 }

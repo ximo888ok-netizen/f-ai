@@ -1,0 +1,33 @@
+/* Each swatch also paints its miniature in the appearance chooser. */
+:is([data-theme], [data-chip]) {
+  --pigment: var(--palette-pigment);
+  --sheen: var(--palette-sheen);
+  --bloom: var(--palette-bloom);
+}
+:is([data-theme="glass"], [data-chip="glass"]) { --palette-pigment: #1F5F8A; --palette-sheen: #c4d0dd; --palette-bloom: #8a9bb0; }
+:is([data-theme="noir"], [data-chip="noir"]) { --palette-pigment: #4e5864; --palette-sheen: #b8c2ce; --palette-bloom: #7d8794; }
+
+:root[data-theme] { color-scheme: dark; }
+:root[data-scheme="light"] { color-scheme: light; }
+
+/* Shared legacy paint names still used by the tool directory and chooser. */
+:root[data-theme] {
+  --well: var(--surface-sunken);
+  --tab: var(--surface-selected);
+  --primary: var(--action-strong); --on-primary: var(--on-action-strong);
+  --mark: var(--ink-1); --sky: var(--surface-canvas);
+  --positive: var(--ok); --warn-fg: var(--warn); --warn-bg: var(--warn-soft);
+  --deck-light: var(--surface-rail); --deck-base: var(--surface-canvas); --front-face: var(--surface-card); --front-edge: var(--line-2);
+  --surface-light: var(--surface-float); --surface-shadow: var(--line-2); --feature-light: var(--surface-rail);
+  --hero-glow: transparent; --header-start: var(--surface-rail); --header-mid: var(--surface-rail); --header-end: var(--surface-rail);
+  --dot-ink: var(--ink-3); --brand-ink: var(--ink-1); --nav-border: var(--line-1); --nav-edge: var(--warm);
+  --title-start: var(--ink-1); --title-mid: var(--ink-1); --title-end: var(--ink-1);
+  --slab-light: var(--surface-rail); --slab-mid: var(--surface-card); --slab-edge: var(--line-1); --slab-rim: var(--line-2);
+  --bevel: var(--elev-1); --fine: 0 0 transparent; --radius: var(--r-card);
+  --glass-blur: var(--blur, 28px); --glass-saturation: 1.65;
+  --frost: none; --rim-strength: 0%;
+  --glass-film: linear-gradient(transparent, transparent);
+  --glass-lip: var(--line-1); --glass-return: var(--line-2);
+  --chrome: var(--surface-rail); --floating: var(--surface-float); --dialog: var(--surface-float);
+  --hero-start: var(--surface-card); --hero-mid: var(--surface-card); --hero-end: var(--surface-card);
+}

@@ -3,10 +3,12 @@
 /* 顶栏与侧栏：不透明的界面底色，1px 外描边，不浮起 */
 :root[data-style="pro"] :is(.titlebar, .sidebar) {
   background: var(--pro-chrome) !important;
-  box-shadow: 0 0 0 1px var(--pro-line) !important;
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
-
-:root[data-style="pro"] .sidebar { border-radius: var(--pro-r-card) !important; }
+:root[data-style="pro"] .titlebar { border-bottom: 1px solid var(--pro-line); }
+:root[data-style="pro"] .sidebar { border-right: 1px solid var(--pro-line); }
 
 :root[data-style="pro"] :is(.titlebar, .sidebar)::after { display: none; }
 

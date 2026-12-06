@@ -1,8 +1,8 @@
 @media screen and (forced-colors: none) {
   :root[data-theme] {
     --studio-wallpaper-image:
-      radial-gradient(60rem 36rem at 12% -8%, color-mix(in srgb, var(--warm) 7%, transparent), transparent 62%),
-      radial-gradient(52rem 34rem at 92% 108%, color-mix(in srgb, var(--brand) 8%, transparent), transparent 64%);
+      radial-gradient(60rem 36rem at 12% -8%, color-mix(in srgb, var(--warm) 1.5%, transparent), transparent 62%),
+      radial-gradient(52rem 34rem at 92% 108%, color-mix(in srgb, var(--brand) 1.5%, transparent), transparent 64%);
   }
 
   :root[data-theme][data-custom-wallpaper] {

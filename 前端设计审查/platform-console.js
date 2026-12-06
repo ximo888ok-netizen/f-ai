@@ -4,7 +4,8 @@ import { bindStudioAppearance } from './studio-appearance.js';
 import { mountStudioAuth } from './studio-auth.js';
 import { bindSectionMenu, bindSettingsDrawer, platformMenu } from './studio-menus.js';
 import { bindPageActions } from './studio-page-actions.js';
-import { requestStudio } from './studio-session.js';
+import { applyCrossAppLinks, requestStudio } from './studio-session.js';
+applyCrossAppLinks();
 import { mountPlatformPage, platformErrorMessage as errorMessage, platformLocation } from './platform-views.js';
 
 const main = document.querySelector('#platformContent');

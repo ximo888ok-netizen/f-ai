@@ -5,17 +5,20 @@ import { bindPopover } from './live-popover.js';
 import { sourceChoices } from './live-agent-sources.js';
 
 const categories = [
-  ['files','@引用文件','document'], ['experts','专家 / 专家团','members'], ['skills','技能','capabilities'],
+  ['modes','模式','sparkles'], ['experts','专家','members'], ['skills','技能','capabilities'],
   ['connections','连接器','connections'], ['context','上下文','data'],
 ];
-const button = (attr, name, glyph) => '<button type="button" ' + attr + '>' +
-  (glyph ? studioIcon(glyph) : '') + '<span>' + h(name) + '</span></button>';
-const categoryButtons = prefs => categories.filter(([key])=>key!=='skills' || prefs?.chatSkillShortcuts!==false).map(([key,name,glyph]) => button('data-category="' + key + '"',name,glyph)).join('');
+const button = (attr, name, glyph, arrow = false) => '<button type="button" ' + attr + '>' +
+  (glyph ? studioIcon(glyph) : '') + '<span>' + h(name) + '</span>' + (arrow ? studioIcon('chevron') : '') + '</button>';
+const categoryButtons = prefs => button('data-category="files"', '@引用文件', 'paperclip', true) +
+  '<hr class="composer-menu-sep">' +
+  categories.filter(([key]) => key !== 'skills' || prefs?.chatSkillShortcuts !== false)
+    .map(([key, name, glyph]) => button('data-category="' + key + '"', name, glyph, true)).join('');
 
 export function contextPicker() {
   return '<button type="button" class="smallbtn composer-add" popovertarget="composer-context" aria-label="添加上下文">' + studioIcon('plus') + '</button>' +
-    '<section id="composer-context" class="studio-popover composer-popover" popover aria-label="添加上下文">' +
-    '<div class="popover-heading"><strong>添加上下文</strong></div><div data-picker-body></div></section>' +
+    '<section id="composer-context" class="studio-popover composer-popover composer-plus-menu" popover aria-label="添加上下文">' +
+    '<div class="popover-heading" hidden><strong>添加上下文</strong></div><div data-picker-body></div></section>' +
     '<input class="composer-file" type="file" accept="image/png,image/jpeg" hidden>' +
     '<input class="composer-text-file" type="file" accept=".txt,.md,.csv,.pdf,.docx,.xlsx" hidden>';
 }
@@ -23,11 +26,12 @@ export function contextPicker() {
 export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, onMediaSkill}) {
   const trigger = view.querySelector('.composer-add'), panel = view.querySelector('#composer-context');
   const position = bindPopover(trigger, panel, {signal:ctx.signal});
-  const heading = panel.querySelector('strong'), body = panel.querySelector('[data-picker-body]');
+  const headWrap = panel.querySelector('.popover-heading'), heading = panel.querySelector('strong'), body = panel.querySelector('[data-picker-body]');
   const file = view.querySelector('.composer-file'), local = view.querySelector('.composer-text-file');
   let entries = [], generation = 0, back;
   function home() {
     generation++;
+    headWrap.hidden = true;
     heading.textContent = '添加上下文';
     body.innerHTML = categoryButtons(ctx.chatPreferences);
     back = undefined;
@@ -37,15 +41,29 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
     const request = ++generation;
     entries = [];
     back = parent ? () => browse('files', '@引用文件') : undefined;
+    headWrap.hidden = false;
     heading.textContent = title;
-    const prefix = button('data-back', '返回') + (category === 'files' ?
+    const prefix = button('data-back', '返回');
+    if (category === 'modes') {
+      const modeSelect = view.querySelector('.agent-mode');
+      const current = modeSelect?.value ?? 'act';
+      const modes = [['act', '默认执行'], ['plan', '先做计划'], ['ask', '仅问答']];
+      body.innerHTML = prefix + modes.map(([key, label]) =>
+        '<button type="button" data-pick-mode="' + key + '" aria-pressed="' + (current === key) + '">' +
+        studioIcon('sparkles') + '<span>' + h(label) + '</span>' + studioIcon('check') + '</button>'
+      ).join('');
+      body.querySelector('button').focus();
+      position();
+      return;
+    }
+    const extra = category === 'files' ?
       button('data-context-text', '引用本地文件', 'document') + button('data-context-upload','上传本地图片','image') +
       button('data-context-pick','引用素材库图片','image')+button('data-context-resources','从资料库选择','document') : category === 'skills' ?
       '<div class="popover-heading">运行制作技能</div>' +
       button('data-run-media="image" aria-haspopup="dialog"','商品图片技能','image') +
       button('data-run-media="video" aria-haspopup="dialog"','商品视频技能','video') +
-      '<div class="popover-heading">引用到对话</div>' : '');
-    body.innerHTML = prefix + '<p role="status">正在读取…</p>';
+      '<div class="popover-heading">引用到对话</div>' : '';
+    body.innerHTML = prefix + extra + '<p role="status">正在读取…</p>';
     body.querySelector('button').focus();
     position();
     try {
@@ -64,10 +82,22 @@ export function bindContextPicker(view, ctx, {onAdd, onImage, onUpload, onText, 
     position();
   }
   panel.addEventListener('beforetoggle', event => { if (event.newState === 'open') home(); else generation++; });
+  panel.addEventListener('toggle', () => {
+    const open = panel.matches(':popover-open');
+    trigger.dataset.open = String(open);
+    trigger.innerHTML = studioIcon(open ? 'close' : 'plus');
+  }, {signal: ctx.signal});
   panel.addEventListener('click', async event => {
     const target = event.target.closest('button');
     if (!target) return;
     if (target.hasAttribute('data-back')) { if (back) void back(); else { home(); body.querySelector('button').focus(); } return; }
+    if (target.dataset.pickMode) {
+      const modeSelect = view.querySelector('.agent-mode');
+      if (modeSelect) { modeSelect.value = target.dataset.pickMode; modeSelect.dispatchEvent(new Event('change', {bubbles:true})); }
+      panel.hidePopover();
+      view.querySelector('textarea').focus();
+      return;
+    }
     if (target.dataset.category) return browse(target.dataset.category, target.textContent);
     if (target.dataset.runMedia) {
       panel.hidePopover();

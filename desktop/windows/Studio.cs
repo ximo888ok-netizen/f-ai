@@ -68,13 +68,52 @@ internal sealed class StudioWindow : Form
     private readonly Label status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
         Text = "正在启动工作台…", BackColor = ChromeBackground, ForeColor = Color.FromArgb(231, 233, 239) };
     private readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
-    private readonly Uri local = new Uri("http://127.0.0.1:18261/");
+    private Uri local = new Uri("http://127.0.0.1:18261/");
+    private Uri remoteOrigin;
+    private DesktopConfig desktopConfig;
     private Process backend;
     private volatile bool stopping;
     private readonly Stopwatch startup = Stopwatch.StartNew();
     private readonly bool measure = Environment.GetEnvironmentVariable("FAI_DESKTOP_MEASURE") == "1";
     private readonly object logLock = new object();
     private bool loggedView;
+
+    private sealed class DesktopConfig
+    {
+        public string Mode = "local";
+        public string WebUrl = "";
+        public string ApiBaseUrl = "";
+        public string AdminApiBaseUrl = "";
+        public string AuthMode = "";
+    }
+
+    private static string ReadJsonField(string json, string key)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(json, @"""" + key + @"""\s*:\s*""([^""\\]*(?:\\.[^""\\]*)*)""");
+        return m.Success ? m.Groups[1].Value.Replace(@"\/", "/").Trim() : "";
+    }
+
+    private static DesktopConfig LoadDesktopConfig()
+    {
+        var cfg = new DesktopConfig();
+        foreach (string path in new[] { Path.Combine(Program.State, "desktop-config.json"), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-config.json") })
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                string raw = File.ReadAllText(path);
+                string mode = ReadJsonField(raw, "mode").ToLowerInvariant();
+                if (mode == "local" || mode == "remote") cfg.Mode = mode;
+                cfg.WebUrl = ReadJsonField(raw, "webUrl");
+                cfg.ApiBaseUrl = ReadJsonField(raw, "apiBaseUrl");
+                cfg.AdminApiBaseUrl = ReadJsonField(raw, "adminApiBaseUrl");
+                cfg.AuthMode = ReadJsonField(raw, "authMode");
+                return cfg;
+            }
+            catch (IOException) { }
+        }
+        return cfg;
+    }
 
     internal StudioWindow()
     {
@@ -177,7 +216,21 @@ internal sealed class StudioWindow : Form
     {
         try
         {
-            await Task.WhenAll(StartBackend(), InitializeBrowser());
+            desktopConfig = LoadDesktopConfig();
+            bool remoteMode = desktopConfig.Mode == "remote" && !string.IsNullOrEmpty(desktopConfig.WebUrl);
+            if (remoteMode)
+            {
+                Uri candidate;
+                if (!Uri.TryCreate(desktopConfig.WebUrl, UriKind.Absolute, out candidate) ||
+                    (candidate.Scheme != Uri.UriSchemeHttps && !(candidate.Scheme == Uri.UriSchemeHttp && candidate.IsLoopback)))
+                    throw new InvalidOperationException("remote webUrl 必须使用 HTTPS 或本机回环 HTTP。");
+                remoteOrigin = candidate;
+                await InitializeBrowser();
+            }
+            else
+            {
+                await Task.WhenAll(StartBackend(), InitializeBrowser());
+            }
             if (IsDisposed) return;
             web.DefaultBackgroundColor = ChromeBackground;
             web.CoreWebView2.Settings.IsWebMessageEnabled = true;
@@ -200,7 +253,7 @@ internal sealed class StudioWindow : Form
                     ShowFailure("工作台页面加载失败。");
             };
             RecordTiming("navigate");
-            web.Source = new Uri(local, "?desktopTrial=1");
+            web.Source = remoteMode ? remoteOrigin : new Uri(local, "?desktopTrial=1");
         }
         catch (WebView2RuntimeNotFoundException)
         {
@@ -214,13 +267,15 @@ internal sealed class StudioWindow : Form
 
     private bool IsLocal(Uri target)
     {
-        return target.Scheme == local.Scheme && target.Host == local.Host && target.Port == local.Port;
+        var anchor = remoteOrigin ?? local;
+        return target.Scheme == anchor.Scheme && target.Host == anchor.Host && target.Port == anchor.Port;
     }
 
     private void HandleWindowCommand(object sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         Uri source;
-        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source) || !IsLocal(source) || source.AbsolutePath != "/") return;
+        var anchor = remoteOrigin ?? local;
+        if (!Uri.TryCreate(e.Source, UriKind.Absolute, out source) || source.Host != anchor.Host || source.Port != anchor.Port) return;
         string command;
         try { command = e.TryGetWebMessageAsString(); }
         catch (ArgumentException) { return; }
@@ -268,6 +323,9 @@ internal sealed class StudioWindow : Form
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
         start.EnvironmentVariables["VIDEO_FFPROBE_PATH"] = Path.Combine(tools, "ffprobe.exe");
         start.EnvironmentVariables["VIDEO_EXPORT_ENCODER"] = "libopenh264";
+        if (!string.IsNullOrEmpty(desktopConfig?.ApiBaseUrl)) start.EnvironmentVariables["FAI_USER_API_URL"] = desktopConfig.ApiBaseUrl;
+        if (!string.IsNullOrEmpty(desktopConfig?.AdminApiBaseUrl)) start.EnvironmentVariables["FAI_ADMIN_API_URL"] = desktopConfig.AdminApiBaseUrl;
+        if (!string.IsNullOrEmpty(desktopConfig?.AuthMode)) start.EnvironmentVariables["FAI_AUTH_MODE"] = desktopConfig.AuthMode;
 
         var ready = new TaskCompletionSource<bool>();
         backend = new Process { StartInfo = start, EnableRaisingEvents = true };

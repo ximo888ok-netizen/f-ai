@@ -21,7 +21,7 @@ export function workspaceNavigation(pages) {
   const more = nav.querySelector('.workbench-more');
   const tabs = document.querySelector('#workbenchTabs');
   const showSections = bindSectionMenu(nav.querySelector('#workbenchNav'), tabs, workbenchMenu);
-  const coreRoutes = new Set(['chat', 'home', 'library', 'resources', 'capabilities']);
+  const coreRoutes = new Set(['chat', 'home', 'library', 'resources', 'capabilities', 'schedules']);
   let current;
   let currentTab;
   function updateSections() {
@@ -98,7 +98,7 @@ export function workspaceNavigation(pages) {
     } else {
       const items = nav.querySelector('[data-rail-items]'), count = nav.querySelector('[data-recent-count]');
       items.replaceChildren(); count.textContent = '';
-      if (['tasks','schedules','projects'].includes(route)) {
+      if (['chat','tasks','schedules','projects'].includes(route)) {
         const sheet=document.createElement('link');
         sheet.rel='stylesheet';sheet.href='/studio/live-record-controls.css';document.head.append(sheet);
         ctx.signal.addEventListener('abort',()=>sheet.remove(),{once:true});

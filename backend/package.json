@@ -9,6 +9,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "start:user-api": "node src/server-user.js",
+    "start:admin-api": "node src/server-admin.js",
     "studio:demo": "node --env-file-if-exists=.env.preview.local src/local-studio.js",
     "migrate": "node src/admin.js migrate",
     "ops:probe": "node src/ops-probe.js",
@@ -18,6 +20,7 @@
     "ops:directories": "node src/directory-diagnostics.js",
     "release:inventory": "node src/package-inventory.js",
     "release:offline": "node ops/build-offline.mjs",
+    "release:separated": "node ops/build-separated.mjs",
     "release:verify": "node src/verify-offline-release.js",
     "accept:deployment": "node acceptance/deployment.mjs",
     "db:credential": "node src/database-credentials.js",

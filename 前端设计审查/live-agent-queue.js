@@ -1,4 +1,5 @@
 import { h } from './live-ui.js';
+import { studioIcon } from './studio-icons.js';
 import { agentSelectionKey } from './live-agent-store.js';
 
 export function createAgentQueue(ctx, host, {remember, thread, busy, deliver, edit, stop, report}) {
@@ -14,11 +15,14 @@ export function createAgentQueue(ctx, host, {remember, thread, busy, deliver, ed
   }
   function paint(){
     host.hidden=!items.length;
-    host.innerHTML=items.map((item,index)=>'<div class="agent-queue-row" data-index="'+index+'" draggable="'+(item.id!==pending)+'"><span>'+h(index+1)+' · '+h(item.text)+'</span>'+
-      '<div>'+(index?'<button type="button" class="plain" data-queue-up="'+index+'">上移</button>':'')+
+    host.innerHTML=items.length?'<div class="agent-queue-head"><span>待发送队列 · '+items.length+'</span></div>'+
+      items.map((item,index)=>'<div class="agent-queue-row" data-index="'+index+'" draggable="'+(item.id!==pending)+'">'+
+      '<i class="agent-queue-grip" aria-hidden="true">'+studioIcon('grip')+'</i>'+
+      '<span class="agent-queue-text">'+h(index+1)+' · '+h(item.text)+'</span>'+
+      '<div class="agent-queue-actions">'+(index?'<button type="button" class="plain" data-queue-up="'+index+'">上移</button>':'')+
       '<button type="button" class="plain" data-queue-now="'+index+'">立即发送</button>'+
       '<button type="button" class="plain" data-queue-edit="'+index+'">编辑</button>'+
-      '<button type="button" class="plain" data-queue-remove="'+index+'">移除</button></div></div>').join('');
+      '<button type="button" class="plain" data-queue-remove="'+index+'">移除</button></div></div>').join(''):'';
     for(const button of host.querySelectorAll('button'))button.disabled=items[Number(Object.values(button.dataset)[0])]?.id===pending;
   }
   function changed(){save();paint();}

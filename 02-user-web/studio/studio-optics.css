@@ -1,0 +1,199 @@
+@font-face { font-family: "Plus Jakarta Sans"; src: url("/studio/fonts/plus-jakarta-sans.woff2") format("woff2"); font-style: normal; font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/studio/fonts/inter.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("/studio/fonts/jetbrains-mono.woff2") format("woff2"); font-style: normal; font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Noto Sans SC"; src: url("/studio/fonts/noto-sans-sc.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
+
+/* =========================================================
+   Liquid Glass 柔和轻盈排版系统（全局生效）
+   ========================================================= */
+:root, #studio {
+  --font-display: "Plus Jakarta Sans", "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font: "Inter", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html, body {
+  font-family: var(--font);
+  font-weight: 400;
+  letter-spacing: 0.014em;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+
+:root[data-material] :is(h1, h2, h3, .brand-name, .titlebar-brand, .greeting-title, .hero-title,
+    .adm-panel-title, .admin-entry-title),
+#studio :is(h1, h2, h3), #studio #main :is(h1, h2, h3) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.32;
+}
+:root[data-material] :is(.titlebar, .sidebar) :is(a, button):not(.dm-slot-btn),
+#studio :is(#nav, #platformNav) .navitem,
+:root[data-material] :is(button:not(.dm-slot-btn), .btn, .adm-btn, .adm-tab, .chip, .tag) {
+  font-family: var(--font);
+  font-weight: 500;
+}
+:root[data-material] :is(.titlebar, .sidebar) .nav-item:is(.active, [aria-current="page"]),
+#studio :is(#nav, #platformNav) .navitem[aria-current="page"],
+:root[data-material] :is(.stage-btn, .adm-tab):is(.active, [aria-current="page"]) { font-weight: 600; }
+:root[data-style="glass"]#studio :is(#nav, #platformNav) .navitem:is([aria-current="page"], :hover) {
+  color: var(--ink-1);
+}
+
+:root[data-material] .titlebar [data-shell-inbox] { color: var(--ink-1); }
+
+@media (max-width: 520px) {
+  .app-shell .titlebar { flex-wrap: wrap; column-gap: 6px; }
+  .titlebar .titlebar-left { flex-shrink: 0; }
+  .titlebar .titlebar-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .native-directory .commerce-stage { padding: 16px 14px; }
+  .native-directory .commerce-metrics {
+    position: relative;
+    inset: auto;
+    width: fit-content;
+    max-width: 100%;
+    margin: 10px 0 0 auto;
+    flex-wrap: wrap;
+  }
+}
+
+
+.adm-kpi-val, .adm-price, .tabular, .adm-mono, code, pre { font-variant-numeric: tabular-nums; }
+#studio :is(.adm-kpi-val, .adm-price) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+input, textarea, select { font-family: var(--font); }
+:root[data-material] :is(input, textarea)::placeholder,
+#studio :is(.agent-composer, .live-form, .entry-form) :is(input, textarea)::placeholder {
+  color: var(--ink-3);
+  font-weight: 400;
+  opacity: 1;
+}
+
+/* Flat content is the default. Only the shell, composer and floating controls sample the backdrop. */
+:root[data-style="glass"] {
+  --studio-glass-fill: color-mix(in srgb, var(--surface-rail) calc(68% + var(--alpha, .56) * 30%), transparent);
+  --studio-float-fill: color-mix(in srgb, var(--surface-float) calc(75% + var(--alpha, .56) * 25%), transparent);
+  --studio-optics: blur(var(--blur, 28px)) saturate(var(--sat, 185%));
+  --studio-catchlight: color-mix(in srgb, white 48%, transparent);
+  --bevel-shadow: inset 0 1px 0 var(--studio-catchlight), var(--elev-1), var(--elev-2);
+}
+:root[data-style="glass"]:not([data-material="white"]) {
+  --studio-catchlight: color-mix(in srgb, white 14%, transparent);
+}
+:root[data-style="glass"] :is(.titlebar, .sidebar, .topline, .app-shell .rail, .merchant-menu.card, .merchant-head),
+:root[data-style="glass"]#studio :is(.topline, .merchant-menu.card),
+:root[data-style="glass"] .glow-body,
+:root[data-style="glass"] :is(.composerShell, .composer-box:not(.glass-glow-item)) {
+  background: var(--studio-glass-fill);
+  border: 1px solid var(--line-1);
+  box-shadow: var(--bevel-shadow);
+  -webkit-backdrop-filter: var(--studio-refraction, var(--studio-optics));
+  backdrop-filter: var(--studio-refraction, var(--studio-optics));
+}
+:root[data-style="glass"] :is(dialog, [popover], .glass-overlay, .studio-popover),
+:root[data-style="glass"] #themeDialog.ui-dialog[open] {
+  color: var(--ink-1);
+  background: var(--studio-float-fill);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-dialog);
+  box-shadow: var(--elev-3);
+  -webkit-backdrop-filter: var(--studio-optics);
+  backdrop-filter: var(--studio-optics);
+}
+:root[data-style="glass"]#studio:not([data-desktop-lite]) .dm-switch-wrap {
+  --card-optics: blur(var(--frost-radius)) saturate(var(--frost-saturation));
+}
+:root[data-style="glass"] dialog::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.sidebar-footer { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding-top: 10px; }
+.sidebar-footer > :is(.nav-item, .account-trigger) { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; margin: 0; }
+.sidebar-footer .account-meta { flex: 1; min-width: 0; }
+.sidebar-footer :is(.account-name, .account-sub) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-footer > .account-trigger { flex: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-style="glass"] {
+    --studio-glass-fill: var(--surface-rail);
+    --studio-float-fill: var(--surface-float);
+    --studio-optics: none;
+  }
+}
+:root[data-style="glass"][data-desktop-lite] { --studio-optics: none; --card-optics: none; }
+:root[data-native-window] .titlebar { app-region: drag; }
+:root[data-native-window] .titlebar :is(a, button, input, select, .head-themes) { app-region: no-drag; }
+.desktop-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-start: 4px;
+}
+.desktop-window-controls[hidden] { display: none; }
+.desktop-window-controls button {
+  display: grid;
+  place-items: center;
+  inline-size: 29px;
+  block-size: 29px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.desktop-window-controls button:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+.desktop-window-controls [data-window-command="close"]:hover { color: var(--on-brand); background: var(--danger); }
+.desktop-window-controls svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.15; }
+
+:root[data-desktop-lite] :is(.mobius-flow, .mobius-digit, .orb-float, .aurora-field),
+:root[data-desktop-lite] .composerShell::before,
+:root[data-desktop-lite] .composerShell::after {
+  animation: none !important;
+}
+:root[data-desktop-lite] .mobius-flow {
+  filter: none;
+}
+
+#studio :is(.live-muted, .live-intro, .live-row > small, .live-item > p, .entry-intro, .nav-section-label) {
+  color: var(--text-secondary);
+}
+#studio .live-form :is(label, legend) { color: var(--text-primary); }
+:root:is([data-material="gray"],[data-material="black"],[data-material="dark"]),
+:root:is([data-material="gray"],[data-material="black"],[data-material="dark"]) #studio select {
+  color-scheme: dark;
+}
+
+#studio .fuel-page {
+  max-width: 1080px;
+  margin-inline: auto;
+  color: var(--text-primary);
+}
+.fuel-summary {
+  display: grid;
+  grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
+  gap: clamp(16px,4vw,50px);
+  align-items: start;
+  padding-block: 18px 24px;
+}
+#studio .fuel-page h2 { font-size: 1rem; color: var(--text-primary); font-weight: 600; }
+.fuel-balance {
+  font: 650 clamp(2.3rem,5.5vw,4.25rem)/1.12 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  margin: .24em 0 .3em;
+}
+.fuel-numbers { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 0; }
+.fuel-numbers dt { color: var(--text-secondary); font-size: .86rem; }
+.fuel-numbers dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 620; }
+.fuel-controls .live-form { margin-block-start: 10px; }
+.fuel-account { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--text-secondary); }
+.fuel-ledger {
+  padding-block: 19px;
+  border-top: 1px solid color-mix(in srgb,var(--text-secondary) 24%,transparent);
+}
+#studio .fuel-ledger .live-item { border: 0; box-shadow: none; padding: .52rem 0; }
+#studio .fuel-ledger .live-item + .live-item { border-top: 1px solid color-mix(in srgb,var(--text-secondary) 15%,transparent); }
+@media (max-width:700px) { .fuel-summary { grid-template-columns: 1fr; } }

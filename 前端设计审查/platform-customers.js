@@ -8,8 +8,9 @@ const storage = { shared: '共享数据库', dedicated: '独立数据库' };
 const databaseState = { ready: '可用', preparing: '准备中', unavailable: '暂不可用' };
 const modelKinds = { text: '文本对话', image: '图像生成', video: '视频生成', embedding: '向量嵌入',
   transcription: '语音转写', speech: '语音合成', realtime: '实时语音', gateway: '工作区网关' };
-const sections = { detail: ['工作区详情', detailPanels], activity: [workbenchLabels.tasks, activityPanel],
+const sections = { detail: ['工作区详情', detailPanels], commerce: ['店铺与 AI 运营', commercePanel], activity: [workbenchLabels.tasks, activityPanel],
   ledger: ['积分流水', ledgerPanel], audit: ['操作审计', auditPanel] };
+const PLATFORMS = [['pdd', '拼多多独立区'], ['douyin', '抖店独立区'], ['qianniu', '千牛独立区']];
 
 const badge = (label, tone) => '<span class="tag" data-tone="' + tone + '">' + h(label) + '</span>';
 const code = value => '<code class="platform-id">' + h(value) + '</code>';
@@ -109,6 +110,34 @@ function detailPanels(ctx, endpoint, { workspace, database, members, wallet, fea
       }, { signal: ctx.signal });
     },
   };
+}
+
+async function commercePanel(ctx, endpoint) {
+  const res = await ctx.api(endpoint + '/commerce');
+  if (!res.summary) {
+    return { body: panel('三平台店铺与 AI 运营', empty('工作区数据库处于「' + (databaseState[res.database?.state] ?? '不可用') + '」状态，暂无法读取店铺明细。')) };
+  }
+  const s = res.summary;
+  const stats = panel('AI 客服与 AI 运营指标', facts([
+    ['已接入 / 已登录店铺', `${s.shopsTotal} / ${s.loggedInShops}`],
+    ['客户会话 / 未读', `${s.sessions} / ${s.unread}`],
+    ['待人工接管 / 工单', `${s.activeHandoffs} / ${s.openTickets}`],
+    ['回复规则 / 知识库', `${s.rules} / ${s.knowledgeCount}`],
+    ['未回评 / 待处理中差评', `${s.unrepliedReviews} / ${s.badPendingReviews}`],
+    ['待邀评 / 报名 / 达人', `${s.pendingInvites} / ${s.enrollCount} / ${s.kolCount}`],
+  ]));
+  const platTables = PLATFORMS.map(([plat, label]) => {
+    const items = (res.shops || []).filter(x => x.platform === plat);
+    return panel(`${label}（${items.length} 家）`, table(label, ['店铺名称', '角色', '平台 ID', '登录态', 'AI 回复', '更新时间'], items, item => [
+      '<strong>' + h(item.shopName) + '</strong>' + (item.accountName ? code(item.accountName) : ''),
+      h(plat === 'pdd' ? (item.accountRole === 'ops' ? '运营号' : '客服号') : '标准'),
+      code(item.platformShopId || '—'),
+      badge(item.status === 'logged_in' ? '已登录' : item.status === 'expired' ? '已过期' : '未登录', item.status === 'logged_in' ? 'success' : 'warning'),
+      badge(item.aiEnabled ? '开启' : '关闭', item.aiEnabled ? 'success' : 'neutral'),
+      h(date(item.updatedAt)),
+    ], `该工作区暂未接入${label}店铺。`));
+  }).join('');
+  return { body: stats + platTables };
 }
 
 function changeFeature(ctx, endpoint, workspace, feature, trigger) {

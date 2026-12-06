@@ -6,6 +6,13 @@ const looks={
 };
 const titles={queued:'等待模型开始',reasoning:'思考中',searching:'正在检索',working:'正在执行',retrying:'连接中断，正在续接'};
 const search=new Set(['search_products','search_knowledge','search_assets']);
+const media=new Set(['generate_image','suggest_media_directions','resize_image']);
+const toolKinds={
+  search_products:'search',search_knowledge:'search',search_assets:'search',
+  list_tasks:'task',list_drafts:'file',get_balance:'task',
+  create_listing_draft:'edit',remember:'edit',
+  generate_image:'media',suggest_media_directions:'media',resize_image:'media',
+};
 
 function orb(svg,look,size) {
   let current, handle;
@@ -34,8 +41,11 @@ export function createThinking(container,{saved,signal,detail='compact'}={}) {
   const duration=()=>elapsed+(since===null?0:Date.now()-since);
   function render() {
     const seconds=Math.max(1,Math.round(duration()/1000))+' 秒';
-    title.textContent=since!==null?(activeStep?.label ?? titles[phase])+' · '+seconds:failed?'已中断 · '+seconds+' · '+failed:
-      reasoning?'已思考 '+seconds:'已完成 '+steps.size+' 个步骤';
+    root.dataset.phase=since!==null?'running':failed?'failed':'done';
+    title.textContent=since!==null?(activeStep?.label ?? titles[phase])+' · '+seconds:
+      failed?'已中断 · '+seconds+' · '+failed:
+      steps.size?'已完成 '+seconds+' · '+steps.size+' 个步骤':
+      reasoning?'已思考 '+seconds:'已完成 '+seconds;
     root.hidden=Boolean(saved && since===null && !steps.size && !reasoning && !failed && !elapsed);
   }
   function activate(next) {
@@ -54,10 +64,19 @@ export function createThinking(container,{saved,signal,detail='compact'}={}) {
     const current={...(steps.get(value.id) ?? {element:list.appendChild(document.createElement('li'))}),...value};
     steps.set(value.id,current);
     current.element.dataset.state=current.state;
+    current.element.dataset.toolKind=current.kind ?? 'task';
     if(detail==='detailed' && current.detail){
       const details=document.createElement('details'),header=document.createElement('summary'),note=document.createElement('p');
+      details.className='agent-step-detail';
       header.textContent=current.label;note.textContent=current.detail;details.append(header,note);current.element.replaceChildren(details);
-    }else current.element.textContent=current.label+(current.detail?' · '+current.detail:'');
+    }else {
+      const label=document.createElement('span');label.className='agent-step-label';label.textContent=current.label;
+      current.element.replaceChildren(label);
+      if(current.detail){
+        const note=document.createElement('small');note.className='agent-step-note';note.textContent=current.detail;
+        current.element.append(note);
+      }
+    }
   }
   head.addEventListener('click',()=>{
     const open=body.hidden;
@@ -74,13 +93,14 @@ export function createThinking(container,{saved,signal,detail='compact'}={}) {
       summary.append(more);
     },
     addStep({id,label,tool}) {
-      activeStep={id,label};step({id,label,state:'running',detail:''});activate(search.has(tool)?'searching':'working');
+      const kind=toolKinds[tool] ?? (media.has(tool)?'media':'task');
+      activeStep={id,label};step({id,label,kind,state:'running',detail:''});activate(search.has(tool)?'searching':'working');
     },
     completeStep(id,value){if(steps.has(id))step({id,...value});if(activeStep?.id===id)activeStep=null;render();},
     finish:settle,
     fail(message){failed=message;settle();},
     snapshot:()=>({reasoning,durationMs:duration(),...(failed?{failed}:{}),
-      steps:[...steps.values()].map(({id,label,state,detail})=>({id,label,state,detail})),
+      steps:[...steps.values()].map(({id,label,kind,state,detail})=>({id,label,kind,state,detail})),
     }),
     destroy(){clearInterval(timer);icon.destroy();signal?.removeEventListener('abort',api.destroy);},
   };

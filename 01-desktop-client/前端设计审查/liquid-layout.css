@@ -1,0 +1,349 @@
+@media screen {
+  :root[data-theme] {
+    --page-gutter: clamp(14px, 2.6vw, 38px);
+    --panel-gap: clamp(12px, 1.4vw, 20px);
+    --panel-padding: clamp(14px, 1.6vw, 22px);
+    --control-height: 40px;
+    --compact-height: 34px;
+    --field-height: 40px;
+    --control-radius: 11px;
+    --text-title: clamp(26px, 3vw, 40px);
+  }
+
+  :root[data-theme] .topline {
+    min-block-size: 64px;
+    block-size: auto;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--page-gutter);
+  }
+
+  :root[data-theme] .topline #crumb label { margin: 0; }
+
+  :root[data-theme] :is(.work, .merchant-layout) {
+    padding: clamp(20px, 2.1vw, 32px) var(--page-gutter) var(--space-6);
+  }
+
+  .merchant-layout {
+    gap: var(--panel-gap);
+    max-inline-size: 1440px;
+  }
+
+  .merchant-menu { top: var(--space-4); }
+  .live-grid { gap: var(--panel-gap); }
+  .live-panel { padding: var(--panel-padding); margin-block-end: var(--panel-gap); }
+
+  .live-grid > .live-panel {
+    margin-block-end: 0;
+  }
+
+  .live-grid:has(> .live-panel) { align-items: stretch; }
+  .live-grid:has(> .live-panel .live-form) { align-items: start; }
+  .live-grid + :is(.live-grid, .live-panel, .live-fold) { margin-block-start: var(--panel-gap); }
+
+  :is(.live-title, .agent-heading) h1 {
+    margin-block: 0;
+    font-size: var(--text-title);
+    font-weight: 650;
+    line-height: 1.18;
+    letter-spacing: -.04em;
+  }
+
+  .live-title .live-muted { margin-block: var(--space-2) 0; }
+
+  .live-panel > h2 {
+    margin-block-end: var(--space-3);
+    font-size: clamp(16px, 1.35vw, 19px);
+    line-height: 1.32;
+  }
+
+  :is(.live-form, .live-fields, .topActions, .agent-bar, .merchant-filter, .merchant-actions) {
+    gap: var(--space-2);
+  }
+
+  :root[data-theme] :is(.live-form, .topline, .merchant-layout, .ui-dialog)
+      :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), select),
+  :root[data-theme] .live-form button {
+    min-block-size: var(--field-height);
+  }
+
+  :root[data-theme] :is(.live-table, .merchant-table, .rows) :is(th, td) {
+    padding: var(--space-3);
+    vertical-align: middle;
+  }
+
+  .agent-home .agent-composer {
+    align-self: center;
+    inline-size: min(100%, 620px);
+    padding: clamp(20px, 4vw, 36px) clamp(22px, 6vw, 56px);
+  }
+
+  .agent-home:not(.in-chat) .agent-composer {
+    min-block-size: 230px;
+    display: grid;
+    align-content: space-between;
+  }
+
+  .agent-composer > :is(textarea, .agent-bar) {
+    position: relative;
+    z-index: 1;
+  }
+
+  :root[data-theme] #main .agent-composer textarea {
+    padding-inline: 0;
+    font-size: clamp(18px, 2.4vw, 28px);
+    font-weight: 650;
+    line-height: 1.4;
+  }
+
+  .agent-composer .agent-bar { flex-wrap: wrap; }
+
+  :root[data-theme] #main .agent-composer .agent-bar .agent-send {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 44px;
+    min-block-size: 44px;
+    padding: 0;
+  }
+
+  .agent-composer .agent-send svg { width: 30px; height: 30px; }
+
+  .agent-home.in-chat .agent-composer {
+    padding: var(--space-3) var(--space-6);
+  }
+
+  :root[data-theme] #main .agent-home.in-chat .agent-composer textarea {
+    font-size: var(--text-body);
+    font-weight: 450;
+  }
+
+  .agent-starters { gap: var(--space-2); }
+
+  @media (max-width: 720px) {
+    :root[data-theme] .topline { min-block-size: 56px; flex-wrap: wrap; }
+    .topActions { flex-wrap: wrap; }
+    .agent-home:not(.in-chat) .agent-composer { min-block-size: 184px; }
+  }
+}
+
+@media screen and (forced-colors: none) {
+  :root[data-theme][data-scheme] {
+    --studio-canvas: var(--surface-canvas);
+    --studio-solid: var(--surface-card); --studio-sheet: var(--surface-card);
+    --studio-chrome: var(--surface-rail); --studio-overlay: var(--surface-float);
+    --studio-ink: var(--ink-1); --studio-secondary: var(--ink-2);
+    --studio-accent: var(--brand); --studio-action: var(--action-strong); --studio-on-action: var(--on-action-strong);
+    --studio-selection: var(--surface-selected); --studio-nav-selection: var(--surface-selected);
+    --studio-inset: var(--surface-hover); --studio-field: var(--surface-sunken);
+    --studio-shadow: var(--elev-2); --studio-panel-shadow: var(--elev-1);
+    --studio-rim: var(--line-1); --studio-panel-border: var(--line-1); --studio-panel-filter: none;
+    --liquid-border: var(--line-1); --liquid-tint: var(--surface-hover); --liquid-tint-strong: var(--surface-selected);
+    --liquid-field: var(--surface-sunken); --liquid-focus: var(--brand); --liquid-glow: var(--brand-soft);
+    --liquid-rim: 0 0 transparent; --liquid-shadow: var(--elev-1);
+    --radius: var(--r-card); --control-radius: var(--r-control);
+    --text-title: clamp(1.75rem, 2.3vw, 2.35rem);
+  }
+
+  :root[data-theme] body {
+    font-family: var(--font, "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Noto Sans SC", system-ui, sans-serif);
+    font-size: .875rem;
+    line-height: 1.55;
+    font-optical-sizing: auto;
+  }
+
+  :root[data-theme] body :is(.topline, .app-shell .rail, .merchant-layout > .card.merchant-menu) {
+    background: var(--studio-chrome);
+    border-color: var(--line);
+    box-shadow: inset 0 1px var(--studio-rim);
+  }
+
+  :root[data-theme] .topline { min-block-size: 58px; }
+
+  :root[data-theme] :is(.topline, .app-shell .rail)::after {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  :root[data-theme] body :is(.work, .merchant-layout) :is(.card, .live-panel):not(.agent-composer, .merchant-menu) {
+    background: var(--studio-sheet);
+    border-color: var(--studio-panel-border);
+    box-shadow: var(--elev-1);
+  }
+
+  :root[data-theme] body :is(.work, .merchant-layout) :is(.card, .live-panel) :is(.card, .live-panel) {
+    --liquid-optics: none;
+  }
+
+  :root[data-theme] :is(.live-desk-stage, .live-main, #merchantContent) {
+    padding-inline: 0;
+  }
+
+  :root[data-theme] :is(.live-desk-stage, .live-main:has(> .live-title:first-child),
+      #merchantContent:has(> .merchant-heading:first-child))::before,
+  :where(.live-main, #merchantContent, .live-grid, .live-desk-stage, .live-desk-lower)
+      > .card.live-panel:not(details)::before,
+  :where(.live-main, #merchantContent, .live-grid, .live-desk-stage, .live-desk-lower)
+      > .card.live-panel:not(details)::after {
+    content: none;
+  }
+
+  :is(.live-desk-stage > .live-home-title, .live-main > .live-title:first-child,
+      #merchantContent > .merchant-heading:first-child) {
+    padding: 0 0 1.25rem;
+  }
+
+  :root[data-theme] :is(.live-title, .live-home-title, .merchant-heading, .heading) h1 {
+    color: var(--ink);
+    -webkit-text-fill-color: currentColor;
+    background: none;
+    font-weight: 680;
+    letter-spacing: -.025em;
+    text-shadow: none;
+  }
+
+  :root[data-theme] :is(.app-shell, .merchant-layout) #nav .navitem:not([aria-current="page"], .active) {
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  @media (hover: hover) {
+    :root[data-theme] :is(.app-shell, .merchant-layout) #nav .navitem:hover:not([aria-current="page"], .active) {
+      background: var(--studio-inset);
+      filter: none;
+    }
+  }
+
+  :root[data-theme] :is(.app-shell, .merchant-layout) #nav .navitem:is([aria-current="page"], .active) {
+    background: var(--studio-nav-selection);
+    color: var(--studio-accent);
+    border-color: color-mix(in srgb, var(--studio-accent) 16%, transparent);
+    box-shadow: var(--liquid-rim);
+    font-weight: 650;
+  }
+
+  :root[data-theme] :is(#main, #merchantContent, .ui-dialog) :is(.primary, .start):not(:disabled, [aria-disabled="true"]):not([hidden]) {
+    background: var(--liquid-specular, none), var(--studio-action);
+    color: var(--studio-on-action);
+    border-color: transparent;
+    box-shadow: inset 0 1px 0 #ffffff42, 0 4px 12px var(--liquid-glow);
+  }
+
+  :root[data-theme] :is(#main, #merchantContent, .app-shell, .merchant-layout, .merchant-head, .ui-dialog)
+      :is(button, .smallbtn, .navitem, summary):active:not(:disabled, [aria-disabled="true"]) {
+    filter: brightness(.88);
+    transform: none;
+    transition-duration: 0ms;
+  }
+
+  :root[data-theme] :is(button, a, input, textarea, select, summary):focus-visible {
+    outline: 2px solid var(--studio-accent);
+    outline-offset: 2px;
+  }
+
+  :root[data-theme][data-scheme] body :is(dialog[open], .ui-dialog[open]) {
+    color-scheme: inherit;
+    --ink: var(--studio-ink);
+    --sub: var(--studio-secondary);
+    --muted: var(--studio-secondary);
+    --liquid-border: var(--line-strong);
+    background: var(--studio-overlay);
+    border-color: var(--line);
+    box-shadow: var(--studio-shadow);
+    --liquid-optics: var(--studio-dialog-filter, var(--studio-panel-filter));
+  }
+
+  :root[data-theme] :is(dialog, #themeDialog)::backdrop {
+    background: light-dark(#26264342, #171626a6);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-theme] .merchant-layout { gap: clamp(14px, 2vw, 28px); }
+  .merchant-layout .merchant-table th { text-align: start; }
+  .merchant-layout .merchant-menu #nav { gap: 2px; }
+
+  :root[data-theme] body :is(.live-form, .live-panel, .merchant-filter, .merchant-menu, .topline, .ui-dialog)
+      :is(input:not([type=radio], [type=checkbox], [type=range], [type=file], [type=hidden]), select, textarea) {
+    background: var(--studio-field);
+    box-shadow: none;
+  }
+
+  :root[data-theme] body :is(.live-form, .live-panel, .merchant-filter, .merchant-menu, .topline, .ui-dialog)
+      :is(input:not([type=radio], [type=checkbox], [type=range], [type=file], [type=hidden]), select, textarea):focus:not([aria-invalid=true], :user-invalid) {
+    border-color: var(--studio-accent);
+    outline-offset: 0;
+    box-shadow: none;
+  }
+
+  :root[data-theme] :is(.live-form > label, .merchant-filter label) {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+  }
+
+  .live-form > label { min-inline-size: 0; }
+  :root[data-theme] :is(.live-form > label, .merchant-filter label) > :is(input, select, textarea) { margin-block-start: 0; }
+  :root[data-theme] .live-form > label:has(> input[type="checkbox"]) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: var(--compact-height);
+  }
+
+  :root[data-theme] .live-form > label.live-check { flex-direction: row; justify-content: flex-start; }
+
+  :root[data-theme] :is(.live-table, .merchant-table) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :root[data-theme] .ui-table-scroll {
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+  }
+
+  :root[data-theme] .ui-table-scroll thead tr:first-child th { border-block-start: 0; }
+  :root[data-theme] :is(.live-table, .merchant-table) thead th {
+    background: color-mix(in srgb, var(--studio-inset) 65%, var(--studio-sheet));
+  }
+
+  :root[data-theme] :is(.live-table, .merchant-table) tbody tr:focus-within td { background: var(--studio-selection); }
+  :root[data-theme] :is(.live-table, .merchant-table) tbody tr:hover td { background: color-mix(in srgb, var(--studio-inset) 60%, transparent); }
+
+  :root[data-theme] [aria-busy="true"]:disabled,
+  :root[data-theme] [aria-busy="true"] button:disabled { opacity: .72; cursor: progress; }
+
+  :root[data-theme] .toast {
+    inset-block-end: max(16px, env(safe-area-inset-bottom));
+    border-color: var(--line);
+    translate: 0 4px;
+  }
+
+  :root[data-theme] .toast.show {
+    translate: 0;
+    background: var(--studio-sheet);
+    color: var(--ink);
+    box-shadow: var(--studio-shadow);
+    backdrop-filter: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root[data-motion="on"] .toast { transition: opacity 130ms ease-out, translate 160ms cubic-bezier(.23, 1, .32, 1); }
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root[data-theme][data-scheme] {
+      --studio-sheet: var(--studio-solid);
+      --studio-chrome: var(--studio-solid);
+      --studio-overlay: var(--studio-solid);
+      --studio-panel-filter: none;
+      --studio-dialog-filter: none;
+      --liquid-border: var(--line-strong);
+    }
+
+    :root[data-theme] body :is(.topline, .app-shell .rail, .merchant-layout > .card.merchant-menu, .ui-dialog[open]) {
+      background: var(--studio-sheet);
+      --liquid-optics: none;
+    }
+  }
+}

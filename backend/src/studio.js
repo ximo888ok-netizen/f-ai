@@ -4,7 +4,7 @@ import { notFound } from './http.js';
 
 const styles = ['studio-menus.css', 'studio-design-tokens.css', 'studio-business-surfaces.css', 'studio-light-home.css', 'studio-workbench-styles.css', 'studio-pro.css', 'studio-pro-shell.css',
   'studio-pro-content.css', 'studio-ui-foundation.css', 'studio-shell-feedback.css', 'native-glass-design.css', 'studio-optics.css', 'studio-admin.css', 'library-directory.css', 'knowledge-center.css', 'studio.css', 'creation.css', 'glass.css', 'themes.css', 'theme-palettes.css', 'components.css', 'live.css', 'merchant.css', 'live-depth.css', 'live-spatial.css', 'live-light.css', 'live-agent.css', 'liquid-glass.css', 'liquid-layout.css', 'studio-wallpaper.css', 'workbench-layout.css', 'image-generation/style.css', 'live-video-prompt.css', 'live-video-quick.css', 'live-video-director.css', 'studio-foundation.css', 'studio-entry.css', 'studio-workflows.css', 'dot-matrix-switch.css'];
-const scripts = ['merchant-credential-dialog.js', 'merchant-member-picker.js','merchant-navigation.js','studio-feature-directory.js','live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
+const scripts = ['studio-config.js', 'merchant-credential-dialog.js', 'merchant-member-picker.js','merchant-navigation.js','studio-feature-directory.js','live-header.js', 'live-api.js', 'studio-sections.js', 'studio-desktop.js', 'live-sample-display.js', 'studio-notifications.js', 'studio-connection.js', 'studio-drafts.js',
   'studio-nav-labels.js', 'studio-menus.js', 'studio-page-actions.js', 'live-nav-index.js', 'live-task-create.js', 'live-task-details.js', 'live-task-records.js',
   ...['palette', 'matrix', 'audio', 'instance', 'interaction', 'shader', 'track', 'thumb', 'leds', 'mount'].map(name => 'dot-matrix/' + name + '.js'), 'studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'admin-forms.js', 'admin-layout.js', 'admin-data.js', 'studio-login-scene.js', 'library-directory.js', 'library-collections.js', 'knowledge-center.js', 'knowledge-forms.js', 'live-agent-integrations.js', 'live-commerce-sdk.js', 'studio-icons.js', 'studio-entry.js', 'studio-auth.js', 'studio-auth-challenges.js', 'studio-workflows.js', 'live-spatial.js', 'live-navigation.js', 'live-home.js', 'live-agent-home.js', 'live-agent-dialogue.js', 'live-agent-tools.js', 'live-agent-model.js', 'live-asset-preview.js', 'live-task-fields.js', 'live-catalog.js', 'studio-session.js', 'studio-appearance.js', 'studio-errors.js', 'live-ui.js', 'merchant.js', 'merchant-ui.js', 'merchant-team.js', 'merchant-projects.js', 'merchant-settings.js', 'themes.js', 'glass.js', 'theme-motion.js', 'live.js', 'live-workspace.js', 'live-tasks.js', 'live-customer.js', 'live-products.js', 'live-drafts.js', 'live-operations.js', 'operations-file.js', 'live-psd.js', 'live-connectors.js',
   'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-agent-controls.js',
@@ -32,8 +32,8 @@ const types = new Map([
   ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css'].map(name => [name,'text/css; charset=utf-8']),
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
-  ...[...styles, 'scene-desk.css','media-skills.css'].map(name => [name, 'text/css; charset=utf-8']),
-  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','live-ai-assets.js','media-skill-call.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
+  ...[...styles, 'scene-desk.css','media-skills.css','cs-workbench.css','ops-workbench.css'].map(name => [name, 'text/css; charset=utf-8']),
+  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','cs-qr-svg.js','cs-shop-login-modals.js','cs-shop-render.js','cs-shops-panel.js','cs-live-inspector.js','cs-live-panel.js','cs-ops-panel.js','ops-deck-panel.js','ops-enroll-panel.js','ops-kol-panel.js','ops-reviews-panel.js','ops-ads-panel.js','ops-invites-panel.js','ops-listing-panel.js','live-ai-assets.js','media-skill-call.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
 ]);
 const workbenchPage = 'ai.html';
 const merchantPage = '商家管理后台.html';
@@ -44,33 +44,54 @@ for (const script of ['platform-console.js','platform-views.js','platform-custom
 }
 const artwork = ['login-cup-raw-large.webp','login-cup-refined-large.webp','login-cup-raw-compact.webp','login-cup-refined-compact.webp', 'library-scenes.webp', 'optic-wave.webp', 'leather.webp', 'citrus.webp', 'audio.webp'];
 export const studioPublicFiles = [workbenchPage, merchantPage, platformPage, ...types.keys(), ...artwork.map(name => 'assets/' + name)];
+export const userWebPublicFiles = [
+  workbenchPage,
+  ...[...types.keys()].filter(name => name !== 'platform.css' && name !== 'merchant.css' && name !== 'merchant.js' && !/^merchant-.*\.js$/.test(name) && !/^platform-.*\.js$/.test(name)),
+  ...artwork.map(name => 'assets/' + name),
+];
+export const adminWebPublicFiles = [
+  merchantPage, platformPage,
+  ...[...types.keys()],
+  ...artwork.map(name => 'assets/' + name),
+];
 const baselinePolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-function adminConnectionPolicy(origins = '') {
-  const allowed = origins.split(',').map(x => x.trim()).filter(Boolean).map(value => {
+function studioConnectionPolicy(...originLists) {
+  const allowed = originLists.filter(Boolean).join(',').split(',').map(x => x.trim()).filter(Boolean).map(value => {
     const url = new URL(value);
     if (value !== url.origin || (url.protocol !== 'https:' &&
         !(url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)))) {
-      throw Error('STUDIO_ADMIN_CONNECT_ORIGINS requires HTTPS origins or HTTP loopback origins.');
+      throw Error('STUDIO_ADMIN_CONNECT_ORIGINS / STUDIO_API_CONNECT_ORIGINS requires HTTPS origins or HTTP loopback origins.');
     }
     return url.origin;
   });
   return allowed.length ? baselinePolicy.replace("connect-src 'self'", "connect-src 'self' " + [...new Set(allowed)].join(' ')) : baselinePolicy;
 }
 
-export function registerStudio(app,packaged=false,desktop=false) {
-  const workbenchPolicy = adminConnectionPolicy(process.env.STUDIO_ADMIN_CONNECT_ORIGINS);
+export function registerStudio(app, packaged = false, desktop = false, { uiScope = 'all', dynamicConfig = null } = {}) {
+  if (uiScope === 'none') return;
+  const cfgOrigins = [dynamicConfig?.apiBaseUrl, dynamicConfig?.adminApiBaseUrl].filter(Boolean).join(',');
+  const connectPolicy = studioConnectionPolicy(process.env.STUDIO_ADMIN_CONNECT_ORIGINS, process.env.STUDIO_API_CONNECT_ORIGINS, cfgOrigins);
   const directory = new URL(packaged?'../public/':'../../前端设计审查/',import.meta.url);
   const schema = { hide: true };
   const textResource = { schema, compress: desktop ? false : { threshold: 1024 } };
   const staticFiles={...textResource,config:{rateLimit:{groupId:'studio-files',max:6000,timeWindow:'1 minute'}}};
   const page = (file, portableName) => async (_request, reply) => reply
-    .header('content-security-policy', file === workbenchPage ? workbenchPolicy : baselinePolicy).header('referrer-policy', 'no-referrer')
+    .header('content-security-policy', connectPolicy).header('referrer-policy', 'no-referrer')
     .type('text/html; charset=utf-8').send(await readFile(new URL(packaged && portableName ? portableName + '.html' : file, directory)));
-  app.get('/', textResource, page(workbenchPage));
-  app.get('/ai.html', textResource, page(workbenchPage));
-  app.get('/merchant', textResource, page(merchantPage, 'merchant'));
-  app.get('/platform', textResource, page(platformPage));
+  if (uiScope === 'all' || uiScope === 'user') {
+    app.get('/', textResource, page(workbenchPage));
+    app.get('/ai.html', textResource, page(workbenchPage));
+  }
+  if (uiScope === 'all' || uiScope === 'admin') {
+    app.get('/merchant', textResource, page(merchantPage, 'merchant'));
+    app.get('/platform', textResource, page(platformPage));
+  }
+  if (dynamicConfig) {
+    app.get('/studio/studio-config.js', staticFiles, async (_req, reply) => reply
+      .header('cache-control', 'no-store').type('text/javascript; charset=utf-8')
+      .send('globalThis.__FAI_CONFIG__ = Object.assign(' + JSON.stringify(dynamicConfig) + ', globalThis.__FAI_CONFIG__ || {});\n'));
+  }
   app.get('/studio/assets/:name', staticFiles, async (request, reply) => {
     const { name } = request.params;
     if (!artwork.includes(name)) throw notFound('Studio artwork');

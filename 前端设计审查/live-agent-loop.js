@@ -45,7 +45,7 @@ function systemPrompt(ctx,thread,summary,mode,permission) {
   return [
     mode==='ask'?'本轮仅问答，直接回答问题，不执行工作区操作。':mode==='plan'?
       '仅生成可审阅的执行计划，列出目标、步骤和验收方式。在用户确认计划之前不要执行任何步骤。':'',
-    permission==='read'?'本轮工作区权限为只读。':'',
+    permission==='read'?'本轮工作区权限为只读。':permission==='auto'?'本轮已开启允许完全访问权限，可执行授权范围内的工作区操作。':'',
     prefs.assistantNickname?'助手称呼：'+prefs.assistantNickname:'',
     prefs.userNickname?'用户称呼：'+prefs.userNickname:'',
     styleNames[prefs.replyStyle]?'回复风格：'+styleNames[prefs.replyStyle]:'',

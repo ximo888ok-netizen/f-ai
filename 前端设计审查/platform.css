@@ -3,34 +3,39 @@
   position: relative;
   z-index: 1;
   grid-template-columns: 206px minmax(0, 1fr);
-  gap: 24px;
-  max-width: 1340px;
-  margin-inline: auto;
-  padding: 28px 24px;
+  gap: 0;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  min-height: calc(100dvh - 56px);
 }
-.platform-layout:has(.platform-menu[hidden]):not(:has(.entry-split)) { grid-template-columns: minmax(0, 680px); justify-content: center; }
-.platform-layout:has(.entry-split) { grid-template-columns: minmax(0, 1fr); max-width: 1160px; }
+.platform-layout:has(.platform-menu[hidden]):not(:has(.entry-split)) { grid-template-columns: minmax(0, 680px); justify-content: center; padding: 28px 24px; margin-inline: auto; }
+.platform-layout:has(.entry-split) { grid-template-columns: minmax(0, 1fr); max-width: 1160px; padding: 28px 24px; margin-inline: auto; }
 @media (min-width: 900px) {
   #studio #platformContent .entry-split { min-height: clamp(520px, calc(100dvh - 142px), 700px); }
 }
-#platformContent { min-width: 0; }
+#platformContent { min-width: 0; padding: 20px 24px 28px; }
 #platformContent h1 { overflow-wrap: anywhere; }
 
 #studio .platform-menu {
   background: var(--frost-surface);
-  border: 1px solid var(--edge);
-  border-radius: var(--panel-radius);
-  box-shadow: var(--studio-panel-shadow);
-  -webkit-backdrop-filter: var(--studio-panel-filter);
-  backdrop-filter: var(--studio-panel-filter);
+  border: 0;
+  border-right: 1px solid var(--line-1);
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .platform-menu {
   display: grid;
+  align-content: start;
   gap: 12px;
   height: auto;
+  min-height: calc(100dvh - 56px);
   padding: 16px;
-  align-self: start;
-  top: 16px;
+  align-self: stretch;
+  top: 0;
   color: var(--ink);
 }
 .platform-menu > button { justify-self: start; }
@@ -118,8 +123,9 @@
 #platformNotice { z-index: 10; max-width: calc(100vw - 24px); overflow-wrap: anywhere; }
 
 @media (max-width: 820px) {
-  .platform-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 16px 12px; }
-  .platform-menu { position: static; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px; }
+  .platform-layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; min-height: 0; }
+  .platform-menu { position: static; min-height: 0; border-right: 0; border-bottom: 1px solid var(--line-1); grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 12px; }
+  #platformContent { padding: 14px 12px 24px; }
   #platformPrimary { grid-column: 1/-1; grid-row: 2; grid-template-columns: repeat(2,minmax(0,1fr)); }
   #studio #platformPrimary a { justify-content: center; padding: 6px 4px; }
   .platform-app :is(.platform-tabs, .platform-tools, .merchant-heading-tools, .merchant-filter-actions, .merchant-page-nav) :is(button,a),

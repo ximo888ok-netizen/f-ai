@@ -41,10 +41,15 @@ function catalogCard(entry) {
   const chips = [entry.builtin ? '内置' : '工作区自建', ...entry.tags.slice(0,2)];
   const avatar = '<span class="lib-avatar ' + (entry.builtin && entry.kind !== 'skill' && group ? 'lib-portrait ' : '') + 'lib-tone-' + (group?.id ?? 'plain') + '">' +
     icon(entry.kind === 'team' ? 'members' : group?.icon ?? 'capabilities') + '</span>';
-  return '<a class="card lib-record" href="#' + h(entry.route) + '"><div class="lib-record-head">' + avatar +
+  const card = '<a class="card lib-record" href="#' + h(entry.route) + '"><div class="lib-record-head">' + avatar +
     '<div><h3>' + h(entry.name) + '</h3><p>' + h(entry.description || entry.instructions) + '</p></div></div>' +
     '<div class="lib-tags">' + chips.map(tag => '<span>' + h(tag) + '</span>').join('') + '</div><div class="lib-meta">' +
     '<span>' + icon('connections') + h(entry.detail) + '</span><small>' + h(entry.status) + '</small></div></a>';
+  if (entry.kind === 'expert' || entry.kind === 'team') {
+    return '<div class="lib-record-wrap">' + card +
+      '<a class="smallbtn lib-summon" href="#chat/new/' + entry.kind + '/' + encodeURIComponent(entry.id) + '">召唤对话</a></div>';
+  }
+  return card;
 }
 
 function actions(ctx, skills) {

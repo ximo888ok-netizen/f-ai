@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN" data-material="white" data-compact-theme><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>寰球工作台</title><link rel="icon" href="data:,"><script src="/studio/themes.js"></script><script src="/studio/studio-config.js"></script>
+<link rel="stylesheet" href="/studio/studio-workbench-styles.css">
+<link rel="stylesheet" href="/studio/dot-matrix-switch.css">
+<link rel="stylesheet" href="/studio/knowledge-center.css">
+<link rel="stylesheet" href="/studio/library-directory.css">
+<link id="native-glass-design" rel="stylesheet" href="./native-glass-design.css">
+<script defer src="/studio/glass.js"></script><script defer src="/studio/theme-motion.js"></script><script defer src="/studio/dot-matrix-switch.js"></script>
+<script type="module" src="/studio/live.js"></script>
+<link rel="stylesheet" href="/studio/studio-design-tokens.css">
+<link rel="stylesheet" href="/studio/studio-admin.css">
+<link rel="stylesheet" href="/studio/studio-optics.css">
+<link rel="stylesheet" href="/studio/studio-ui-foundation.css">
+<link rel="stylesheet" href="/studio/studio-pro.css">
+<link rel="stylesheet" href="/studio/studio-pro-shell.css">
+<link rel="stylesheet" href="/studio/studio-pro-content.css">
+<link rel="stylesheet" href="/studio/studio-shell-feedback.css">
+<link rel="stylesheet" href="/studio/studio-business-surfaces.css">
+<link rel="stylesheet" href="/studio/studio-menus.css">
+<link rel="stylesheet" href="/studio/studio-light-home.css">
+<link rel="stylesheet" href="/studio/studio-mist.css">
+</head><body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
+    <defs>
+      <linearGradient id="studio-ribbon" x1="19" y1="84" x2="99" y2="33" gradientUnits="userSpaceOnUse">
+        <stop stop-color="var(--warm-ink)"/>
+        <stop offset=".24" stop-color="color-mix(in srgb, var(--warm) 55%, white)"/>
+        <stop offset=".39" stop-color="color-mix(in srgb, var(--warm) 65%, white)"/>
+        <stop offset=".52" stop-color="white"/>
+        <stop offset=".65" stop-color="color-mix(in srgb, var(--brand) 42%, white)"/>
+        <stop offset=".85" stop-color="var(--brand)"/>
+        <stop offset="1" stop-color="var(--line-2)"/>
+      </linearGradient>
+      <path id="studio-ribbon-line" d="M101.8 43.2C102.6 59.5 76.8 84.4 45.2 85.6 27.8 86.2 20.4 74.2 26.8 60.6 34.8 43.8 61.5 35.6 74.8 45.2 83.4 51.4 79.8 70.5 64.2 82.6 50.2 93.4 35.8 88.2 38.4 72.4 41.6 53.2 71.2 31.4 91.6 31.8 98.8 32 101.4 36.8 101.8 43.2Z"/>
+      <linearGradient id="mobius-box" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" style="stop-color:var(--logo-box-start)"/>
+        <stop offset="100%" style="stop-color:var(--logo-box-end)"/>
+      </linearGradient>
+      <filter id="mobius-glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="1.8" result="blur"/>
+        <feMerge>
+          <feMergeNode in="blur"/>
+          <feMergeNode in="SourceGraphic"/>
+        </feMerge>
+      </filter>
+    </defs>
+    <symbol id="studio-orb-mark" viewBox="0 0 120 120" fill="none">
+      <rect x="20" y="20" width="52" height="52" rx="12" stroke="var(--ink-1)" stroke-width="7.5"/>
+      <rect x="48" y="48" width="52" height="52" rx="12" stroke="var(--brand)" stroke-width="7.5" fill="var(--surface-card)"/>
+      <path d="M64 38L82 56" stroke="var(--ink-2)" stroke-width="6.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="hq-mobius-mark" viewBox="0 0 120 120" fill="none">
+      <rect x="14" y="14" width="92" height="92" rx="22" stroke="var(--line-2)" stroke-width="4"/>
+      <rect x="28" y="28" width="40" height="40" rx="9" stroke="var(--ink-1)" stroke-width="6.5"/>
+      <rect x="52" y="52" width="40" height="40" rx="9" stroke="var(--brand)" stroke-width="6.5"/>
+    </symbol>
+  </svg>
+<div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
+<svg class="optical-defs" aria-hidden="true" focusable="false"><defs id="glassFilters"></defs></svg>
+<a class="skip" href="#main">跳到工作区</a>
+<div class="app-shell">
+
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <button class="icon-btn mobile-menu-btn" aria-label="展开导航栏" id="studioMenu" aria-controls="appSidebar">
+          <svg width="17" height="17" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+        </button>
+        <a class="brand-mark" title="工作台" href="#home">
+          <div class="brand-orb">
+            <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
+          </div>
+          <span>寰球 AI</span>
+        </a>
+        <button id="guestSettings" class="menu-settings smallbtn" type="button" popovertarget="account-menu" hidden>系统偏好</button>
+        <nav class="menubar" aria-label="快捷菜单">
+          <button class="menu-item" data-about="">关于(A)</button>
+        </nav>
+      </div>
+
+
+      <div class="titlebar-right">
+        <div class="theme-strip head-themes" role="group" aria-label="玻璃主题">
+          <button type="button" class="theme-choice" data-scheme="dark" aria-pressed="false" title="黑曜玻璃" data-glass-preset="black">
+            <i class="material-dot black" aria-hidden="true"></i><span>黑</span>
+          </button>
+          <button type="button" class="theme-choice" data-scheme="gray" aria-pressed="false" title="雾灰玻璃" data-glass-preset="gray">
+            <i class="material-dot gray" aria-hidden="true"></i><span>灰</span>
+          </button>
+          <button type="button" class="theme-choice active" data-scheme="white" aria-pressed="true" title="银白玻璃" data-glass-preset="white">
+            <i class="material-dot white" aria-hidden="true"></i><span>白</span>
+          </button>
+        </div>
+
+        <a class="icon-btn" title="站内消息中心" href="#inbox" data-shell-inbox="" hidden="">
+          <svg width="16" height="16" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="badge-dot" id="notifyBadge" hidden=""></span>
+        </a>
+        <div class="desktop-window-controls" data-window-controls aria-label="窗口操作" hidden>
+          <button type="button" data-window-command="minimize" aria-label="最小化" title="最小化">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7h8"/></svg>
+          </button>
+          <button type="button" data-window-command="maximize" aria-label="最大化或还原" title="最大化或还原">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5h7v7h-7z"/></svg>
+          </button>
+          <button type="button" data-window-command="close" aria-label="关闭窗口" title="关闭窗口">
+            <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7l-7 7"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+
+    <div class="workspace-body">
+      <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" hidden="" aria-label="关闭导航"></button>
+
+
+      <aside class="sidebar" id="appSidebar" hidden="">
+        <div class="sidebar-modes" id="nav">
+
+          <div class="sidebar-scroll active" id="sidebarMainMode">
+            <nav class="nav-list" aria-label="主导航">
+              <a class="nav-item" data-nav="chat" href="#chat/new">
+                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+                <span data-studio-label="chat">新建任务</span>
+              </a>
+              <a class="nav-item active" data-nav="workbench" href="#home">
+                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg>
+                <span data-studio-label="home">工作台</span>
+                <span class="nav-pill">电商</span>
+              </a>
+              <a class="nav-item" data-nav="plugins" href="#library">
+                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                <span data-studio-label="aiAssets">AI资产</span>
+              </a>
+              <a class="nav-item" data-nav="knowledge" href="#resources">
+                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+                <span data-studio-label="data">知识库</span>
+              </a>
+              <a class="nav-item" data-nav="experts" href="#capabilities">
+                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z"></path></svg>
+                <span data-studio-label="capabilities">能力中心</span>
+              </a>
+            </nav>
+
+            <details class="workbench-more">
+              <summary>更多页面</summary>
+              <nav id="workbenchNav" class="section-menu" aria-label="按领域浏览"></nav>
+            </details>
+            <div class="nav-section-label">
+              <a href="#tasks" data-studio-label="tasks">任务记录</a>
+              <span class="tabular" data-recent-count=""></span>
+            </div>
+            <div class="nav-list" data-rail-items=""></div>
+          <button type="button" class="nav-item find-entry" data-find-navigation aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>查找功能 <kbd>Ctrl K</kbd></button></div>
+
+
+          <div class="sidebar-scroll" id="sidebarImageMode">
+            <a class="nav-back-btn" href="#desk/image">
+              <svg width="14" height="14" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M15 18l-6-6 6-6"></path></svg> 返回生产工作台</a>
+            <div class="nav-section-label" style="padding-top:4px"><span>图片生成工具</span><span class="tabular"></span></div>
+            <nav class="nav-list" id="imageToolsNav"></nav>
+          </div>
+        </div>
+
+
+        <div class="sidebar-footer">
+          <a class="nav-item" href="#home">本机实操工作台 ↗</a>
+          <button class="account-trigger menu-settings" data-overlay-trigger="account-overlay" id="profile" popovertarget="account-menu">
+            <div class="account-avatar"></div>
+            <div class="account-meta">
+              <div class="account-name"></div>
+              <div class="account-sub"></div>
+            </div>
+            <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0"><path d="M6 15l6-6 6 6"></path></svg>
+          </button>
+        </div>
+      </aside>
+
+
+      <main class="main-stage">
+
+        <section class="view-panel active" id="view-workbench"><div id="studio" class="business-root"><div class="work"><nav id="workbenchTabs" class="section-tabs" aria-label="工作区页面" hidden></nav><div id="main" tabindex="-1"><p>正在读取工作台…</p></div></div></div></section>
+
+
+        <section class="view-panel" id="view-image-studio"></section>
+
+
+        <section class="view-panel" id="view-chat"></section>
+
+
+        <section class="view-panel" id="view-video-studio"></section>
+
+        <section class="view-panel" id="view-ai-service"></section>
+
+        <section class="view-panel" id="view-ai-ops"></section>
+
+        <section class="view-panel" id="view-copywriting"></section>
+
+        <section class="view-panel" id="view-plugins"></section>
+
+        <section class="view-panel" id="view-knowledge"></section>
+
+        <section class="view-panel" id="view-experts"></section>
+      </main>
+    </div>
+  </div>
+<template id="native-directory-template"><section class="native-directory" id="commerce-directory">
+          <section class="commerce-stage stagger-card" style="--i:0" aria-labelledby="commerce-title">
+            <div class="commerce-copy">
+              <div class="commerce-topline">
+                <h1 class="commerce-title" id="commerce-title">工作台</h1>
+                <span class="pill-tag" data-live-plan=""></span>
+              </div>
+              <p class="hero-desc">商品视觉、短视频、多平台客服、店铺运营与文案工具入口，点击任意模块直接进入。</p>
+              <a class="btn btn-primary commerce-action" href="#chat">
+                <svg width="15" height="15" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                打开对话助手
+              </a>
+            </div>
+
+            <div class="commerce-metrics" aria-label="工作台核心指标">
+              <div class="metric-chip">
+                <div class="metric-chip-val tabular" id="enabledPluginCount">…</div>
+                <div class="metric-chip-lbl">已启用场景插件</div>
+              </div>
+              <a class="metric-chip" href="#psd">
+                <div class="metric-chip-val">PSD</div>
+                <div class="metric-chip-lbl">多层源文件直出</div>
+              </a>
+            </div>
+          </section>
+
+          <!-- 插件工具栏 -->
+          <div class="workbench-top">
+            <div class="plugins-heading">
+              <h2>场景插件</h2>
+              <span class="live-count" id="pluginStatus">正在读取…</span>
+            </div>
+            <div class="glass-search">
+              <svg width="14" height="14" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.35-4.35"></path></svg>
+              <input type="text" id="workbenchSearch" placeholder="搜索电商插件或能力..." aria-label="搜索电商插件或能力">
+            </div>
+          </div>
+
+          <div class="plugin-grid" id="pluginGrid">
+            <article class="glass-card plugin-card stagger-card" style="--i:1" data-spotlight data-plugin-name="图片生成 主图 详情页长图 换装 PSD" data-scene="image">
+              <div>
+                <div class="plugin-head">
+                  <div class="plugin-icon">
+                    <svg width="18" height="18" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="M21 15l-5-5L5 21"></path></svg>
+                  </div>
+                  <button class="apple-switch" role="switch" aria-checked="false" aria-label="启用图片生成" type="button" data-switch-scene="image"></button>
+                </div>
+                <div class="plugin-name">图片生成</div>
+                <p class="plugin-desc">主图、详情长图、模特换装、抠图与多 SKU 批量出图，支持多层 PSD 导出。</p>
+              </div>
+              <div class="plugin-foot">
+                <span data-scene-count=""></span>
+                <a style="color:var(--selected-ink);font-weight:var(--w-medium)" href="#desk/image" aria-label="进入图片生成">进入工作台 →</a>
+              </div>
+            </article>
+
+            <article class="glass-card plugin-card stagger-card" style="--i:2" data-spotlight data-plugin-name="视频生成 成片 爆款复刻 换装 一镜到底" data-scene="video">
+              <div>
+                <div class="plugin-head">
+                  <div class="plugin-icon">
+                    <svg width="18" height="18" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><polygon points="7 5 19 12 7 19 7 5"></polygon></svg>
+                  </div>
+                  <button class="apple-switch" role="switch" aria-checked="false" aria-label="启用视频生成" type="button" data-switch-scene="video"></button>
+                </div>
+                <div class="plugin-name">视频生成</div>
+                <p class="plugin-desc">商品短视频成片、分镜脚本编辑、画面换装与多比例视频导出。</p>
+              </div>
+              <div class="plugin-foot">
+                <span data-scene-count=""></span>
+                <a href="#desk/video" aria-label="进入视频生成">进入工作台 →</a>
+              </div>
+            </article>
+
+            <article class="glass-card plugin-card stagger-card" style="--i:3" data-spotlight data-plugin-name="客服 知识库 问答 转人工 话术 拼多多 抖店 千牛" data-scene="customer-service">
+              <div>
+                <div class="plugin-head">
+                  <div class="plugin-icon">
+                    <svg width="18" height="18" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                  </div>
+                  <button class="apple-switch" role="switch" aria-checked="false" aria-label="启用AI客服" type="button" data-switch-scene="customer-service"></button>
+                </div>
+                <div class="plugin-name">客服工作台</div>
+                <p class="plugin-desc">拼多多、抖店、千牛三平台店铺统一接待、知识库自动回复与工单跟进。</p>
+              </div>
+              <div class="plugin-foot">
+                <span data-scene-count=""></span>
+                <a href="#desk/customer-service" aria-label="进入AI 客服">进入工作台 →</a>
+              </div>
+            </article>
+
+            <article class="glass-card plugin-card stagger-card" style="--i:4" data-spotlight data-plugin-name="运营 淘宝 拼多多 抖店 上架 看板 评价 推广" data-scene="operations">
+              <div>
+                <div class="plugin-head">
+                  <div class="plugin-icon">
+                    <svg width="18" height="18" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"></path><path d="M7 15l4-4 3 3 6-7"></path></svg>
+                  </div>
+                  <button class="apple-switch" role="switch" aria-checked="false" aria-label="启用AI运营" type="button" data-switch-scene="operations"></button>
+                </div>
+                <div class="plugin-name">平台运营</div>
+                <p class="plugin-desc">评价同步与回评、拼多多推广监控、合规邀评及商品标题卖点优化。</p>
+              </div>
+              <div class="plugin-foot">
+                <span data-scene-count=""></span>
+                <a href="#desk/operations" aria-label="进入AI 运营">进入工作台 →</a>
+              </div>
+            </article>
+
+            <article class="glass-card plugin-card stagger-card" style="--i:5" data-spotlight data-plugin-name="电商文案 标题 卖点 违禁词 极限词 英文" data-scene="copywriting">
+              <div>
+                <div class="plugin-head">
+                  <div class="plugin-icon">
+                    <svg width="18" height="18" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                  </div>
+                  <button class="apple-switch" role="switch" aria-checked="false" aria-label="启用电商文案" type="button" data-switch-scene="copywriting"></button>
+                </div>
+                <div class="plugin-name">电商文案</div>
+                <p class="plugin-desc">按平台规范生成商品标题与卖点，发布前自动排查字数限制与违规用词。</p>
+              </div>
+              <div class="plugin-foot">
+                <span data-scene-count=""></span>
+                <a href="#desk/copywriting" aria-label="进入电商文案">进入工作台 →</a>
+              </div>
+            </article>
+
+            <a class="glass-card plugin-card slot stagger-card" style="--i:6" href="#capabilities">
+              <svg width="22" height="22" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v8M8 12h8"></path></svg>
+              <div style="font-weight:var(--w-medium);font-size:var(--card-title-size)">浏览能力中心</div>
+              <div style="font-size:var(--caption-size);color:var(--text-secondary)">查看当前工作区的工具与能力</div>
+            </a>
+          </div>
+        </section></template>
+<template id="chat-template"><section class="chat-stage agent-home" id="chatStage" aria-labelledby="agent-title">
+            <div class="chat-hero stagger-card agent-heading">
+              <div class="ai-orb-logo">
+                <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
+              </div>
+              <h1 id="agent-title"><svg class="agent-title-orb" aria-hidden="true"></svg><span data-agent-heading-label>寰球 AI，我帮你</span></h1>
+              <p data-chat-scope=""></p>
+            <div class="agent-thread-tools"><select class="agent-history" aria-label="最近对话" hidden="hidden"></select><button type="button" class="plain agent-new" hidden="hidden">新对话</button></div></div>
+
+            <div class="skill-pills-row stagger-card agent-starters" aria-label="快捷任务"></div>
+
+            <div class="chat-messages agent-log" id="chatMessages" role="log" aria-live="polite" aria-label="对话记录"></div>
+
+            <div class="agent-next"></div><div class="stagger-card">
+              <form class="composer-box agent-composer card glass-glow-item">
+                <div class="glow-bloom" aria-hidden="true"></div>
+                <div class="glow-body">
+                  <textarea class="composer-input" id="chatInput" aria-label="给工作台助手发消息" placeholder="今天帮你做些什么？@ 添加上下文，/调用技能与指令" maxlength="4000" rows="2"></textarea>
+                </div>
+                <div class="glow-rim" aria-hidden="true">
+                  <div class="glow-rim-falloff"></div>
+                  <div class="glow-rim-core"></div>
+                </div>
+              </form>
+              <div class="composer-submeta agent-status" role="status"></div>
+            </div>
+
+            <div class="suggestions-list stagger-card"><a class="suggest-card" data-category="image" href="#create/image/image.detail-page"><span>制作商品详情页长图</span><span aria-hidden="true">↗</span></a><a class="suggest-card" data-category="copy" href="#copy-review"><span>检查商品标题和卖点用词</span><span aria-hidden="true">↗</span></a></div>
+          </section></template>
+<template id="image-studio-template"><div class="studio-layout">
+
+            <div class="glass-card param-column stagger-card"><h1 data-tool-name=""></h1><p data-tool-cost=""></p><div data-task-mount=""></div></div>
+
+
+            <div class="studio-right">
+              <div class="glass-card brief-panel stagger-card"><div class="panel-header"><h2>创作要求</h2><button type="button" class="smallbtn" data-brief-assist="" hidden="">AI 帮写</button></div><div data-brief-assist-status="" role="status"></div><div data-brief-mount=""></div><div class="prompt-chips"><button type="button" class="smallbtn" data-brief-chip="保持商品外观">+ 保持商品外观</button><button type="button" class="smallbtn" data-brief-chip="突出材质细节">+ 突出材质细节</button><button type="button" class="smallbtn" data-brief-chip="使用简洁背景">+ 使用简洁背景</button></div></div>
+
+              <div class="glass-card result-panel stagger-card"><div class="panel-header"><h2>生成结果</h2><div class="live-row"><a class="smallbtn" href="#psd">PSD 分层设计</a><a class="smallbtn" href="#tasks">任务记录</a></div></div><div data-tool-results="">正在读取最近任务…</div></div>
+            </div>
+          </div></template>
+<dialog class="ui-dialog" id="studio-about" aria-labelledby="studio-about-title"><header class="ui-dialog-header"><h2 id="studio-about-title">关于寰球 AI</h2></header><div class="ui-dialog-body"><p>工作台连接当前工作区的商品、素材、任务与插件。</p></div><form method="dialog" class="ui-dialog-footer"><button class="primary">关闭</button></form></dialog>
+<dialog class="ui-dialog" id="studio-session-expired" aria-labelledby="studio-session-expired-title"><header class="ui-dialog-header"><h2 id="studio-session-expired-title">登录已过期</h2></header><div class="ui-dialog-body"><p></p></div><form method="dialog" class="ui-dialog-footer"><button class="primary">重新登录</button></form></dialog>
+<div id="live" class="studio-notification-stack"></div>
+<noscript>请启用 JavaScript 后打开工作台。</noscript>
+<script type="module" src="/studio/liquid-glass.js?v=composer-glow-2"></script><script type="module" src="/studio/studio-wallpaper.js"></script>
+<aside id="account-menu" class="settings-drawer" popover aria-label="账号与系统偏好">
+  <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="account-menu" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+  <section data-account-only hidden><h3 data-account-name></h3><p data-account-scope></p>
+    <div id="crumb" hidden></div>
+    <a href="#account">积分与额度 <span data-account-balance></span></a>
+    <a href="#team">成员邀请</a>
+  </section>
+  <section data-account-only hidden><h3>记录与偏好</h3>
+    <a href="#tasks" id="queueLink">任务记录</a><a href="#inbox">消息中心</a>
+    <a href="#settings">工作区偏好</a><a href="#resources/memory/personal">个人记忆</a><a href="#settings/feedback">意见反馈</a>
+    <a href="#manager" data-manager-tools hidden>工具管理</a>
+  </section>
+  <section><h3>外观与帮助</h3>
+    <a href="#settings/appearance" data-account-only hidden>界面风格</a>
+    <button type="button" class="plain" data-about>关于平台</button>
+  </section>
+  <section data-account-only hidden><h3>账号操作</h3><button type="button" class="plain" data-account-logout>退出登录</button></section>
+</aside>
+</body></html>

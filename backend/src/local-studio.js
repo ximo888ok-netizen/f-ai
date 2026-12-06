@@ -33,8 +33,15 @@ try {
   mark('backend-database');
   const dependencies = { db, providers: installModels(createProviders(), modelDefinitions()), shops: new Map(),
     realtimeVoice: createRealtimeBindings(), sms: createSmsBindings() };
+  const studioDynamicConfig = (process.env.FAI_USER_API_URL || process.env.FAI_ADMIN_API_URL || process.env.FAI_AUTH_MODE)
+    ? {
+        apiBaseUrl: process.env.FAI_USER_API_URL || '',
+        adminApiBaseUrl: process.env.FAI_ADMIN_API_URL || '',
+        authMode: process.env.FAI_AUTH_MODE || 'cookie',
+      }
+    : null;
   app = await buildApp({ ...dependencies, integrations: loadIntegrations(), videoDelivery: createVideoDelivery(),
-    loopbackOnly: true, stateDir, desktopTrial: process.env.FAI_DESKTOP_TRIAL === '1',
+    loopbackOnly: true, stateDir, desktopTrial: process.env.FAI_DESKTOP_TRIAL === '1', studioDynamicConfig,
     harnessPlugins: stateDir ? createHarnessPlugins({cli:process.env.FAI_HARNESS_CLI,directory:join(stateDir,'harness')}) : null });
   mark('backend-routes');
   const location = await app.listen({ host: '127.0.0.1', port });

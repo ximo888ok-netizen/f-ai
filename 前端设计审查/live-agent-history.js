@@ -1,5 +1,6 @@
 import { studioIcon } from './studio-icons.js';
 import { h,confirmDialog } from './live-ui.js';
+import { bindPopover } from './live-popover.js';
 import { addReference,sourceChoices } from './live-agent-sources.js';
 import { describeError } from './studio-errors.js';
 
@@ -38,51 +39,87 @@ export async function prepareAgentThread(ctx,store,newThread){
   return thread;
 }
 
-function bindProjectChoice(ctx,view,{thread,store,busy,refresh}){
-  const trigger=document.createElement('button');trigger.className='smallbtn agent-project-choice';trigger.type='button';
-  trigger.setAttribute('aria-label','选择项目分组');view.querySelector('.agent-mode').after(trigger);
-  let known=new Map();
-  trigger.onclick=async()=>{
-    if(busy())return;
-    const dialog=document.createElement('dialog');dialog.className='ui-dialog agent-history-dialog';dialog.setAttribute('aria-label','选择项目分组');
-    dialog.innerHTML='<header class="ui-dialog-header"><h2>项目分组</h2><button class="plain" type="button" data-close>关闭</button></header>'+
-      '<div class="ui-dialog-body"><label>搜索项目<input type="search" maxlength="120"></label><div data-threads></div>'+
-      (ctx.manager?'<button type="button" class="smallbtn" data-project-new>用输入的名称新建项目</button>':'')+'<p role="status">正在读取项目…</p></div>';
-    const projectId=thread().projectId;
-    if(projectId)dialog.querySelector('.ui-dialog-body').insertAdjacentHTML('beforeend','<a class="smallbtn" href="#projects/'+encodeURIComponent(projectId)+'/folders">管理项目文件夹</a>');
-    document.body.append(dialog);dialog.showModal();
-    const input=dialog.querySelector('input'),list=dialog.querySelector('[data-threads]'),status=dialog.querySelector('p');
-    const target=thread();
-    const close=()=>{if(dialog.open)dialog.close();};ctx.signal.addEventListener('abort',close,{once:true});
-    dialog.onclose=()=>{ctx.signal.removeEventListener('abort',close);dialog.remove();if(ctx.active())trigger.focus();};
-    dialog.querySelector('[data-close]').onclick=close;
-    function draw(){
-      list.innerHTML='<button class="plain" type="button" data-project="">无分组</button>'+[...known.values()]
-        .filter(item=>item.name.toLocaleLowerCase().includes(input.value.trim().toLocaleLowerCase()))
-        .map(item=>'<button type="button" class="plain" data-project="'+h(item.id)+'">'+h(item.name)+'</button>').join('');
-    }
-    async function choose(item){
-      const refs=target.references.filter(ref=>ref.kind!=='project');
-      await store.updateThread(target,{projectId:item?.id ?? null},item?addReference(refs,{kind:'project',id:item.id,name:item.name}):refs);
-      store.saveInput(target,target.input ?? '');await refresh();close();
-    }
-    let saving=false;
-    const run=async fn=>{if(saving)return;saving=true;try{await fn();}catch(error){status.textContent=describeError(error);}finally{saving=false;}};
-    try{
-      const projects=await ctx.all('/v1/projects');if(!dialog.open)return;
-      known=new Map(projects.map(item=>[item.id,item]));status.textContent='';draw();input.oninput=draw;input.focus();
-      list.onclick=e=>{const btn=e.target.closest('[data-project]');if(btn)void run(()=>choose(known.get(btn.dataset.project)));};
-      const add=dialog.querySelector('[data-project-new]');
-      if(add)add.onclick=()=>void run(async()=>{
-        const name=input.value.trim();if(!name){status.textContent='请先输入项目名称。';return;}
-        const item=await ctx.api('/v1/projects',{method:'POST',body:{name}});known.set(item.id,item);await choose(item);
-      });
-    }catch(error){status.textContent=describeError(error);}
+function openCreateGroupDialog(ctx,{onCreated,restoreFocus}){
+  const dialog=document.createElement('dialog');
+  dialog.className='ui-dialog composer-group-dialog';dialog.setAttribute('aria-label','新建分组');
+  dialog.innerHTML='<header class="ui-dialog-header"><h2>新建分组</h2>'+
+    '<button class="composer-dlg-close" type="button" data-close aria-label="关闭">'+studioIcon('close')+'</button></header>'+
+    '<form><div class="ui-dialog-body"><input type="text" maxlength="120" placeholder="输入分组名称" aria-label="分组名称">'+
+    '<p class="composer-group-hint">分组可用于整理你的任务列表，还可 <a href="#resources" class="composer-inline-link">'+studioIcon('data')+'<span>关联工作区资料</span></a>，让寰球 AI 参考已有资料，并优先将生成的产物归档到关联项目内</p>'+
+    '<p class="composer-group-status" role="status"></p></div>'+
+    '<footer class="ui-dialog-footer"><button type="button" class="plain" data-cancel>取消</button>'+
+    '<button type="submit" class="primary" data-save disabled>保存</button></footer></form>';
+  document.body.append(dialog);dialog.showModal();
+  const form=dialog.querySelector('form'),nameInput=dialog.querySelector('input'),save=dialog.querySelector('[data-save]'),status=dialog.querySelector('[role=status]');
+  const close=()=>{if(dialog.open)dialog.close();};
+  ctx.signal.addEventListener('abort',close,{once:true});
+  dialog.onclose=()=>{ctx.signal.removeEventListener('abort',close);dialog.remove();if(ctx.active())restoreFocus?.();};
+  dialog.querySelector('[data-close]').onclick=close;dialog.querySelector('[data-cancel]').onclick=close;
+  dialog.querySelector('.composer-inline-link').onclick=close;
+  nameInput.oninput=()=>{save.disabled=!nameInput.value.trim();status.textContent='';};
+  form.onsubmit=async e=>{
+    e.preventDefault();const name=nameInput.value.trim();if(!name || save.disabled)return;
+    save.disabled=true;status.textContent='';
+    try{const item=await ctx.api('/v1/projects',{method:'POST',body:{name}});await onCreated(item);close();}
+    catch(error){status.textContent=describeError(error);save.disabled=!nameInput.value.trim();}
   };
+  nameInput.focus();
+}
+
+function bindProjectChoice(ctx,view,{thread,store,busy,refresh}){
+  const tray=view.querySelector('.composer-tray');
+  const trigger=document.createElement('button');trigger.className='composer-tray-item agent-project-choice';trigger.type='button';
+  trigger.setAttribute('popovertarget','composer-project-menu');trigger.setAttribute('aria-label','选择项目分组');
+  trigger.innerHTML=studioIcon('data')+'<span data-project-label>项目分组</span>'+studioIcon('chevronDown');
+  const panel=document.createElement('section');panel.id='composer-project-menu';panel.className='studio-popover composer-popover composer-project-popover';
+  panel.setAttribute('popover','');panel.setAttribute('aria-label','选择项目分组');
+  panel.innerHTML='<label class="composer-search-row">'+studioIcon('search')+'<input type="search" maxlength="120" placeholder="搜索分组" aria-label="搜索分组"></label>'+
+    '<div class="composer-project-list" data-project-list></div><p class="composer-popover-status" role="status"></p><hr class="composer-menu-sep">'+
+    (ctx.manager?'<button type="button" data-project-create>'+studioIcon('folderPlus')+'<span>新建分组</span></button>':'')+
+    '<button type="button" data-project-folders>'+studioIcon('data')+'<span data-folder-action-label>管理项目文件夹</span></button>'+
+    '<button type="button" data-project-clear>'+studioIcon('folderX')+'<span>不使用分组</span></button>';
+  if(tray)tray.prepend(trigger,panel);else{view.querySelector('.agent-mode').after(trigger,panel);}
+  const labelSpan=trigger.querySelector('[data-project-label]'),search=panel.querySelector('input');
+  const list=panel.querySelector('[data-project-list]'),status=panel.querySelector('[role=status]'),folderBtn=panel.querySelector('[data-project-folders]');
+  const position=bindPopover(trigger,panel,{signal:ctx.signal});
+  let known=new Map(),saving=false;
+  function draw(){
+    const q=search.value.trim().toLocaleLowerCase(),activeId=thread().projectId;
+    const rows=[...known.values()].filter(item=>item.name.toLocaleLowerCase().includes(q));
+    list.innerHTML=rows.map(item=>'<button type="button" data-project="'+h(item.id)+'" aria-pressed="'+String(item.id===activeId)+'">'+
+      studioIcon('data')+'<span>'+h(item.name)+'</span>'+studioIcon('check')+'</button>').join('');
+    folderBtn.querySelector('[data-folder-action-label]').textContent=activeId?'管理项目文件夹':'浏览工作区资料';
+    position();
+  }
+  async function choose(item){
+    if(saving)return;saving=true;
+    try{
+      const target=thread(),refs=target.references.filter(ref=>ref.kind!=='project');
+      await store.updateThread(target,{projectId:item?.id ?? null},item?addReference(refs,{kind:'project',id:item.id,name:item.name}):refs);
+      store.saveInput(target,target.input ?? '');await refresh();
+    }catch(error){status.textContent=describeError(error);}finally{saving=false;}
+  }
+  panel.addEventListener('beforetoggle',async e=>{
+    if(e.newState!=='open')return;
+    search.value='';status.textContent='正在读取分组…';list.replaceChildren();
+    try{
+      const projects=await ctx.all('/v1/projects');if(!panel.matches(':popover-open'))return;
+      known=new Map(projects.map(item=>[item.id,item]));status.textContent=projects.length?'':'暂无项目分组';draw();search.focus();
+    }catch(error){if(panel.matches(':popover-open'))status.textContent=describeError(error);}
+  },{signal:ctx.signal});
+  panel.addEventListener('toggle',()=>{trigger.dataset.open=String(panel.matches(':popover-open'));},{signal:ctx.signal});
+  search.oninput=draw;
+  list.onclick=async e=>{const btn=e.target.closest('[data-project]');if(btn){await choose(known.get(btn.dataset.project));if(panel.matches(':popover-open'))panel.hidePopover();}};
+  panel.querySelector('[data-project-clear]').onclick=async()=>{await choose(null);if(panel.matches(':popover-open'))panel.hidePopover();};
+  folderBtn.onclick=()=>{const id=thread().projectId;if(panel.matches(':popover-open'))panel.hidePopover();ctx.go(id?'projects/'+encodeURIComponent(id)+'/folders':'resources');};
+  panel.querySelector('[data-project-create]')?.addEventListener('click',()=>{
+    if(panel.matches(':popover-open'))panel.hidePopover();
+    openCreateGroupDialog(ctx,{async onCreated(item){known.set(item.id,item);await choose(item);},restoreFocus:()=>trigger.focus()});
+  });
   return ()=>{
     trigger.disabled=busy();
     const current=thread(),name=current.references.find(ref=>ref.kind==='project' && ref.id===current.projectId)?.name ?? known.get(current.projectId)?.name;
-    trigger.textContent=name ?? (current.projectId?'已选项目':'项目分组');
+    labelSpan.textContent=name ?? (current.projectId?'已选项目':'项目分组');
     trigger.title=name ?? '选择项目分组';
   };
 }

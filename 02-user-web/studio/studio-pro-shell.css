@@ -1,0 +1,189 @@
+/* 商务风格：顶栏、Logo、切换器、黑灰白开关、侧栏、弹层与对话框。 */
+
+/* 顶栏与侧栏：不透明的界面底色，1px 外描边，不浮起 */
+:root[data-style="pro"] :is(.titlebar, .sidebar) {
+  background: var(--pro-chrome) !important;
+  border: 0;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-style="pro"] .titlebar { border-bottom: 1px solid var(--pro-line); }
+:root[data-style="pro"] .sidebar { border-right: 1px solid var(--pro-line); }
+
+:root[data-style="pro"] :is(.titlebar, .sidebar)::after { display: none; }
+
+/* Logo：静止的单色描线 */
+:root[data-style="pro"] .brand-orb { box-shadow: none; }
+
+:root[data-style="pro"] .ai-orb-logo {
+  border-radius: var(--pro-r-card) !important;
+  box-shadow: 0 0 0 1px var(--pro-line) !important;
+}
+
+:root[data-style="pro"] :is(.mobius-flow, .mobius-ring-halo) { display: none; }
+
+/* 菜单与图标按钮：无底色，悬停时加一层浅灰 */
+:root[data-style="pro"] .icon-btn:hover {
+  background: var(--pro-hover);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="pro"] .badge-dot {
+  background: var(--pro-bad);
+  box-shadow: 0 0 0 2px var(--pro-chrome);
+}
+
+/* 「材质」按钮：顶栏里的幽灵按钮 */
+:root[data-style="pro"] .material-trigger {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-style="pro"] .material-trigger:hover {
+  background: var(--pro-hover) !important;
+  box-shadow: none !important;
+}
+
+:root[data-style="pro"] .material-trigger[aria-expanded="true"] { background: var(--pro-selected) !important; }
+
+/* 黑灰白开关：去掉四层画布。顶栏里是分段按钮，材质面板里是三块色样加选中框 */
+:root[data-style="pro"] :is(.dm-aura-canvas, .dm-floor-canvas, .dm-thumb-canvas, .dm-rim-canvas) { display: none; }
+
+:root[data-style="pro"] .dm-switch-wrap.dm-compact .dm-switch-stage { --dm-r: 9px; }
+:root[data-style="pro"] .dm-switch-wrap.dm-hero .dm-switch-stage { --dm-r: 12px; }
+
+:root[data-style="pro"] .dm-track {
+  background: var(--pro-hover);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-style="pro"] .dm-slots { z-index: 11; }
+
+:root[data-style="pro"] .dm-slot-btn {
+  opacity: 1 !important;
+  color: var(--pro-t3);
+  transition: color var(--pro-fast) var(--pro-ease);
+}
+
+:root[data-style="pro"] .dm-slot-btn[aria-checked="true"] { color: var(--pro-t1); }
+
+:root[data-style="pro"] .dm-thumb-body {
+  transform: none !important;
+  background: var(--pro-raised);
+  box-shadow: inset 0 0 0 1px var(--pro-line), var(--pro-shadow-raised);
+}
+
+:root[data-style="pro"] .dm-hero .dm-thumb-body {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--pro-t1);
+}
+
+:root[data-style="pro"] .dm-hero .dm-slot-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+:root[data-style="pro"] .dm-hero .dm-slot-btn::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  z-index: -1;
+  border-radius: 8px;
+  background: var(--pro-swatch);
+  box-shadow: inset 0 0 0 1px var(--pro-line);
+}
+
+:root[data-style="pro"] .dm-hero .dm-slot-btn[data-dm-material="black"] { --pro-swatch: #1C1C1C; color: rgba(245, 245, 245, .92); }
+:root[data-style="pro"] .dm-hero .dm-slot-btn[data-dm-material="gray"] { --pro-swatch: #3A3B3F; color: rgba(243, 243, 243, .92); }
+:root[data-style="pro"] .dm-hero .dm-slot-btn[data-dm-material="white"] { --pro-swatch: #FFFFFF; color: rgba(13, 13, 13, .92); }
+
+:root[data-style="pro"] .dm-sound-btn {
+  background: transparent;
+  border-color: var(--pro-line-strong);
+}
+
+/* 侧栏导航：当前项用浅灰底，不加描边 */
+:root[data-style="pro"] .nav-item { transition: background-color var(--pro-fast) var(--pro-ease), color var(--pro-fast) var(--pro-ease); }
+
+:root[data-style="pro"] .nav-item:hover { background: var(--pro-hover); }
+
+:root[data-style="pro"] .sidebar .nav-item.active {
+  background: var(--pro-selected);
+  border-color: transparent;
+  box-shadow: none !important;
+}
+
+:root[data-style="pro"] .nav-item.active svg { color: var(--pro-t1); }
+
+:root[data-style="pro"] .nav-pill {
+  background: transparent;
+  border-color: var(--pro-line-strong);
+}
+
+:root[data-style="pro"] .sidebar .workspace-new { box-shadow: 0 0 0 1px var(--pro-line-strong) !important; }
+
+:root[data-style="pro"] .sidebar-footer > .account-trigger {
+  border-radius: var(--pro-r-inner) !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-style="pro"] .sidebar-footer > .account-trigger:hover {
+  background: var(--pro-hover) !important;
+  box-shadow: none !important;
+}
+
+:root[data-style="pro"] .account-avatar {
+  background: var(--pro-selected);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 弹层与对话框：不透明，1px 边线加一层大而淡的投影 */
+:root[data-style="pro"] :is(dialog.ui-dialog, dialog.admin-dialog, .studio-popover, .glass-overlay) {
+  background: var(--pro-pop);
+  box-shadow: 0 0 0 1px var(--pro-line), var(--pro-shadow-pop) !important;
+}
+
+:root[data-style="pro"] :is(dialog, .ui-dialog) { color-scheme: inherit; }
+
+:root[data-style="pro"] .glass-overlay {
+  filter: none;
+  transform: none;
+  transition: opacity var(--pro-fast) var(--pro-ease), visibility var(--pro-fast);
+}
+
+:root[data-style="pro"] :is(.glass-overlay, .studio-popover)::after { display: none; }
+
+:root[data-style="pro"] :is(#themeDialog, .ui-dialog) .ui-dialog-header { background: transparent; }
+
+:root[data-style="pro"] .toast-pill { box-shadow: 0 0 0 1px var(--pro-line), var(--pro-shadow-pop); }
+
+/* 外观面板：玻璃专属的调节项在商务风格下不起作用，隐藏 */
+:root[data-style="pro"] #material-overlay :is(.mat-field, .mat-shadow, [data-native-reset]),
+:root[data-style="pro"] #themeDialog :is(.material-tuning, .studio-wallpaper-settings) {
+  display: none;
+}
+
+:root[data-style="pro"] .themeDemo {
+  --demo-bg: #121212;
+  --demo-panel: #1C1C1C;
+  --demo-line: rgba(245, 245, 245, .14);
+  --demo-edge: none;
+}
+
+:root[data-style="pro"] .themeDemo[data-chip="noir"] {
+  --demo-bg: #26272A;
+  --demo-panel: #38393D;
+  --demo-line: rgba(243, 243, 243, .16);
+}
+
+:root[data-style="pro"] .appearanceButton i {
+  background: var(--pro-raised);
+  border-color: var(--pro-line-strong);
+  box-shadow: none;
+}
+
+:root[data-style="pro"] .localState::before { background: currentColor; }

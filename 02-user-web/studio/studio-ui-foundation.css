@@ -1,0 +1,105 @@
+/* Shared text scale and readable single-layer cards across the three Studio surfaces. */
+:root, #studio {
+  --text-body: 0.875rem;
+  --text-label: 0.8125rem;
+  --text-caption: 0.75rem;
+  --caption-size: var(--text-caption);
+  --body-size: var(--text-body);
+}
+
+:root[data-style="glass"] :is(.aurora-field, #studio .aurora-field) canvas { opacity: .012; }
+:root[data-style] .aurora-field canvas[hidden] { display: none; }
+:root[data-style="glass"] :is(.native-directory .glass-card, .glass-card, .suggest-card, .commerce-stage,
+    .upload-card, .screen-card, .silver-panel, #studio .live-panel, #merchantContent .card, .adm-panel, .adm-kpi-card, .admin-entry-card) {
+  background: var(--surface-card);
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-card);
+  box-shadow: var(--elev-1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card)::before,
+:root[data-style="glass"] :is(.glass-card, #merchantContent .card, #studio .live-panel)::after {
+  content: none;
+}
+:root[data-style="glass"] .commerce-metrics {
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-1);
+  box-shadow: none;
+}
+:root[data-style="glass"] .plugin-card:is(:hover, :active) { transform: none; }
+:root[data-style="glass"] .plugin-card:hover { outline: 1px solid var(--edge-strong); }
+:root[data-style="pro"] .commerce-stage .optic-ball { visibility: hidden; }
+
+/* The material picker is a fixed black/gray/white sample, including its
+   original label contrast, raised thumb and keyboard focus colors. */
+:root[data-style="glass"] .dm-switch-wrap { --action: #2f4f6f; --ui-focus: var(--action); }
+:root[data-style="glass"][data-material="gray"] .dm-switch-wrap { --action: #7ba8d1; }
+:root[data-style="glass"]:is([data-material="black"], [data-material="dark"]) .dm-switch-wrap { --action: #73a2cc; }
+:root[data-style="glass"]#studio:not([data-material="white"]) .dm-switch-wrap { --action: var(--palette-sheen); }
+:root[data-style="glass"] .titlebar .theme-strip:has(.dm-switch-wrap) {
+  --switch-edge: rgb(255 255 255 / .58);
+  box-shadow: inset 0 1px 0 var(--switch-edge) !important;
+}
+:root[data-style="glass"][data-material="gray"] .titlebar .theme-strip { --switch-edge: rgb(230 240 255 / .16); }
+:root[data-style="glass"]:is([data-material="dark"], [data-material="black"]) .titlebar .theme-strip {
+  --switch-edge: rgb(220 232 252 / .12);
+}
+:root[data-style="pro"] .dm-switch-wrap {
+  --switch-ink: 13, 13, 13;
+  --pro-t1: rgba(var(--switch-ink), .92);
+  --pro-t3: rgba(var(--switch-ink), .60);
+  --pro-hover: rgba(var(--switch-ink), .04);
+  --pro-raised: white;
+  --pro-line: rgba(var(--switch-ink), .09);
+  --pro-line-strong: rgba(var(--switch-ink), .16);
+  --pro-shadow-raised: 0 1px 2px rgba(var(--switch-ink), .10);
+}
+:root[data-style="pro"][data-material="gray"] .dm-switch-wrap {
+  --switch-ink: 243, 243, 243;
+  --pro-t3: rgba(var(--switch-ink), .62);
+  --pro-raised: #45464a;
+  --pro-shadow-raised: 0 1px 2px rgb(0 0 0 / .28);
+}
+:root[data-style="pro"]:is([data-material="black"], [data-material="dark"]) .dm-switch-wrap {
+  --switch-ink: 245, 245, 245;
+  --pro-t3: rgba(var(--switch-ink), .56);
+  --pro-raised: #2f2f2f;
+  --pro-shadow-raised: 0 1px 2px rgb(0 0 0 / .40);
+}
+
+#studio .merchant-table td { font-size: var(--text-body); }
+#studio :is(.live-form label, .merchant-filter label) { font-size: var(--text-label); }
+.appearanceStyle {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.studio-style-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.studio-style-options button {
+  color: var(--ink);
+  min-block-size: 44px;
+  min-inline-size: 44px;
+}
+.studio-style-options button[aria-pressed="true"] {
+  background: var(--studio-selection, var(--tab));
+  border-color: var(--studio-accent, var(--accent));
+}
+:root[data-style] :is(.studio-style-options button, .dm-slot-btn):focus-visible {
+  outline: 2px solid var(--studio-accent, var(--accent));
+  outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  :is(.glass-card, .live-panel, .adm-panel, .adm-kpi-card) { outline: 1px solid currentColor; }
+}
+
+@media (forced-colors: active) {
+  .studio-style-options button[aria-pressed="true"] { border-color: Highlight; }
+  :root[data-style] .studio-style-options button:focus-visible { outline-color: Highlight; }
+}

@@ -7,9 +7,9 @@
   --body-size: var(--text-body);
 }
 
-:root[data-style="glass"] :is(.aurora-field, #studio .aurora-field) canvas { opacity: .055; }
+:root[data-style="glass"] :is(.aurora-field, #studio .aurora-field) canvas { opacity: .012; }
 :root[data-style] .aurora-field canvas[hidden] { display: none; }
-:root[data-style="glass"] :is(.native-directory .glass-card, .glass-card, .suggest-card, .commerce-stage, .commerce-copy,
+:root[data-style="glass"] :is(.native-directory .glass-card, .glass-card, .suggest-card, .commerce-stage,
     .upload-card, .screen-card, .silver-panel, #studio .live-panel, #merchantContent .card, .adm-panel, .adm-kpi-card, .admin-entry-card) {
   background: var(--surface-card);
   border: 1px solid var(--line-1);
@@ -18,21 +18,15 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card, .commerce-copy)::before,
-:root[data-style="glass"] :is(.glass-card, .commerce-copy, #merchantContent .card, #studio .live-panel)::after {
+:root[data-style="glass"] :is(.native-directory .glass-card, #studio .live-panel, .adm-panel, .adm-kpi-card)::before,
+:root[data-style="glass"] :is(.glass-card, #merchantContent .card, #studio .live-panel)::after {
   content: none;
 }
-:root[data-style="glass"] .commerce-stage .optic-ball {
-  opacity: calc(var(--orb-opacity) * .15);
-  animation: none;
-}
 :root[data-style="glass"] .commerce-metrics {
-  background: var(--surface-rail);
+  background: var(--surface-sunken);
   border: 1px solid var(--line-1);
-  box-shadow: var(--elev-1);
+  box-shadow: none;
 }
-:root[data-style="glass"] .optic-large { transform: rotate(-20deg); }
-:root[data-style="glass"] .optic-small { transform: rotate(68deg); }
 :root[data-style="glass"] .plugin-card:is(:hover, :active) { transform: none; }
 :root[data-style="glass"] .plugin-card:hover { outline: 1px solid var(--edge-strong); }
 :root[data-style="pro"] .commerce-stage .optic-ball { visibility: hidden; }

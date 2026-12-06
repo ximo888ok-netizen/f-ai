@@ -6,6 +6,7 @@ import { mountMediaPicker } from './live-agent-media-picker.js';
 import { mountAgentToolCard } from './live-agent-tool-ui.js';
 import { assetPreview } from './live-asset-preview.js';
 import { h } from './live-ui.js';
+import { studioIcon } from './studio-icons.js';
 import { renderAgentMarkdown, safeAgentRoute } from './live-agent-markdown.js';
 import { createThinking } from './live-agent-thinking.js';
 
@@ -24,15 +25,20 @@ export function paintAgentResult(node,content) {
     (content.items ?? []).map(relatedLink).join('')+(content.footer?relatedLink(content.footer):'')+'</div>';
   if(content.mode==='plan' && content.status==='complete'){
     const plan=node.querySelector('.agent-message-results');
-    plan.insertAdjacentHTML('beforeend','<button type="button" class="smallbtn" data-plan-preview>查看计划</button>');
+    plan.insertAdjacentHTML('beforeend','<div class="agent-plan-card"><div class="agent-plan-copy">'+
+      studioIcon('document')+'<div><strong>执行计划已就绪</strong><small>可打开右侧计划视图审阅或按计划执行</small></div></div>'+
+      '<button type="button" class="smallbtn" data-plan-preview>查看计划</button></div>');
     plan.querySelector('[data-plan-preview]').onclick=()=>{
-      const dialog=document.createElement('dialog');dialog.className='ui-dialog';
+      const dialog=document.createElement('dialog');dialog.className='ui-dialog agent-plan-drawer';
       dialog.setAttribute('aria-label','执行计划');
       dialog.innerHTML='<header class="ui-dialog-header"><h2>执行计划</h2><button class="plain" type="button">关闭</button></header>'+
         '<div class="ui-dialog-body agent-message-body">'+renderAgentMarkdown(content.text)+'</div>';
       node.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.querySelector('button').onclick=()=>dialog.close();dialog.showModal();
     };
   }
+  const modelTag=node.querySelector('[data-agent-model]');
+  const modelName=content.model?.model || content.model?.name;
+  if(modelTag){modelTag.textContent=modelName || '';modelTag.hidden=!modelName;}
   const cost=node.querySelector('[data-agent-cost]');
   if(cost)cost.textContent=content.credits?(content.creditPending?'本轮提交的积分额度 ':'本轮消耗 ')+content.credits+' 积分':'';
 }
@@ -46,6 +52,15 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   entry.innerHTML='<strong class="agent-author">'+(user?h(ctx.chatPreferences?.userNickname || '你'):message.role==='tool'?'操作结果':'<svg class="agent-author-orb" aria-hidden="true"></svg>'+h(ctx.chatPreferences?.assistantNickname || '工作台助手'))+(user && content.mode && content.mode!=='act'?' · '+h(modes[content.mode]):'')+'</strong>'+
     '<div class="agent-thinking-slot"></div><div class="agent-message-body"></div><div class="agent-message-results"></div>'+
     '<div class="agent-message-cards"></div>';
+  entry.querySelector('.agent-message-body').addEventListener('click',event=>{
+    const copy=event.target.closest('[data-copy-code]');
+    if(!copy)return;
+    const code=copy.closest('.agent-code-block')?.querySelector('pre code')?.textContent ?? '';
+    navigator.clipboard.writeText(code).then(()=>{
+      copy.textContent='已复制';
+      setTimeout(()=>{if(copy.isConnected)copy.textContent='复制代码';},1600);
+    }).catch(()=>ctx.notify?.('无法复制代码','error'));
+  });
   const pictures=user?content.pictures ?? []:[];
   if (user && ((content.refs ?? []).length || pictures.length)) {
     const references=document.createElement('div');
@@ -66,10 +81,11 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   if (message.role==='assistant') {
     const actions=document.createElement('div');
     actions.className='agent-message-actions';
-    actions.innerHTML='<button type="button" class="plain" data-agent-copy>复制</button>'+
-      '<button type="button" class="plain" data-agent-regenerate hidden>重新生成</button>'+
-      '<button type="button" class="plain" data-agent-resume hidden>继续接收</button><small data-agent-cost></small>';
+    actions.innerHTML='<button type="button" class="plain agent-icon-btn" data-agent-copy aria-label="复制" title="复制">'+studioIcon('copy')+'</button>'+
+      '<button type="button" class="plain agent-icon-btn" data-agent-regenerate aria-label="重新生成" title="重新生成" hidden>'+studioIcon('refresh')+'</button>'+
+      '<button type="button" class="smallbtn" data-agent-resume hidden>继续接收</button>';
     entry.append(actions);addReplyTools(ctx,actions,message,callbacks);
+    actions.insertAdjacentHTML('beforeend','<span class="agent-model-tag" data-agent-model hidden></span><small data-agent-cost></small>');
     actions.querySelector('[data-agent-copy]').addEventListener('click',()=>callbacks.copy?.(message));
     actions.querySelector('[data-agent-regenerate]').addEventListener('click',()=>callbacks.regenerate?.(message));
     const resume=actions.querySelector('[data-agent-resume]');
@@ -78,7 +94,8 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   }
   if(message.role==='tool' && ctx.chatPreferences?.chatShowChanges && content.pictures?.length){
     const files=document.createElement('details');
-    files.innerHTML='<summary>文件修改记录 · '+content.pictures.length+'</summary>'+
+    files.className='agent-file-changes';
+    files.innerHTML='<summary>文件修改记录 <span class="agent-change-count">'+content.pictures.length+'</span></summary>'+
       content.pictures.map(pic=>relatedLink({title:pic.name,route:'assets/'+encodeURIComponent(pic.id)})).join('');
     entry.append(files);
   }

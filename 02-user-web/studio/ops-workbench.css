@@ -1,0 +1,277 @@
+/* AI Operations workbench tabs (scoped under data-scene-kind="operations") */
+#studio .scene-desk[data-scene-kind="operations"] .ops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin-bottom: 12px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-toolbar > label {
+  min-width: 0;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-actions,
+#studio .scene-desk[data-scene-kind="operations"] .ops-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  font-weight: 500;
+  cursor: pointer;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kpi {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--hair);
+  background: var(--soft);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kpi strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-list {
+  display: grid;
+  gap: 10px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-card {
+  padding: 13px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--surface);
+  display: grid;
+  gap: 8px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font: 500 11px/1.4 var(--font);
+  border: 1px solid var(--hair);
+  background: var(--soft);
+  color: var(--sub);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-badge[data-tone="ok"] {
+  color: #047857;
+  background: color-mix(in srgb, #10b981 12%, transparent);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-badge[data-tone="warn"] {
+  color: #b45309;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-badge[data-tone="bad"] {
+  color: #b91c1c;
+  background: color-mix(in srgb, #ef4444 12%, transparent);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-btn-sm {
+  min-height: 30px;
+  padding: 4px 10px;
+  font: 550 12px/1.4 var(--font);
+  border-radius: 6px;
+  border: 1px solid var(--hair);
+  background: var(--pane);
+  color: var(--ink);
+  cursor: pointer;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-btn-sm.primary {
+  background: var(--tone);
+  border-color: transparent;
+  color: var(--on-tone);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-subtab {
+  min-height: 30px;
+  padding: 4px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--hair);
+  background: var(--soft);
+  color: var(--sub);
+  font: 550 12px/1.4 var(--font);
+  cursor: pointer;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-subtab[aria-pressed="true"] {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--on-tone);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-callout {
+  padding: 12px;
+  border-radius: var(--r-card, 10px);
+  border: 1px solid var(--hair);
+  background: var(--soft);
+  color: var(--ink);
+  display: grid;
+  gap: 6px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-callout strong {
+  color: var(--ink);
+  font-size: 12.5px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-callout small {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-deck-3col {
+  display: grid;
+  grid-template-columns: minmax(200px, .75fr) minmax(300px, 1.35fr) minmax(240px, .9fr);
+  gap: 12px;
+  align-items: start;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-deck-rail,
+#studio .scene-desk[data-scene-kind="operations"] .ops-deck-feed,
+#studio .scene-desk[data-scene-kind="operations"] .ops-deck-inspector {
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card, 10px);
+  padding: 12px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-fleet-item {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--pane);
+  color: var(--ink);
+  cursor: pointer;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-fleet-item[aria-pressed="true"] {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, var(--pane));
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-spark {
+  width: 100%;
+  height: 48px;
+  display: block;
+  margin: 6px 0;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kv div {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hair);
+  background: var(--pane);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kv dt {
+  font-size: 11.5px;
+  color: var(--mute);
+  margin: 0;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-kv dd {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  margin: 2px 0 0;
+  color: var(--ink);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-reviews-2col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, .85fr);
+  gap: 12px;
+  align-items: start;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-invites-3col {
+  display: grid;
+  grid-template-columns: minmax(200px, .72fr) minmax(0, 1.45fr) minmax(250px, .85fr);
+  gap: 12px;
+  align-items: start;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-step {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hair);
+  background: var(--pane);
+  color: var(--mute);
+  font-size: 12px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-step[aria-current="step"] {
+  background: var(--tone);
+  border-color: var(--tone);
+  color: var(--on-tone);
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-account-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 12.5px;
+}
+#studio .scene-desk[data-scene-kind="operations"] .ops-split-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+@media (max-width: 1120px) {
+  #studio .scene-desk[data-scene-kind="operations"] .ops-deck-3col,
+  #studio .scene-desk[data-scene-kind="operations"] .ops-reviews-2col,
+  #studio .scene-desk[data-scene-kind="operations"] .ops-invites-3col,
+  #studio .scene-desk[data-scene-kind="operations"] .ops-split-2 {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) {
+  #studio .scene-desk[data-scene-kind="operations"] .ops-grid-2,
+  #studio .scene-desk[data-scene-kind="operations"] .ops-kpis {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  #studio .scene-desk[data-scene-kind="operations"] .ops-toolbar {
+    align-items: center;
+  }
+  #studio .scene-desk[data-scene-kind="operations"] .ops-toolbar > label:not(.ops-check) {
+    flex: 1 1 100%;
+  }
+  #studio .scene-desk[data-scene-kind="operations"] .ops-toolbar > .ops-check {
+    min-height: 36px;
+  }
+  #studio .scene-desk[data-scene-kind="operations"] .ops-toolbar > button.primary {
+    margin-inline-start: auto;
+  }
+}

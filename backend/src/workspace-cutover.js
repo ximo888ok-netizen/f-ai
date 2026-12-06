@@ -24,11 +24,16 @@ const segments = [
   ['copywriting_drafts'],
   ['agency_partners'], ['agency_rates'], ['agency_receipts'], ['agency_reversals'],
   ['sms_messages'],
+  ['cs_shops'], ['cs_conversations'], ['cs_messages'],
+  ['cs_sync_state', related('shop_id', 'cs_shops')], ['cs_sync_gaps', related('shop_id', 'cs_shops')],
+  ['cs_rules'], ['cs_risk_logs'], ['cs_tickets'], ['cs_agent_memories'], ['cs_knowledge'],
+  ['ops_reviews'], ['ops_invites'], ['ops_optimization_history'],
+  ['ops_enroll_records'], ['ops_review_schedules'], ['ops_invite_templates'], ['ops_invite_blacklist'], ['ops_kol_darens'],
 ].map(([table, filter = byWorkspace]) => ({table,filter}));
 const identityTables = ['migrations','workspaces','accounts','memberships','sessions','invitations',
   'workspace_database_routes','workspace_identity_events','dedicated_database_identity','auth_captchas','auth_contact_codes'];
 const expectedTables = [...segments.map(({table})=>table),...identityTables].sort();
-const sequences = ['ledger','task_events','notifications','service_messages'];
+const sequences = ['ledger','task_events','notifications','service_messages','cs_messages','cs_sync_gaps','cs_risk_logs','cs_tickets','cs_agent_memories'];
 
 async function compatible(db, names) {
   const tables = await rows(db,`SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema()

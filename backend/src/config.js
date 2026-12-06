@@ -38,6 +38,14 @@ export function config(env = process.env) {
     }
   }
   if (env.MODEL_PROVIDERS_FILE && env.MODEL_PROVIDERS_JSON) throw new Error('Choose one model configuration source');
+  const serviceRole = env.FAI_SERVICE_ROLE || 'all';
+  if (!['all', 'user-api', 'admin-api'].includes(serviceRole)) {
+    throw new Error('FAI_SERVICE_ROLE must be all, user-api, or admin-api');
+  }
+  const serveStudio = env.FAI_SERVE_STUDIO || (serviceRole === 'all' ? 'all' : 'none');
+  if (!['all', 'user', 'admin', 'none'].includes(serveStudio)) {
+    throw new Error('FAI_SERVE_STUDIO must be all, user, admin, or none');
+  }
   const models = modelDefinitions(env);
   const capabilities = list(env.GATEWAY_CAPABILITIES);
   if (capabilities.some(id => catalog.get(id)?.execution !== 'gateway')) {
@@ -45,6 +53,7 @@ export function config(env = process.env) {
   }
   return {
     port, host: env.HOST || '127.0.0.1', databaseUrl: env.DATABASE_URL, origins,
+    serviceRole, serveStudio,
     models, videoArchiveOrigins, trustProxy, workerConcurrency, publicOpenApi: env.PUBLIC_OPENAPI === 'true', dedicatedDatabases: loadDedicatedDatabases(env),
     gateway: { url: env.GATEWAY_URL, token: env.GATEWAY_TOKEN, capabilities },
     shops: loadShops(env.SHOP_BINDINGS_JSON),

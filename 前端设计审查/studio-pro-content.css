@@ -105,7 +105,7 @@
   border-radius: var(--pro-r-composer) !important;
 }
 
-:root[data-style="pro"] .suggest-card { border-radius: var(--pro-r-card) !important; }
+:root[data-style="pro"] .suggest-card { border-radius: 12px !important; }
 
 /* 业务场景页：场景色统一为中性色，去掉头图光斑与点阵 */
 :root[data-style="pro"] :is(.scene-desk, [data-scene-kind]):is(*, #pro-boost#pro-boost) {

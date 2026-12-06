@@ -9,16 +9,16 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-width: 0;
-  max-block-size: clamp(390px, calc(100dvh - 12rem), 860px);
+  max-block-size: clamp(440px, calc(100dvh - 9.4rem), 900px);
 }
 
 .quick-image-config {
   display: grid;
   align-content: start;
-  gap: var(--space-4);
+  gap: 12px;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--panel-padding);
+  padding: 16px 18px 20px;
 }
 
 .quick-image-config fieldset {
@@ -116,7 +116,7 @@
 .quick-photos span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-photos button { min-width: 28px; cursor: pointer; }
 
-.quick-image-footer { padding: 10px var(--panel-padding); border-block-start: 1px solid var(--line); }
+.quick-image-footer { padding: 12px var(--panel-padding); border-block-start: 1px solid var(--line-1); background: var(--surface-card); border-radius: 0 0 var(--r-card) var(--r-card); }
 .quick-image-footer .live-row { display: flex; justify-content: space-between; gap: 5px; margin: 0; }
 .quick-model-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
 .quick-model-row label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; margin: 0; }

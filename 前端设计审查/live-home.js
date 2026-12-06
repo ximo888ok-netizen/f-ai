@@ -29,7 +29,7 @@ function recentDrafts(drafts) {
   if (!drafts.length) {
     return panel('商品草稿', '<div class="live-resume"><div class="live-resume-copy">' +
       notice('还没有保存的商品草稿。') + link('新建商品草稿', 'drafts/new') +
-      '</div><div class="live-draft-photo" data-empty-display aria-hidden="true"></div></div>');
+      '</div></div>');
   }
   const [latest, ...others] = drafts;
   return panel('继续编辑', '<div class="live-resume"><div class="live-resume-copy"><h3>' + h(latest.title) + '</h3>' +
@@ -114,10 +114,7 @@ export async function dashboard(ctx) {
   if (!operations) return;
   bindOnboarding(ctx);
 
-  if (!drafts.items.length) {
-    mountDisplay(document.querySelector('[data-empty-display]'), ctx.signal);
-    return;
-  }
+  if (!drafts.items.length) return;
   const holder = document.querySelector('[data-draft-photo]');
   try {
     const draft = await ctx.api('/v1/studio/pinduoduo-drafts/' + path(drafts.items[0].id));

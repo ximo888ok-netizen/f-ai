@@ -1,0 +1,197 @@
+import { projects } from './live-project-management.js';
+import { workbenchLabels } from './studio-nav-labels.js';
+import { downloadAsset, uploadMedia } from './live-files.js';
+export { uploadMedia } from './live-files.js';
+import { confirmDialog } from './live-ui.js';
+import { assetDetails, searchable } from './live-record-tools.js';
+import { knowledgeCenter } from './knowledge-center.js';
+import { manageKnowledgeBase } from './knowledge-management.js';
+import { createBaseForm } from './knowledge-forms.js';
+import { settings } from './live-settings.js';
+import { categoryDocs, categoryPage, knowledgeDocument, webSearch } from './live-knowledge-tools.js';
+
+import { action, date, field, form, grid, h, heading, input, item, link, list, notice, panel, path, result, select, textarea, toast, uid } from './live.js';
+import { rightsActions } from './live-rights.js';
+
+const body = data => Object.fromEntries(data);
+const post = (ctx, endpoint, fields) => ctx.api(endpoint, { method: 'POST', body: fields });
+const memberOptions = members => members.map(member => [member.id, member.displayName + ' · ' + member.email]);
+const pickMember = members => field('成员', select('memberId', memberOptions(members), undefined, 'required'));
+
+async function members(ctx) {
+  return ctx.enterprise && ctx.manager ? await ctx.all('/v1/members?state=active') : [];
+}
+
+function deleteButton(ctx, attr, endpoint, warning) {
+  ctx.click(attr, async id => {
+    if (!await confirmDialog('确认操作', warning)) return;
+    await ctx.api(endpoint(id), { method: 'DELETE' });
+    ctx.reload();
+  });
+}
+
+async function team(ctx) {
+  const token = /^[A-Za-z0-9_-]{43}$/.test(ctx.args[0] ?? '') ? ctx.args[0] : '';
+  ctx.html(heading(workbenchLabels.team, '使用由企业管理员生成的一次性邀请码加入工作区。') +
+    panel('接受企业邀请', form('accept', field('一次性邀请码',
+      input('token', 'required minlength="43" maxlength="43" autocomplete="off" value="' + h(token) + '"')), '接受邀请')));
+  ctx.submit('accept', async data => ctx.acceptInvitation(await ctx.api('/v1/invitations/accept', {
+    method: 'POST', tenant: false, body: { token: data.get('token').trim() },
+  })));
+}
+
+async function resources(ctx) {
+  const [id, documentId] = ctx.args;
+  if (id === 'directory') {
+    const {resourceDirectory} = await import('./resource-directory.js');
+    if (ctx.active()) return resourceDirectory(ctx);
+    return;
+  }
+  const basesPath = '/v1/knowledge/bases';
+  if (id === 'web') return webSearch(ctx);
+  if (id === 'memory') { await memory(ctx, documentId === 'enterprise' && ctx.enterprise ? 'enterprise' : 'personal'); return; }
+  if (!id || id === 'space' || (id !== 'manage' && !documentId)) return knowledgeCenter(ctx);
+  if (id === 'manage') {
+    const bases = await ctx.all(basesPath);
+    ctx.html(heading('知识库管理') + link('返回知识库中心', 'resources') + '<div class="live-row">' + link('个人记忆', 'resources/memory/personal') + link('联网检索', 'resources/web') +
+      (ctx.enterprise ? link('企业记忆', 'resources/memory/enterprise') : '') + '</div>' +
+      grid(panel('知识库', list(bases, base => item(base.name, date(base.createdAt), link('打开知识库', 'resources/' + base.id + '/manage'))) +
+        (ctx.manager ? createBaseForm() : '')),
+      panel('检索文档', form('search', field('关键词', input('query', 'required maxlength="160"')) +
+        (bases.length ? field('限定知识库', select('baseId', [['', '全部已授权库'], ...bases.map(base => [base.id, base.name])], ctx.args[2])) : ''), '检索') +
+        '<div id="search-results"></div>')));
+    ctx.submit('new-base', async data => ctx.go('resources/' + (await post(ctx, basesPath, body(data))).id + '/manage'));
+    ctx.submit('search', async data => {
+      const baseId = data.get('baseId');
+      const hits = await post(ctx, '/v1/knowledge/search', { query: data.get('query'), ...(baseId ? { baseIds: [baseId] } : {}) });
+      if (ctx.active()) document.querySelector('#search-results').innerHTML = list(hits.items, hit => item(hit.name + ' · ' + hit.baseName,
+        hit.snippet, link('查看文档', 'resources/' + hit.baseId + '/' + hit.documentId)), '未找到匹配文档。');
+    });
+    if (documentId === 'search') document.querySelector('[data-form="search"] input')?.focus();
+    return;
+  }
+  if (documentId === 'categories') return categoryPage(ctx, id);
+  if (documentId === 'category') return categoryDocs(ctx, id, ctx.args[2]);
+  if (documentId !== 'manage') return knowledgeDocument(ctx, id, documentId);
+  return manageKnowledgeBase(ctx, id);
+}
+
+async function memory(ctx, scope) {
+  const entries = await ctx.all('/v1/memory?scope=' + scope);
+  const editable = scope === 'personal' || ctx.manager;
+  ctx.html(heading(scope === 'enterprise' ? '企业记忆' : '个人记忆') +
+    (editable ? panel('新建记忆', form('memory', field('内容', textarea('content', 'required maxlength="10000"')), '保存记忆')) : '') +
+    panel('记忆记录', list(entries, entry => item(date(entry.createdAt), entry.content,
+      editable ? action('删除', 'delete-memory', entry.id) : ''))) + link('返回知识库', 'resources'));
+  ctx.submit('memory', async data => { await post(ctx, '/v1/memory', { scope, ...body(data) }); ctx.reload(); });
+  deleteButton(ctx, 'delete-memory', id => '/v1/memory/' + path(id), '删除该记忆？');
+}
+
+async function assets(ctx) {
+  const [id, pageNumber, encodedQuery] = ctx.args;
+  if (id && id !== 'page') return assetDetails(ctx, id);
+  const page = /^\d{1,5}$/.test(pageNumber ?? '') ? Math.min(Number(pageNumber), 25000) : 0;
+  const pageSize = 40;
+  let query = '';
+  try { query = decodeURIComponent(encodedQuery ?? '').slice(0, 160); } catch { /* Invalid hash. */ }
+  const queryParams = new URLSearchParams({limit: String(pageSize + 1), offset: String(page * pageSize)});
+  if (query) queryParams.set('query', query);
+  const pageRoute = (number, search = query) => 'assets/page/' + number + (search ? '/' + path(search) : '');
+  const [result, cloud, video] = await Promise.all([
+    ctx.api('/v1/assets?' + queryParams),
+    ctx.api('/v1/cloud-assets/status'), ctx.api('/v1/video-export/status'),
+  ]);
+  const files = result.items.slice(0, pageSize);
+  const pagination = '<div class="live-row">' +
+    (page ? link('上一页', pageRoute(page - 1)) : '') +
+    (page < 25000 && result.items.length > pageSize ? link('下一页', pageRoute(page + 1)) : '') + '</div>';
+  ctx.html(heading('工作区素材') + '<div class="live-row">'+link('返回AI资产','library')+link('图片与视频处理','media')+
+    link('网盘备份','cloud-assets')+'</div>' + grid(panel('上传素材', form('upload',
+    field('文件', input('file', 'type="file" required accept=".png,.jpg,.jpeg,.mp3,.mp4,.m4a,.webm,.psd"')) +
+    field('素材来源', input('source', 'required maxlength="200"')) + field('使用用途', input('purpose', 'required maxlength="200"')) +
+    field('授权凭证编号（选填）', input('consentReference', 'maxlength="200"')) +
+    field('授权截止时间（与凭证同时填写）', input('consentExpiresAt', 'type="datetime-local"')), '上传至工作区')),
+    panel('我的素材', form('asset-search', field('素材名称或类型',
+      input('query', 'type="search" maxlength="160" value="' + h(query) + '"')), '搜索') + list(files, file => item(file.name,
+      file.mediaType + ' · ' + Math.ceil(file.sizeBytes / 1024) + ' KiB' + (file.consentExpiresAt ? ' · 授权至 ' + date(file.consentExpiresAt) : ''),
+      '<div class="live-row">'+link('文件详情','assets/'+path(file.id))+action('下载', 'download', file.id) +
+      (cloud.available ? action('备份到网盘','cloud-backup',file.id) : '') +
+      (['image/png','image/jpeg'].includes(file.mediaType)?link('处理图片','media/images/new/'+file.id):'') +
+      (video.available && file.mediaType==='video/mp4' ? link('视频导出','media/video/'+file.id) +
+        action('导出带 AI 标识视频','mark-video',file.id) : '') +
+      link('提交权利通知','rights/new/'+file.id)+action('删除', 'delete-asset', file.id)+'</div>')) + pagination)));
+  ctx.submit('asset-search', data => ctx.go(pageRoute(0, data.get('query').trim())));
+  ctx.submit('upload', async data => { await uploadMedia(ctx, data); ctx.reload(); });
+  ctx.click('download', id => downloadAsset(ctx, id, files.find(file => file.id === id).name));
+  ctx.click('mark-video',async id=>{
+    const file=files.find(asset=>asset.id===id);
+    if (!await confirmDialog('确认操作', '确认「'+file.name+'」是 AI 生成的视频，并导出一份带标识的 MP4？')) return;
+    toast('正在导出视频，短片可能需要数秒。');
+    await downloadAsset(ctx,id,file.name.replace(/\.mp4$/i,'')+'-AI.mp4','video-export',
+      {method:'POST',body:{aiGenerated:true}});
+  });
+  ctx.click('cloud-backup',async id=>{
+    const file=files.find(asset=>asset.id===id);
+    if (!await confirmDialog('确认操作', '将「'+file.name+'」复制到此工作区的自有网盘？')) return;
+    await ctx.api('/v1/cloud-assets/'+path(id),{method:'PUT',body:{confirmed:true}});
+    toast('已备份并核对文件');
+    ctx.go('cloud-assets');
+  });
+  deleteButton(ctx, 'delete-asset', id => '/v1/assets/' + path(id), '从工作区删除这项素材？');
+}
+
+const operations = { credit:'入账', reserve:'预占', release:'释放', settle:'消费', transfer_out:'分配转出', transfer_in:'分配转入' };
+async function account(ctx) {
+  const [wallet, ledger, roster, spending] = await Promise.all([ctx.api('/v1/credits/wallet'), ctx.all('/v1/credits/ledger'), members(ctx), ctx.api('/v1/credits/limit')]);
+  const recipients = roster.filter(member => member.id !== ctx.account.id);
+  const testing = wallet.localTestFunding === true;
+  ctx.html('<section class="fuel-page">' + heading(workbenchLabels.account, '查看余额、任务消费和积分流水。') +
+    '<div class="fuel-summary"><section><h2>可用积分</h2><p class="fuel-balance" data-fuel-balance>' +
+    h(wallet.available.toLocaleString('zh-CN')) + '</p><dl class="fuel-numbers">' +
+    '<div><dt>总额</dt><dd>' + h(wallet.balance) + '</dd></div><div><dt>预占</dt><dd>' + h(wallet.reserved) + '</dd></div>' +
+    '<div><dt>累计消费</dt><dd>' + h(spending.spent) + '</dd></div><div><dt>额度上限</dt><dd>' + h(spending.limit ?? '不限') + '</dd></div></dl></section>' +
+    '<section class="fuel-controls"><h2>' + (testing ? '给自己加测试积分' : '当前账号') + '</h2>' +
+    (testing ? form('test-credit', field('积分数量', input('amount', 'type="number" min="1" max="100000" step="1" value="100" required')), '增加积分') :
+      notice('当前部署未配置在线充值。')) +
+    '<div class="fuel-account"><span>' + h(ctx.account.displayName) + '</span>' + action('退出登录', 'logout') + '</div></section></div>' +
+    (recipients.length ? '<section class="fuel-ledger"><h2>分配积分</h2>' + form('allocate', pickMember(recipients) +
+      field('积分数量', input('amount', 'type="number" min="1" max="1000000" required')), '确认分配') + '</section>' : '') +
+    '<section class="fuel-ledger"><h2>积分流水</h2>' + list(ledger, entry => item(
+      (entry.operation === 'credit' && entry.reference.startsWith('desktop-test:') ? '本机测试入账' : operations[entry.operation] ?? entry.operation) +
+      ' · ' + entry.amount, date(entry.createdAt))) + '</section></section>');
+  ctx.click('logout', ctx.logout);
+  let pendingTestCredit;
+  ctx.submit('test-credit', async data => {
+    const amount = Number(data.get('amount'));
+    if (!pendingTestCredit || pendingTestCredit.amount !== amount) pendingTestCredit = { amount, reference: uid() };
+    await post(ctx, '/v1/credits/test-funding', pendingTestCredit);
+    pendingTestCredit = null;
+    toast('已增加 ' + amount + ' 测试积分。');
+    ctx.reload();
+  });
+  let previous;
+  ctx.submit('allocate', async data => {
+    const values = { memberId: data.get('memberId'), amount: Number(data.get('amount')) };
+    if (!previous || previous.memberId !== values.memberId || previous.amount !== values.amount) previous = { ...values, reference: uid() };
+    await post(ctx, '/v1/credits/allocate', previous);
+    ctx.reload();
+  });
+}
+
+async function inbox(ctx) {
+  const [summary, messages] = await Promise.all([ctx.api('/v1/notifications?limit=1'), ctx.all('/v1/notifications')]);
+  const types = { 'task.succeeded':'任务成功', 'task.failed':'任务失败', 'task.cancelled':'任务取消',
+    'member.joined':'已加入企业工作区', 'member.role-changed':'工作区角色已变更', 'member.state-changed':'成员状态已变更',
+    ...Object.fromEntries(Object.entries(rightsActions).map(([key,label])=>['rights.'+key,label])),
+  };
+  ctx.html(heading('消息中心', summary.unread + ' 条未读') + link('全部通知','inbox') + link('仅看未读','inbox/unread') +
+    panel('通知', (summary.unread ? action('全部标为已读', 'read-all') : '') + searchable('搜索消息类型或时间',list(ctx.args[0]==='unread'?messages.filter(m=>!m.readAt):messages, message => item(types[message.type] ?? message.type,
+      date(message.createdAt) + (message.readAt ? ' · 已读' : ' · 未读'),
+      (message.data.taskId ? link('查看任务', 'tasks/' + message.data.taskId) : '') +
+      (message.data.noticeId?link('查看案件','rights/'+message.data.noticeId):'') +
+      (message.readAt ? '' : action('标为已读', 'read-id', message.id)))))));
+  ctx.click('read-all', async () => { await post(ctx, '/v1/notifications/read-all'); ctx.reload(); });
+  ctx.click('read-id', async id => { await post(ctx, '/v1/notifications/' + path(id) + '/read'); ctx.reload(); });
+}
+
+export const workspacePages = { projects, team, resources, assets, account, inbox, settings };

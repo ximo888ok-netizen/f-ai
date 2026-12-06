@@ -50,8 +50,27 @@ export async function agentHome(ctx) {
     reportError(error) { status.textContent = describeError(error); },
   });
 
+  function syncAssistantWelcome() {
+    if(!assistant)return;
+    const empty=thread.messages.length===0 && !running;
+    let welcome=log.querySelector('[data-assistant-empty]');
+    if(empty && !welcome){
+      welcome=document.createElement('div');
+      welcome.className='assistant-welcome';
+      welcome.dataset.assistantEmpty='true';
+      welcome.innerHTML='<div class="ai-orb-logo" aria-hidden="true"><svg class="mobius-svg-root" viewBox="0 0 120 120"><use href="#studio-orb-mark"/></svg></div>'+
+        '<strong class="assistant-welcome-title">你好，我是工作区助理</strong><p>可直接查看可用积分、最近任务或工作区商品，也可从右上角随时切回普通对话。</p>'+
+        '<div class="assistant-welcome-prompts">'+
+        '<button type="button" class="smallbtn" data-prompt="查看我的可用积分">查看可用积分</button>'+
+        '<button type="button" class="smallbtn" data-prompt="查看最近任务">查看最近任务</button>'+
+        '<button type="button" class="smallbtn" data-prompt="查看我的商品">查看我的商品</button></div>';
+      log.append(welcome);
+    }else if(!empty && welcome)welcome.remove();
+  }
+
   function sync() {
     syncControls(thread,entries,busy,running,controls);
+    syncAssistantWelcome();
     ui.sync(Boolean(thread.messages.length),busy && !running);syncHistory();
   }
   function stopTurn(){running?.controller.abort(new DOMException('Stopped','AbortError'));sync();}
