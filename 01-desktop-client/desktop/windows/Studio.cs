@@ -9,9 +9,6 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.3.7.0")]
-
 internal static class Program
 {
     internal static readonly string UserDirectory = Path.Combine(

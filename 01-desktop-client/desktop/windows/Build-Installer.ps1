@@ -150,6 +150,15 @@ Copy-Item -LiteralPath (Join-Path $WebViewSdk 'runtimes/win-x64/native/WebView2L
 Copy-Item -LiteralPath (Join-Path $WebViewSdk 'LICENSE.txt') -Destination (Join-Path $licenses 'WebView2.txt')
 Copy-Item -LiteralPath (Join-Path $WebViewSdk 'NOTICE.txt') -Destination (Join-Path $licenses 'WebView2-notice.txt')
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | ConvertFrom-Json).version
+if ($version -cnotmatch '^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$') {
+    throw 'The Windows update channel requires a three-part package version.'
+}
+$versionSource = Join-Path $build 'DesktopReleaseVersion.cs'
+@"
+[assembly: System.Reflection.AssemblyVersion("$version.0")]
+[assembly: System.Reflection.AssemblyFileVersion("$version.0")]
+"@ | Set-Content -Encoding utf8 -LiteralPath $versionSource
 $launcher = Join-Path $payload 'F-AI Studio.exe'
 $appIcon = Join-Path $PSScriptRoot 'Studio.ico'
 $references = @(
@@ -163,13 +172,12 @@ $references += '/define:FAI_USER_DESKTOP'
 $sources = @('Studio.cs','DesktopPreferences.cs','DesktopTaskFolders.cs','DesktopBrowserRelay.cs','DesktopStartup.cs',
     'DesktopPanelBrowser.cs','DesktopPanelProject.cs','DesktopPanelTerminal.cs','DesktopPseudoConsole.cs',
     'DesktopChrome.cs','DesktopTerminalToken.cs','DesktopUpdates.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
-& $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references @sources
+& $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references @sources $versionSource
 if ($LASTEXITCODE) { throw 'Desktop launcher compilation failed' }
 $updateHelper = Join-Path $build 'ApplyUpdate.exe'
 & $csc /nologo /codepage:65001 /optimize+ /target:exe /platform:x64 "/out:$updateHelper" (Join-Path $PSScriptRoot 'ApplyUpdate.cs')
 if ($LASTEXITCODE) { throw 'Update installer helper compilation failed' }
 
-$version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | ConvertFrom-Json).version
 if ([Reflection.AssemblyName]::GetAssemblyName($launcher).Version.ToString(3) -ne $version) {
     throw 'The desktop executable and backend package must have matching release versions.'
 }
