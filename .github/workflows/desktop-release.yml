@@ -9,6 +9,10 @@ on:
         description: Publish a prerelease from this desktop release branch after verification
         type: boolean
         default: false
+      cloud_web_url:
+        description: Default cloud workbench URL bundled into desktop-config.json (empty for local mode)
+        type: string
+        default: 'http://8.163.120.167/studio'
 permissions:
   contents: read
 jobs:
@@ -66,7 +70,21 @@ jobs:
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
           if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
           $buildScript = './01-desktop-client/desktop/windows/Build-Installer.ps1'
-          & $buildScript -NodeDirectory "$dir/node-v24.16.0-win-x64" -WebViewSdk "$dir/Microsoft.Web.WebView2.1.0.2903.40" -MediaDirectory $media.Directory -MediaSource $media.Source -MakeNsis $nsis -BuildDirectory "$dir/stage" -OutputFile "$dir/dist/F-AI-Studio-Setup-x64.exe"
+          $cloudUrl = '${{ inputs.cloud_web_url }}'
+          if ([string]::IsNullOrWhiteSpace($cloudUrl) -and $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') {
+            $cloudUrl = 'http://8.163.120.167/studio'
+          }
+          $buildArgs = @{
+            NodeDirectory = "$dir/node-v24.16.0-win-x64"
+            WebViewSdk = "$dir/Microsoft.Web.WebView2.1.0.2903.40"
+            MediaDirectory = $media.Directory
+            MediaSource = $media.Source
+            MakeNsis = $nsis
+            BuildDirectory = "$dir/stage"
+            OutputFile = "$dir/dist/F-AI-Studio-Setup-x64.exe"
+          }
+          if (![string]::IsNullOrWhiteSpace($cloudUrl)) { $buildArgs.CloudWebUrl = $cloudUrl }
+          & $buildScript @buildArgs
       - uses: actions/upload-artifact@v6
         with:
           name: windows-installer

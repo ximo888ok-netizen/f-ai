@@ -7,7 +7,8 @@ param(
     [Parameter(Mandatory)][uri]$MediaSource,
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$BuildDirectory,
-    [Parameter(Mandatory)][string]$OutputFile
+    [Parameter(Mandatory)][string]$OutputFile,
+    [string]$CloudWebUrl = ''
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -52,6 +53,15 @@ foreach ($folder in @('src','migrations','integrations')) {
 }
 $cfgExample = Join-Path $PSScriptRoot 'desktop-config.example.json'
 if (Test-Path -LiteralPath $cfgExample) { Copy-Item -LiteralPath $cfgExample -Destination (Join-Path $payload 'desktop-config.example.json') }
+if (![string]::IsNullOrWhiteSpace($CloudWebUrl)) {
+    $cloudUri = [uri]$CloudWebUrl
+    if ($cloudUri.Scheme -notin @('https','http')) { throw 'CloudWebUrl must be an http or https URL.' }
+    $desktopCfgJson = ([ordered]@{
+        mode = 'remote'
+        webUrl = $CloudWebUrl.Trim()
+    } | ConvertTo-Json -Depth 4) + "`n"
+    [IO.File]::WriteAllText((Join-Path $payload 'desktop-config.json'), $desktopCfgJson, [Text.UTF8Encoding]::new($false))
+}
 
 # The versioned help endpoint reads this guide from the source directory.
 $help = New-Item -ItemType Directory -Force -Path (Join-Path $target 'src/help')
@@ -169,6 +179,7 @@ $version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | 
     builtAtUtc = [DateTimeOffset]::UtcNow.ToString('o')
     nodeVersion = (& $node --version)
     ffmpegRelease = $MediaSource.AbsoluteUri
+    cloudWebUrl = if ([string]::IsNullOrWhiteSpace($CloudWebUrl)) { $null } else { $CloudWebUrl.Trim() }
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $payload 'build-info.json') -Encoding utf8
 
 # Uninstall the exact packaged files and empty directories, preserving the local workspace.

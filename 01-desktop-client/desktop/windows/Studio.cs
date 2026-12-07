@@ -94,6 +94,7 @@ internal sealed partial class StudioWindow : Form
     private static DesktopConfig LoadDesktopConfig()
     {
         var cfg = new DesktopConfig();
+        if (Environment.GetEnvironmentVariable("FAI_DESKTOP_FORCE_LOCAL") == "1") return cfg;
         foreach (string path in new[] { Path.Combine(Program.State, "desktop-config.json"), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-config.json") })
         {
             if (!File.Exists(path)) continue;
@@ -230,8 +231,9 @@ internal sealed partial class StudioWindow : Form
             {
                 Uri candidate;
                 if (!Uri.TryCreate(desktopConfig.WebUrl, UriKind.Absolute, out candidate) ||
-                    (candidate.Scheme != Uri.UriSchemeHttps && !(candidate.Scheme == Uri.UriSchemeHttp && candidate.IsLoopback)))
-                    throw new InvalidOperationException("remote webUrl 必须使用 HTTPS 或本机回环 HTTP。");
+                    (candidate.Scheme != Uri.UriSchemeHttps && !(candidate.Scheme == Uri.UriSchemeHttp &&
+                        (candidate.IsLoopback || string.Equals(candidate.Host, "8.163.120.167", StringComparison.OrdinalIgnoreCase)))))
+                    throw new InvalidOperationException("remote webUrl 必须使用 HTTPS、受信任云端地址或本机回环 HTTP。");
                 remoteOrigin = candidate;
                 await InitializeBrowser();
             }
@@ -262,7 +264,7 @@ internal sealed partial class StudioWindow : Form
                     status.Visible = false;
                 }
                 else if (status.Visible && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
-                    ShowFailure("工作台页面加载失败。");
+                    ShowFailure(remoteMode ? "无法连接到云端工作台，请检查网络连接后重试。" : "工作台页面加载失败。");
             };
             RecordTiming("navigate");
             status.LoadPage();
@@ -341,7 +343,8 @@ internal sealed partial class StudioWindow : Form
     {
         e.Handled = true;
         Uri url;
-        if (!e.IsUserInitiated || !Uri.TryCreate(e.Uri, UriKind.Absolute, out url) || url.Scheme != Uri.UriSchemeHttps)
+        if (!e.IsUserInitiated || !Uri.TryCreate(e.Uri, UriKind.Absolute, out url) ||
+            (url.Scheme != Uri.UriSchemeHttps && !(remoteOrigin != null && IsLocal(url))))
             return;
         try {
             if (ReadFlag("confirmLinks", false) && MessageBox.Show(this, url.AbsoluteUri, "使用默认浏览器打开链接？",

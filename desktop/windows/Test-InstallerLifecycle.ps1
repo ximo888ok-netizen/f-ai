@@ -1,4 +1,4 @@
-#requires -Version 7.0
+﻿#requires -Version 7.0
 # This test owns the current user's install, shortcuts, registry entry and WebView2 profile.
 # Run only on the fresh GitHub-hosted runner in desktop-release.yml.
 $ErrorActionPreference = 'Stop'
@@ -15,6 +15,8 @@ $shortcuts = foreach ($folder in 'Programs','DesktopDirectory') {
     Join-Path ([Environment]::GetFolderPath($folder)) 'F-AI Studio.lnk'
 }
 $origin = 'http://127.0.0.1:18261'
+$script:isRemoteMode = $false
+$script:remoteOrigin = $null
 $timings = Join-Path $state 'desktop-startup.log'
 $report = [ordered]@{
     sourceCommit = $env:GITHUB_SHA
@@ -66,17 +68,25 @@ function Open-Studio($launchNumber) {
         (Test-Path -LiteralPath $timings) -and @(Select-String -LiteralPath $timings -Pattern '^view-ready=\d+$').Count -eq $launchNumber
     }
     $phases = @(Get-Content -LiteralPath $timings)
-    foreach ($milestone in 'backend-ready','webview-ready','navigate','view-ready') {
+    $expectedMilestones = if ($script:isRemoteMode) { @('webview-ready','navigate','view-ready') } else { @('backend-ready','webview-ready','navigate','view-ready') }
+    foreach ($milestone in $expectedMilestones) {
         if (@($phases -match "^$milestone=\d+$").Count -ne $launchNumber) { throw "Missing native timing: $milestone" }
     }
-    $listener = @(Get-NetTCPConnection -LocalPort 18261 -State Listen)
-    if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Unexpected studio listener.' }
-    $node = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener[0].OwningProcess)"
-    if ($node.ParentProcessId -ne $studio.Id -or $node.ExecutablePath -ne [IO.Path]::GetFullPath((Join-Path $install 'app/node.exe'))) {
-        throw 'The HTTP listener is not the installed native launcher child.'
-    }
-    if ((Invoke-RestMethod "$origin/health").status -ne 'ok' -or (Invoke-RestMethod "$origin/ready").status -ne 'ready') {
-        throw 'The native backend failed its liveness or database readiness check.'
+    if ($script:isRemoteMode) {
+        if (Has-Listener) { throw 'Remote desktop mode unexpectedly started a local 18261 listener.' }
+        if ((Invoke-RestMethod "$($script:remoteOrigin)/health").status -ne 'ok' -or (Invoke-RestMethod "$($script:remoteOrigin)/ready").status -ne 'ready') {
+            throw 'The remote cloud backend failed its liveness or database readiness check.'
+        }
+    } else {
+        $listener = @(Get-NetTCPConnection -LocalPort 18261 -State Listen)
+        if ($listener.Count -ne 1 -or $listener[0].LocalAddress -ne '127.0.0.1') { throw 'Unexpected studio listener.' }
+        $node = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener[0].OwningProcess)"
+        if ($node.ParentProcessId -ne $studio.Id -or $node.ExecutablePath -ne [IO.Path]::GetFullPath((Join-Path $install 'app/node.exe'))) {
+            throw 'The HTTP listener is not the installed native launcher child.'
+        }
+        if ((Invoke-RestMethod "$origin/health").status -ne 'ok' -or (Invoke-RestMethod "$origin/ready").status -ne 'ready') {
+            throw 'The native backend failed its liveness or database readiness check.'
+        }
     }
 }
 function Close-Studio {
@@ -86,7 +96,9 @@ function Close-Studio {
     }
     $studio.Dispose()
     $script:studio = $null
-    Wait-For 'the native backend to relinquish its port' { !(Has-Listener) }
+    if (!$script:isRemoteMode) {
+        Wait-For 'the native backend to relinquish its port' { !(Has-Listener) }
+    }
 }
 function Open-TrialSession {
     $headers = @{'x-fai-studio-session' = 'cookie'}
@@ -139,24 +151,40 @@ try {
     foreach ($path in $shortcuts) {
         if (!(Test-Path -LiteralPath $path) -or $shell.CreateShortcut($path).TargetPath -ne $launcher) { throw 'Invalid Studio shortcut.' }
     }
+    $desktopConfigPath = Join-Path $install 'desktop-config.json'
+    if (Test-Path -LiteralPath $desktopConfigPath) {
+        $desktopCfg = Get-Content -LiteralPath $desktopConfigPath -Raw | ConvertFrom-Json
+        if ($desktopCfg.mode -eq 'remote' -and ![string]::IsNullOrWhiteSpace($desktopCfg.webUrl)) {
+            $script:isRemoteMode = $true
+            $script:remoteOrigin = ([uri]$desktopCfg.webUrl).GetLeftPart('Authority')
+            $report.mode = 'remote'
+            $report.cloudWebUrl = $desktopCfg.webUrl
+            if ($manifest.cloudWebUrl -ne $desktopCfg.webUrl) { throw 'Installed build-info cloudWebUrl mismatch.' }
+        }
+    }
+    if (!$script:isRemoteMode) { $report.mode = 'local' }
     $report.phases[$phase] = 'passed'
 
     $phase = 'firstLaunch'
     Open-Studio 1
-    $auth = Open-TrialSession
-    $projectName = 'Windows acceptance ' + [Guid]::NewGuid()
-    $project = Invoke-RestMethod "$origin/v1/projects" @auth -Method Post -ContentType 'application/json' -Body (@{name=$projectName} | ConvertTo-Json)
-    if (!$project.id -or $project.name -ne $projectName) { throw 'First-launch project creation failed.' }
+    if (!$script:isRemoteMode) {
+        $auth = Open-TrialSession
+        $projectName = 'Windows acceptance ' + [Guid]::NewGuid()
+        $project = Invoke-RestMethod "$origin/v1/projects" @auth -Method Post -ContentType 'application/json' -Body (@{name=$projectName} | ConvertTo-Json)
+        if (!$project.id -or $project.name -ne $projectName) { throw 'First-launch project creation failed.' }
+    }
     Close-Studio
     $report.phases[$phase] = 'passed'
 
     $phase = 'persistence'
     Open-Studio 2
-    $reopened = Open-TrialSession
-    $saved = Invoke-RestMethod "$origin/v1/projects/$($project.id)" @reopened
-    if ($auth.Headers['x-workspace-id'] -ne $reopened.Headers['x-workspace-id'] -or $saved.name -ne $projectName -or $saved.id -ne $project.id) { throw 'Reopening the native workspace lost the project.' }
+    if (!$script:isRemoteMode) {
+        $reopened = Open-TrialSession
+        $saved = Invoke-RestMethod "$origin/v1/projects/$($project.id)" @reopened
+        if ($auth.Headers['x-workspace-id'] -ne $reopened.Headers['x-workspace-id'] -or $saved.name -ne $projectName -or $saved.id -ne $project.id) { throw 'Reopening the native workspace lost the project.' }
+    }
     Close-Studio
-    $before = Get-DatabaseFingerprint
+    $before = if ($script:isRemoteMode) { $null } else { Get-DatabaseFingerprint }
     $report.phases[$phase] = 'passed'
 
     $phase = 'uninstall'
@@ -164,8 +192,14 @@ try {
     Wait-For 'uninstall to remove program files, shortcuts and registration' {
         @(@($install, $registry) + $shortcuts | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0
     }
-    if ((Get-DatabaseFingerprint) -ne $before -or !(Test-Path -LiteralPath (Join-Path $state 'browser/EBWebView'))) {
-        throw 'Uninstall changed the retained database or removed the WebView2 profile.'
+    if ($script:isRemoteMode) {
+        if (!(Test-Path -LiteralPath (Join-Path $state 'browser/EBWebView'))) {
+            throw 'Uninstall removed the retained WebView2 profile.'
+        }
+    } else {
+        if ((Get-DatabaseFingerprint) -ne $before -or !(Test-Path -LiteralPath (Join-Path $state 'browser/EBWebView'))) {
+            throw 'Uninstall changed the retained database or removed the WebView2 profile.'
+        }
     }
     $report.phases[$phase] = 'passed'
 } catch {

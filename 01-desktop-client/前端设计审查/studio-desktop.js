@@ -2,7 +2,7 @@ const localShell = location.protocol === 'http:' && location.hostname === '127.0
   typeof globalThis.__FAI_CONFIG__?.desktopTrial === 'boolean';
 export const desktopTestLogin = localShell && globalThis.__FAI_CONFIG__.desktopTrial &&
   new URLSearchParams(location.search).get('desktopTrial') === '1';
-export const desktopBridge = localShell && location.port === '18261' ? window.chrome?.webview : undefined;
+export const desktopBridge = ((localShell && location.port === '18261') || globalThis.__faiDesktop === true) ? window.chrome?.webview : undefined;
 if (desktopBridge) {
   const controls = document.querySelector('[data-window-controls]');
   if (controls) {
