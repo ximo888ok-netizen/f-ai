@@ -148,7 +148,14 @@ jobs:
             exit 1
           fi
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+            mkdir -p existing-assets
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir existing-assets \
+              --pattern F-AI-Studio-Setup-x64.exe --pattern F-AI-Studio-Setup-x64.exe.sha256
+            if ! cmp -s dist/F-AI-Studio-Setup-x64.exe existing-assets/F-AI-Studio-Setup-x64.exe || \
+               ! cmp -s dist/F-AI-Studio-Setup-x64.exe.sha256 existing-assets/F-AI-Studio-Setup-x64.exe.sha256; then
+              echo "Release $tag already exists with different assets. Use a new package version." >&2
+              exit 1
+            fi
           else
             gh release create "$tag" dist/*.exe dist/*.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "$tag" --notes-file dist/release-notes.md
           fi
