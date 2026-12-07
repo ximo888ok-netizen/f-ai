@@ -1,0 +1,15 @@
+[Unit]
+Description=Publish the root-approved Windows desktop update
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/local/sbin/fai-desktop-release inbox
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fai-desktop-updates /var/www/fai-studio/downloads
+TimeoutStartSec=15min

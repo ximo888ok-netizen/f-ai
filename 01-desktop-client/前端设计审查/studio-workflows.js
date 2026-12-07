@@ -87,6 +87,24 @@ export async function commerceHome(ctx) {
       }
     });
   }
+  mountDirectory(ctx, layout, card => {
+    const plugin = plugins.get(card.dataset.scene);
+    return plugin && [card.dataset.pluginName, ...plugin.capabilities.map(c => c.name)].join(' ');
+  });
+}
+
+export function desktopGuestHome(ctx) {
+  const layout = document.querySelector('#native-directory-template').content.firstElementChild.cloneNode(true);
+  layout.querySelector('#commerce-title').textContent = workbenchLabels.home;
+  layout.querySelector('[data-live-plan]').textContent = '访客';
+  layout.querySelector('#enabledPluginCount').closest('.metric-chip').remove();
+  layout.querySelector('#pluginStatus').textContent = layout.querySelectorAll('[data-scene]').length + ' 个场景';
+  for (const button of layout.querySelectorAll('[data-switch-scene]')) button.remove();
+  mountDirectory(ctx, layout, card => card.dataset.pluginName);
+}
+
+function mountDirectory(ctx, layout, searchText) {
+  const cards = Array.from(layout.querySelectorAll('[data-scene]'));
   const status = document.createElement('p');
   status.dataset.directoryStatus = '';
   status.setAttribute('role','status');
@@ -96,10 +114,8 @@ export async function commerceHome(ctx) {
     const term = event.target.value.trim().toLowerCase();
     let matches = 0;
     for (const card of cards) {
-      const plugin = plugins.get(card.dataset.scene);
-      if (!plugin) continue;
-      const words = [card.dataset.pluginName, ...plugin.capabilities.map(c => c.name)].join(' ').toLowerCase();
-      card.hidden = !words.includes(term);
+      const words = searchText(card);
+      card.hidden = !words || !words.toLowerCase().includes(term);
       if (!card.hidden) matches++;
     }
     library.hidden = !!term;

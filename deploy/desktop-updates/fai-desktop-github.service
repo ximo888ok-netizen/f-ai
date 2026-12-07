@@ -1,0 +1,17 @@
+[Unit]
+Description=Pull the latest published Windows desktop release in the configured GitHub channels
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/fai-desktop-updates/github.json
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/usr/local/sbin/fai-desktop-release github
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fai-desktop-updates /var/www/fai-studio/downloads
+TimeoutStartSec=30min

@@ -8,7 +8,8 @@ if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -
 $installer = Join-Path $env:RUNNER_TEMP 'installer/F-AI-Studio-Setup-x64.exe'
 $reportFile = Join-Path $env:RUNNER_TEMP 'windows-native-lifecycle.json'
 $install = Join-Path $env:LOCALAPPDATA 'Programs/F-AI Studio'
-$state = Join-Path $env:LOCALAPPDATA 'F-AI Studio'
+$userDirectory = Join-Path $env:LOCALAPPDATA 'F-AI Studio'
+$state = Join-Path $userDirectory 'device-trial'
 $launcher = [IO.Path]::GetFullPath((Join-Path $install 'F-AI Studio.exe'))
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\F-AI-Studio'
 $shortcuts = foreach ($folder in 'Programs','DesktopDirectory') {
@@ -60,6 +61,9 @@ function Open-Studio($launchNumber) {
         if ($value) { $start.Environment[$name] = $value }
     }
     $start.Environment['FAI_DESKTOP_MEASURE'] = '1'
+    $start.Environment['FAI_USER_API_URL'] = 'http://127.0.0.1:1'
+    $start.Environment['FAI_ADMIN_API_URL'] = 'http://127.0.0.1:1'
+    $start.Environment['FAI_AUTH_MODE'] = 'bearer'
     $script:studio = [Diagnostics.Process]::Start($start)
     Wait-For "WebView2 page-ready message on launch $launchNumber" {
         if ($studio.HasExited) { throw 'The native application exited before rendering the page.' }
@@ -90,7 +94,7 @@ function Close-Studio {
 }
 function Open-TrialSession {
     $headers = @{'x-fai-studio-session' = 'cookie'}
-    $body = @{identifier = '本机测试账号'; password = '1'} | ConvertTo-Json
+    $body = @{identifier = '10086'; password = '10086'} | ConvertTo-Json
     $session = Invoke-RestMethod "$origin/v1/auth/desktop-trial" -Method Post -Headers $headers -SessionVariable webSession -ContentType 'application/json' -Body $body
     $headers['x-fai-studio-account'] = $session.account.id
     $headers['x-workspace-id'] = $session.workspaces[0].id
@@ -109,7 +113,7 @@ function Get-DatabaseFingerprint {
 
 $phase = 'preflight'
 try {
-    foreach ($path in @($install, $state, $registry) + $shortcuts) {
+    foreach ($path in @($install, $userDirectory, $registry) + $shortcuts) {
         if (Test-Path -LiteralPath $path) { throw 'The runner already has Studio installation or user state.' }
     }
     if (Has-Listener) { throw 'The desktop port is in use.' }
@@ -142,6 +146,11 @@ try {
     $report.phases[$phase] = 'passed'
 
     $phase = 'firstLaunch'
+    New-Item -ItemType Directory -Path $userDirectory -Force | Out-Null
+    $cloudConfig = Join-Path $userDirectory 'desktop-config.json'
+    $cloudOverride = '{"mode":"remote","webUrl":"http://127.0.0.1:1/studio"}'
+    Set-Content -LiteralPath $cloudConfig -Value $cloudOverride -NoNewline
+    if ($manifest.defaultMode -ne 'device-trial') { throw 'Unexpected default launch mode.' }
     Open-Studio 1
     $auth = Open-TrialSession
     $projectName = 'Windows acceptance ' + [Guid]::NewGuid()
@@ -167,6 +176,7 @@ try {
     if ((Get-DatabaseFingerprint) -ne $before -or !(Test-Path -LiteralPath (Join-Path $state 'browser/EBWebView'))) {
         throw 'Uninstall changed the retained database or removed the WebView2 profile.'
     }
+    if ((Get-Content -LiteralPath $cloudConfig -Raw) -cne $cloudOverride) { throw 'Previous user configuration was changed.' }
     $report.phases[$phase] = 'passed'
 } catch {
     $report.phases[$phase] = 'failed'

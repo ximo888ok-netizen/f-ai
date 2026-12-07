@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch the root-only desktop release inbox
+
+[Path]
+PathChanged=/var/lib/fai-desktop-updates/inbox/release.json
+Unit=fai-desktop-inbox.service
+
+[Install]
+WantedBy=multi-user.target

@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       cloud_web_url:
-        description: Default cloud workbench URL bundled into desktop-config.json (empty for local mode)
+        description: Fallback workbench URL for explicit --cloud launches (normal launches use local device data)
         type: string
         default: 'http://8.163.120.167/studio'
 permissions:
@@ -44,6 +44,11 @@ jobs:
             test/agent-home.test.js test/agent-composer-browser.test.js test/image-quick.test.js \
             test/ui-image-model-selector.test.js | tee "$RUNNER_TEMP/desktop.tap"
           ! grep -Eq '^# (skipped|todo) [1-9]' "$RUNNER_TEMP/desktop.tap"
+      - name: Verify the shipped device account and workspace isolation
+        working-directory: 01-desktop-client/backend
+        run: |
+          npm ci --no-audit --no-fund
+          node --test test/desktop-trial.test.js
   installer:
     needs: acceptance
     runs-on: windows-2022
@@ -52,6 +57,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Build Windows installer
         shell: pwsh
+        env:
+          DESKTOP_CLOUD_URL: ${{ inputs.cloud_web_url }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
@@ -70,10 +77,6 @@ jobs:
           $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
           if (!(Test-Path $nsis)) { choco install nsis -y --no-progress }
           $buildScript = './01-desktop-client/desktop/windows/Build-Installer.ps1'
-          $cloudUrl = '${{ inputs.cloud_web_url }}'
-          if ([string]::IsNullOrWhiteSpace($cloudUrl) -and $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') {
-            $cloudUrl = 'http://8.163.120.167/studio'
-          }
           $buildArgs = @{
             NodeDirectory = "$dir/node-v24.16.0-win-x64"
             WebViewSdk = "$dir/Microsoft.Web.WebView2.1.0.2903.40"
@@ -83,7 +86,7 @@ jobs:
             BuildDirectory = "$dir/stage"
             OutputFile = "$dir/dist/F-AI-Studio-Setup-x64.exe"
           }
-          if (![string]::IsNullOrWhiteSpace($cloudUrl)) { $buildArgs.CloudWebUrl = $cloudUrl }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { $buildArgs.CloudWebUrl = $env:DESKTOP_CLOUD_URL }
           & $buildScript @buildArgs
       - uses: actions/upload-artifact@v6
         with:
@@ -105,7 +108,7 @@ jobs:
           path: ${{ runner.temp }}/installer
       - name: Verify the native WebView2 lifecycle with isolated local data
         shell: pwsh
-        run: ./desktop/windows/Test-InstallerLifecycle.ps1
+        run: ./01-desktop-client/desktop/windows/Test-InstallerLifecycle.ps1
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -130,7 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(jq -r .version source/backend/package.json)
+          version=$(jq -r .version source/01-desktop-client/backend/package.json)
           tag="v${version}测试"
           cp "source/docs/${tag}-更新说明.md" dist/release-notes.md
           if git -C source ls-remote --exit-code --tags origin "refs/tags/$tag" >existing-tag; then

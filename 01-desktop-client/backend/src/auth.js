@@ -122,14 +122,19 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
     }, async (request, reply) => {
       requireStudioTransport(request);
       const { identifier, password } = request.body;
-      if (identifier.normalize('NFKC').trim() !== '本机测试账号' || password !== '1') throw invalidCredentials();
+      if (identifier.normalize('NFKC').trim() !== '10086' || password !== '10086') throw invalidCredentials();
       const session = await db.transaction(async tx => {
         await tx.query('LOCK TABLE accounts IN SHARE ROW EXCLUSIVE MODE');
+        const otherAccount = await row(tx, 'SELECT 1 FROM accounts WHERE id <> $1 LIMIT 1', [desktopTrialAccountId]);
+        if (otherAccount) throw new ApiError(409, 'EXISTING_ACCOUNTS', 'Sign in with your existing account');
         let account = await row(tx, 'SELECT id,email,display_name,account_type FROM accounts WHERE id=$1', [desktopTrialAccountId]);
+        const { rows: spaces } = await tx.query(`SELECT w.id, m.role, m.state FROM workspaces w
+          LEFT JOIN memberships m ON m.workspace_id=w.id AND m.account_id=$1 LIMIT 2`, [desktopTrialAccountId]);
+        const trialWorkspace = spaces.length === 1 && spaces[0].role === 'owner' && spaces[0].state === 'active';
+        if (account ? !trialWorkspace : spaces.length > 0) {
+          throw new ApiError(409, 'EXISTING_ACCOUNTS', 'Sign in with your existing account');
+        }
         if (!account) {
-          if (await row(tx, 'SELECT id FROM accounts LIMIT 1')) {
-            throw new ApiError(409, 'EXISTING_ACCOUNTS', 'Sign in with your existing account');
-          }
           account = await row(tx, `INSERT INTO accounts (id,email,password_hash,display_name,account_type)
             VALUES ($1,$2,$3,$4,'enterprise') RETURNING id,email,display_name,account_type`,
             [desktopTrialAccountId, 'trial@desktop.invalid', await hashPassword(secret()), '本机体验用户']);

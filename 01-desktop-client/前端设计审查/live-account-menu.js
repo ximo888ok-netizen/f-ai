@@ -21,6 +21,11 @@ export function bindAccountMenu(onError) {
   const guest = document.querySelector('#guestSettings');
   const logout = panel.querySelector('[data-account-logout]');
   let current;
+  trigger.addEventListener('click', event => {
+    if (!current?.desktopGuest) return;
+    event.preventDefault();
+    current.openLogin();
+  });
 
   function bindActivity(selector, render) {
     const toggle = panel.querySelector(selector), body = toggle?.querySelector('div');
@@ -142,19 +147,26 @@ export function bindAccountMenu(onError) {
     syncInbox(ctx);
     for (const details of panel.querySelectorAll('details')) { details.open = false; details.querySelector('[role=status]')?.replaceChildren(); }
     close();
-    guest.hidden = Boolean(ctx.account);
+    guest.hidden = Boolean(ctx.account) || ctx.desktopGuest;
     for (const section of panel.querySelectorAll('[data-account-only]')) section.hidden = !ctx.account;
     panel.querySelector('[data-manager-tools]').hidden = !ctx.manager;
-    trigger.hidden = !ctx.account;
+    trigger.hidden = !ctx.account && !ctx.desktopGuest;
+    if (ctx.desktopGuest) {
+      trigger.removeAttribute('popovertarget');
+      trigger.setAttribute('aria-label', '用户登录');
+    } else {
+      trigger.setAttribute('popovertarget', panel.id);
+      trigger.removeAttribute('aria-label');
+    }
     const initial = Array.from(ctx.account?.displayName ?? '')[0] ?? 'U';
     trigger.dataset.initial = initial;
     name.textContent = ctx.account?.displayName ?? '';
     if (avatar) avatar.textContent = initial;
     plan.textContent = '…';
     trigger.querySelector('.account-avatar').textContent = initial;
-    trigger.querySelector('.account-name').textContent = ctx.workspace?.name ?? '';
-    trigger.querySelector('.account-sub').textContent = [name.textContent, role].filter(Boolean).join(' · ');
-    trigger.title = [ctx.account?.displayName, ctx.workspace?.name].filter(Boolean).join(' · ');
+    trigger.querySelector('.account-name').textContent = ctx.desktopGuest ? '用户登录' : ctx.workspace?.name ?? '';
+    trigger.querySelector('.account-sub').textContent = ctx.desktopGuest ? '本机工作区' : [name.textContent, role].filter(Boolean).join(' · ');
+    trigger.title = ctx.desktopGuest ? '用户登录' : [ctx.account?.displayName, ctx.workspace?.name].filter(Boolean).join(' · ');
     scope.textContent = ctx.workspace ? ctx.workspace.name + (role ? ' · ' + role : '') : '';
   };
 }

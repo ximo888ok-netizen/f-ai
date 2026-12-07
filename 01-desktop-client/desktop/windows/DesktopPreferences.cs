@@ -110,7 +110,7 @@ internal sealed partial class StudioWindow
                     result["destination"] = TaskFolderSetting(key,value);
                     break;
                 case "read":
-                    result["settings"] = new { localWorker = remoteOrigin == null && String.IsNullOrEmpty(desktopConfig.ApiBaseUrl),
+                    result["settings"] = new { localWorker = !Program.CloudMode,
                         allowLocked = ReadFlag("allowLocked", true), keepAwake = ReadFlag("keepAwake", false),
                         autoStart = AutoStarts(), confirmLinks = ReadFlag("confirmLinks", false), cachePath = cache };
                     break;

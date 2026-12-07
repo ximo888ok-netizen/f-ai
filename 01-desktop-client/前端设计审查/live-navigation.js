@@ -61,7 +61,7 @@ export function workspaceNavigation(pages) {
     syncMenubar(ctx);
     current = ctx.account ? ctx : null;
     document.documentElement.toggleAttribute('data-studio-mist', Boolean(current && !ctx.section && workspacePages.has(route)));
-    rail.hidden = menu.hidden = !ctx.account;
+    rail.hidden = menu.hidden = !ctx.account && !ctx.desktopGuest;
     layoutMenu();
     for (const section of document.querySelectorAll('.main-stage > .view-panel')) section.classList.remove('active');
     const id = ctx.account && (ctx.section ? scenePanels[ctx.section] : panels[route]);
@@ -70,7 +70,16 @@ export function workspaceNavigation(pages) {
     stage.append(business);
     stage.scrollTop = 0;
     const selected = route === 'chat' ? 'chat' : ctx.section === 'image' ? 'image' : route === 'home' || ctx.section ? 'desk' : '';
-    if (!ctx.account) return;
+    if (!ctx.account) {
+      if (ctx.desktopGuest) {
+        document.querySelector('#sidebarImageMode').classList.remove('active');
+        document.querySelector('#sidebarMainMode').classList.add('active');
+        nav.querySelector('[data-rail-items]').replaceChildren();
+        nav.querySelector('[data-recent-count]').textContent = '';
+        moreTools.sync('desk', ctx);
+      }
+      return;
+    }
     const imageTool = route === 'create' && ctx.args[0] === 'image';
     document.querySelector('#sidebarImageMode').classList.toggle('active', imageTool);
     document.querySelector('#sidebarMainMode').classList.toggle('active', !imageTool);

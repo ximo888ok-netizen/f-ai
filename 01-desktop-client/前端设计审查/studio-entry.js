@@ -9,9 +9,10 @@ function control(label, name, attrs, hint = '') {
 const literalText = 'autocapitalize="none" spellcheck="false"';
 function loginFields(local) {
   return control('用户名或手机号', 'identifier', 'autocomplete="username" maxlength="128" aria-describedby="entry-identifier-hint" ' +
-    literalText + (local ? ' value="本机测试账号"' : ''), '<small id="entry-identifier-hint" role="status"></small>') +
+    literalText + (local ? ' value="10086"' : ''), '<small id="entry-identifier-hint" role="status">' +
+      (local ? '本机体验账号和密码均为 10086。' : '') + '</small>') +
   '<div class="entry-field"><label for="entry-password">密码</label><div class="entry-password-wrap">' +
-  input('password','id="entry-password" type="password" required autocomplete="current-password" maxlength="128" ' + (local ? 'inputmode="numeric"' : 'minlength="10"')) +
+  input('password','id="entry-password" type="password" required autocomplete="current-password" maxlength="128" ' + (local ? 'inputmode="numeric" value="10086"' : 'minlength="10"')) +
   '<button type="button" data-entry-password aria-label="显示密码">显示</button></div></div>' +
   (local ? '' : '<div class="entry-field"><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
   '<input id="entry-captcha" name="captchaAnswer" required inputmode="numeric" autocomplete="off" maxlength="16" placeholder="输入图中字符">' +

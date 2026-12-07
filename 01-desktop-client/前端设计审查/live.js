@@ -178,6 +178,8 @@ function viewContext(controller, routeArgs, section) {
     args: routeArgs, section, workspaces: session?.workspaces ?? [], workspace: selected, account: session?.account, active, signal: controller.signal,
     navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => !['admin','image-plans'].includes(id)).map(([id,[label]])=>[label,id])),
     manager: selected?.role === 'owner' || selected?.role === 'admin',
+    desktopGuest: desktopTestLogin && !session,
+    openLogin: () => { if (desktopTestLogin && !identity && active()) void openDesktopLogin(ctx).catch(showError); },
     enterprise: selected?.kind === 'enterprise',
     api,
     all: url => getAll(api, url),
@@ -235,6 +237,40 @@ async function authPage(ctx) {
   }, desktopTestLogin);
 }
 
+async function openDesktopLogin(ctx) {
+  const dialog = document.querySelector('#desktop-login');
+  if (dialog.open) return;
+  const host = dialog.querySelector('[data-login-content]');
+  const controller = new AbortController();
+  const signal = AbortSignal.any([ctx.signal, controller.signal]);
+  const busy = () => Boolean(host.querySelector('[data-submitting]'));
+  dialog.querySelector('[data-dismiss-login]').addEventListener('click', () => {
+    if (!busy()) dialog.close();
+  }, {signal});
+  dialog.addEventListener('cancel', event => { if (busy()) event.preventDefault(); }, {signal});
+  dialog.addEventListener('close', () => {
+    controller.abort();
+    host.replaceChildren();
+    if (ctx.active() && !identity && location.hash && location.hash !== '#home') ctx.go('home');
+  }, {signal, once:true});
+  ctx.signal.addEventListener('abort', () => {
+    if (dialog.open) dialog.close();
+    host.replaceChildren();
+  }, {signal: controller.signal, once:true});
+  dialog.showModal();
+  const {mountStudioAuth} = await import('./studio-auth.js');
+  if (signal.aborted) return;
+  const auth = {...ctx, signal, html(markup) {
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    host.replaceChildren(template.content.querySelector('.entry-form'));
+  }};
+  mountStudioAuth(auth, host, false, session => {
+    setIdentity(session, drafts.workspaceFor(session.account.id, location.hash));
+    ctx.reload();
+  }, true);
+}
+
 async function render() {
   if (expired) return;
   retryRoute = false;
@@ -245,7 +281,7 @@ async function render() {
   const controller = new AbortController();
   currentRender = controller;
   const fragment = location.hash.slice(1);
-  const target = workbenchRoute(fragment);
+  const target = desktopTestLogin && !fragment ? 'home' : workbenchRoute(fragment);
   if (target !== fragment && identity) history.replaceState(history.state, '', '#' + target);
   const [requested, ...args] = target.split('/');
   const route = Object.hasOwn(pages, requested) ? requested : 'home';
@@ -256,7 +292,12 @@ async function render() {
   if (signedIn) listenWorkspaceUpdates(ctx, false);
   ctx.html(heading(label) + notice('正在读取工作区…'));
   try {
-    if (!signedIn) await authPage(ctx);
+    if (ctx.desktopGuest) {
+      const {desktopGuestHome} = await import('./studio-workflows.js');
+      if (!ctx.active()) return;
+      desktopGuestHome(ctx);
+      if (route !== 'home') await openDesktopLogin(ctx);
+    } else if (!signedIn) await authPage(ctx);
     else {
       const started = performance.now();
       await page(ctx);

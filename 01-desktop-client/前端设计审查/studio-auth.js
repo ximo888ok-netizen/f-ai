@@ -72,7 +72,8 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
     const back = form.querySelector('[data-auth-back]');
     const login = mode === 'login';
     if (login) {
-      bindLoginScene(root.querySelector('[data-entry-scene]'), signal);
+      const scene = root.querySelector('[data-entry-scene]');
+      if (scene) bindLoginScene(scene, signal);
       const reveal = form.querySelector('[data-entry-password]');
       reveal.addEventListener('click', () => {
         const password = form.elements.password;

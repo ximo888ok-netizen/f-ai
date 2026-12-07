@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory)][string]$MakeNsis,
     [Parameter(Mandatory)][string]$BuildDirectory,
     [Parameter(Mandatory)][string]$OutputFile,
-    [string]$CloudWebUrl = ''
+    [string]$CloudWebUrl = 'http://8.163.120.167/studio'
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -56,11 +56,6 @@ if (Test-Path -LiteralPath $cfgExample) { Copy-Item -LiteralPath $cfgExample -De
 if (![string]::IsNullOrWhiteSpace($CloudWebUrl)) {
     $cloudUri = [uri]$CloudWebUrl
     if ($cloudUri.Scheme -notin @('https','http')) { throw 'CloudWebUrl must be an http or https URL.' }
-    $desktopCfgJson = ([ordered]@{
-        mode = 'remote'
-        webUrl = $CloudWebUrl.Trim()
-    } | ConvertTo-Json -Depth 4) + "`n"
-    [IO.File]::WriteAllText((Join-Path $payload 'desktop-config.json'), $desktopCfgJson, [Text.UTF8Encoding]::new($false))
 }
 
 # The versioned help endpoint reads this guide from the source directory.
@@ -167,11 +162,17 @@ $references = @(
 $references += '/define:FAI_USER_DESKTOP'
 $sources = @('Studio.cs','DesktopPreferences.cs','DesktopTaskFolders.cs','DesktopBrowserRelay.cs','DesktopStartup.cs',
     'DesktopPanelBrowser.cs','DesktopPanelProject.cs','DesktopPanelTerminal.cs','DesktopPseudoConsole.cs',
-    'DesktopChrome.cs','DesktopTerminalToken.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+    'DesktopChrome.cs','DesktopTerminalToken.cs','DesktopUpdates.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 & $csc /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 "/win32icon:$appIcon" "/out:$launcher" @references @sources
 if ($LASTEXITCODE) { throw 'Desktop launcher compilation failed' }
+$updateHelper = Join-Path $build 'ApplyUpdate.exe'
+& $csc /nologo /codepage:65001 /optimize+ /target:exe /platform:x64 "/out:$updateHelper" (Join-Path $PSScriptRoot 'ApplyUpdate.cs')
+if ($LASTEXITCODE) { throw 'Update installer helper compilation failed' }
 
 $version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | ConvertFrom-Json).version
+if ([Reflection.AssemblyName]::GetAssemblyName($launcher).Version.ToString(3) -ne $version) {
+    throw 'The desktop executable and backend package must have matching release versions.'
+}
 [ordered]@{
     version = $version
     sourceCommit = $revision
@@ -179,6 +180,7 @@ $version = (Get-Content -LiteralPath (Join-Path $backend 'package.json') -Raw | 
     builtAtUtc = [DateTimeOffset]::UtcNow.ToString('o')
     nodeVersion = (& $node --version)
     ffmpegRelease = $MediaSource.AbsoluteUri
+    defaultMode = 'device-trial'
     cloudWebUrl = if ([string]::IsNullOrWhiteSpace($CloudWebUrl)) { $null } else { $CloudWebUrl.Trim() }
 } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $payload 'build-info.json') -Encoding utf8
 
@@ -191,6 +193,8 @@ $commands = foreach ($entry in (Get-ChildItem -LiteralPath $payload -Force -Recu
 }
 $commands | Set-Content -LiteralPath $uninstall -Encoding utf8
 $definitions = @("/DVERSION=$version", "/DOUTPUT_FILE=$output", "/DPAYLOAD_DIR=$payload", "/DUNINSTALL_FILES=$uninstall", "/DAPP_ICON=$appIcon")
+$payloadBytes = (Get-ChildItem -LiteralPath $payload -Recurse -File | Measure-Object -Property Length -Sum).Sum
+$definitions += "/DUPDATE_HELPER=$updateHelper", "/DPAYLOAD_BYTES=$([long]$payloadBytes)"
 & $MakeNsis /V3 /INPUTCHARSET UTF8 @definitions (Join-Path $PSScriptRoot 'Studio.nsi')
 if ($LASTEXITCODE -or !(Test-Path -LiteralPath $output)) { throw 'Installer compilation failed' }
 Get-Item -LiteralPath $output

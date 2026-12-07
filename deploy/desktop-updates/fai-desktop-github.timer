@@ -1,0 +1,11 @@
+[Unit]
+Description=Check GitHub for a new published Windows desktop release
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=10min
+RandomizedDelaySec=1min
+Unit=fai-desktop-github.service
+
+[Install]
+WantedBy=timers.target

@@ -9,22 +9,26 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-[assembly: System.Reflection.AssemblyVersion("0.3.5.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.3.5.0")]
+[assembly: System.Reflection.AssemblyVersion("0.3.7.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.3.7.0")]
 
 internal static class Program
 {
-    internal const string MutexName = @"Local\FAI.Studio.Desktop";
-    internal static readonly string State = Path.Combine(
+    internal static readonly string UserDirectory = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "F-AI Studio");
+    internal static bool CloudMode { get; private set; }
+    internal static string State { get { return CloudMode ? UserDirectory : Path.Combine(UserDirectory, "device-trial"); } }
 
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        CloudMode = Array.Exists(args, arg => String.Equals(arg, "--cloud", StringComparison.OrdinalIgnoreCase));
+        if (!CloudMode) Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", null);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         bool first;
-        using (var mutex = new Mutex(true, MutexName, out first))
+        string mutexName = CloudMode ? @"Local\FAI.Studio.Desktop" : @"Local\FAI.Studio.DeviceTrial";
+        using (var mutex = new Mutex(true, mutexName, out first))
         {
             if (!first)
             {
@@ -68,7 +72,6 @@ internal sealed partial class StudioWindow : Form
     private readonly WebView2 web = new WebView2 { Dock = DockStyle.Fill, Visible = false };
     private Uri local = new Uri("http://127.0.0.1:18261/");
     private Uri remoteOrigin;
-    private DesktopConfig desktopConfig;
     private Process backend;
     private volatile bool stopping;
     private readonly Stopwatch startup = Stopwatch.StartNew();
@@ -76,42 +79,31 @@ internal sealed partial class StudioWindow : Form
     private readonly object logLock = new object();
     private bool loggedView;
 
-    private sealed class DesktopConfig
-    {
-        public string Mode = "local";
-        public string WebUrl = "";
-        public string ApiBaseUrl = "";
-        public string AdminApiBaseUrl = "";
-        public string AuthMode = "";
-    }
-
     private static string ReadJsonField(string json, string key)
     {
         var m = System.Text.RegularExpressions.Regex.Match(json, @"""" + key + @"""\s*:\s*""([^""\\]*(?:\\.[^""\\]*)*)""");
         return m.Success ? m.Groups[1].Value.Replace(@"\/", "/").Trim() : "";
     }
 
-    private static DesktopConfig LoadDesktopConfig()
+    private static string LoadCloudUrl()
     {
-        var cfg = new DesktopConfig();
-        if (Environment.GetEnvironmentVariable("FAI_DESKTOP_FORCE_LOCAL") == "1") return cfg;
-        foreach (string path in new[] { Path.Combine(Program.State, "desktop-config.json"), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "desktop-config.json") })
+        string install = AppDomain.CurrentDomain.BaseDirectory;
+        foreach (string path in new[] { Path.Combine(Program.UserDirectory, "desktop-config.json"), Path.Combine(install, "desktop-config.json") })
         {
             if (!File.Exists(path)) continue;
             try
             {
                 string raw = File.ReadAllText(path);
-                string mode = ReadJsonField(raw, "mode").ToLowerInvariant();
-                if (mode == "local" || mode == "remote") cfg.Mode = mode;
-                cfg.WebUrl = ReadJsonField(raw, "webUrl");
-                cfg.ApiBaseUrl = ReadJsonField(raw, "apiBaseUrl");
-                cfg.AdminApiBaseUrl = ReadJsonField(raw, "adminApiBaseUrl");
-                cfg.AuthMode = ReadJsonField(raw, "authMode");
-                return cfg;
+                string url = ReadJsonField(raw, "webUrl");
+                if (String.Equals(ReadJsonField(raw, "mode"), "remote", StringComparison.OrdinalIgnoreCase) && url.Length > 0)
+                    return url;
             }
             catch (IOException) { }
         }
-        return cfg;
+        string manifest = Path.Combine(install, "build-info.json");
+        string fallback = File.Exists(manifest) ? ReadJsonField(File.ReadAllText(manifest), "cloudWebUrl") : "";
+        if (fallback.Length == 0) throw new InvalidOperationException("请在用户 desktop-config.json 中设置云端工作台地址。");
+        return fallback;
     }
 
     internal StudioWindow()
@@ -128,6 +120,7 @@ internal sealed partial class StudioWindow : Form
         Controls.Add(web);
         web.SizeChanged += (sender, args) => RefreshPanelBrowserVisibility();
         Shown += LoadWorkspace;
+        Shown += (sender, args) => StartUpdateChecks();
     }
 
     protected override void OnResize(EventArgs e)
@@ -224,13 +217,12 @@ internal sealed partial class StudioWindow : Form
     {
         try
         {
-            desktopConfig = LoadDesktopConfig();
-            bool remoteMode = desktopConfig.Mode == "remote" && !string.IsNullOrEmpty(desktopConfig.WebUrl);
+            bool remoteMode = Program.CloudMode;
             status.Prepare(remoteMode);
             if (remoteMode)
             {
                 Uri candidate;
-                if (!Uri.TryCreate(desktopConfig.WebUrl, UriKind.Absolute, out candidate) ||
+                if (!Uri.TryCreate(LoadCloudUrl(), UriKind.Absolute, out candidate) ||
                     (candidate.Scheme != Uri.UriSchemeHttps && !(candidate.Scheme == Uri.UriSchemeHttp &&
                         (candidate.IsLoopback || string.Equals(candidate.Host, "8.163.120.167", StringComparison.OrdinalIgnoreCase)))))
                     throw new InvalidOperationException("remote webUrl 必须使用 HTTPS、受信任云端地址或本机回环 HTTP。");
@@ -243,6 +235,8 @@ internal sealed partial class StudioWindow : Form
             }
             if (IsDisposed) return;
             web.DefaultBackgroundColor = status.BackColor;
+            var shellVersion = typeof(StudioWindow).Assembly.GetName().Version.ToString(3);
+            web.CoreWebView2.Settings.UserAgent += " FAIStudio/" + shellVersion;
             web.CoreWebView2.Settings.IsWebMessageEnabled = true;
             web.CoreWebView2.Settings.IsNonClientRegionSupportEnabled = true;
             web.CoreWebView2.Settings.AreHostObjectsAllowed = false;
@@ -369,8 +363,16 @@ internal sealed partial class StudioWindow : Form
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        start.EnvironmentVariables.Remove("NODE_OPTIONS");
-        start.EnvironmentVariables.Remove("NODE_PATH");
+        // A device workspace gets the Windows runtime environment, never the host's cloud service configuration.
+        start.EnvironmentVariables.Clear();
+        foreach (string name in new[] { "SystemRoot", "WINDIR", "SystemDrive", "ProgramFiles", "ProgramFiles(x86)",
+            "ProgramData", "CommonProgramFiles", "ComSpec", "PATH", "PATHEXT", "TEMP", "TMP", "USERPROFILE",
+            "USERNAME", "USERDOMAIN", "LOCALAPPDATA", "APPDATA", "COMPUTERNAME" })
+        {
+            string value = Environment.GetEnvironmentVariable(name);
+            if (value != null) start.EnvironmentVariables[name] = value;
+        }
+        if (measure) start.EnvironmentVariables["FAI_DESKTOP_MEASURE"] = "1";
         start.EnvironmentVariables["FAI_DESKTOP_STATE_DIR"] = Path.Combine(Program.State, "data");
         start.EnvironmentVariables["FAI_DESKTOP_TRIAL"] = "1";
 #if FAI_USER_DESKTOP
@@ -383,9 +385,6 @@ internal sealed partial class StudioWindow : Form
         start.EnvironmentVariables["VIDEO_FFMPEG_PATH"] = Path.Combine(tools, "ffmpeg.exe");
         start.EnvironmentVariables["VIDEO_FFPROBE_PATH"] = Path.Combine(tools, "ffprobe.exe");
         start.EnvironmentVariables["VIDEO_EXPORT_ENCODER"] = "libopenh264";
-        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.ApiBaseUrl)) start.EnvironmentVariables["FAI_USER_API_URL"] = desktopConfig.ApiBaseUrl;
-        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AdminApiBaseUrl)) start.EnvironmentVariables["FAI_ADMIN_API_URL"] = desktopConfig.AdminApiBaseUrl;
-        if (desktopConfig != null && !string.IsNullOrEmpty(desktopConfig.AuthMode)) start.EnvironmentVariables["FAI_AUTH_MODE"] = desktopConfig.AuthMode;
 
         var ready = new TaskCompletionSource<Uri>();
         const string readyPrefix = "Studio desktop ready at ";

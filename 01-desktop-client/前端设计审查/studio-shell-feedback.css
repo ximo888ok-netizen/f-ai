@@ -62,3 +62,35 @@
   #studio #workspace-selector { max-inline-size: 6rem; }
   #studio .titlebar-right { min-width: 0; }
 }
+
+#desktop-login {
+  width: min(27rem, calc(100vw - 2rem));
+  max-height: min(88dvh, 48rem);
+  overflow: auto;
+}
+#desktop-login .entry-form h1 { margin: 0; font-size: 1.4rem; }
+#desktop-login .entry-intro, #desktop-login .entry-session-note {
+  margin: .5rem 0;
+  color: var(--text-secondary, var(--ink));
+  font-size: .85rem;
+}
+#desktop-login .entry-login-modes, #desktop-login .entry-alternate {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .75rem;
+  margin-block: .85rem;
+}
+#desktop-login .entry-form form, #desktop-login .entry-field, #desktop-login fieldset:not([hidden]) {
+  display: grid; gap: .45rem;
+}
+#desktop-login .entry-form form { gap: .85rem; }
+#desktop-login .entry-field { text-align: start; }
+#desktop-login fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#desktop-login .entry-field input { width: 100%; min-width: 0; }
+#desktop-login .entry-password-wrap { display: flex; gap: .5rem; }
+#desktop-login [data-entry-password], #desktop-login [data-auth-view] {
+  flex: none; white-space: nowrap; padding: .35rem .65rem;
+  color: var(--ink); background: var(--studio-sheet);
+  border: 1px solid var(--line); border-radius: var(--control-radius, .45rem);
+}
+#desktop-login .entry-actions { display: flex; gap: .5rem; }
+#desktop-login .entry-actions .primary { flex: 1; min-height: 2.5rem; }
+#desktop-login .entry-feedback { margin: 0; color: var(--ui-error, var(--danger)); }

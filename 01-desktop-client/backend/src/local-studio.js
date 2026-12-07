@@ -48,7 +48,7 @@ try {
       }
     : null;
   app = await buildApp({ ...dependencies, integrations: loadIntegrations(), videoDelivery: createVideoDelivery(),
-    loopbackOnly: true, stateDir, desktopTrial, studioDynamicConfig,
+    loopbackOnly: true, stateDir, desktopTrial: showTrial, studioDynamicConfig,
     serveStudio: process.env.FAI_SERVE_STUDIO ?? 'all',
     harnessPlugins: stateDir ? createHarnessPlugins({cli:process.env.FAI_HARNESS_CLI,directory:join(stateDir,'harness')}) : null });
   mark('backend-routes');

@@ -1,7 +1,4 @@
 {
-  "mode": "local",
-  "webUrl": "",
-  "apiBaseUrl": "https://user-api.example.com",
-  "adminApiBaseUrl": "https://admin-api.example.com",
-  "authMode": "bearer"
+  "mode": "remote",
+  "webUrl": "http://127.0.0.1:19881/studio"
 }

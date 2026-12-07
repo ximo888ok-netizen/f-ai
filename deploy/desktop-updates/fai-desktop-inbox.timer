@@ -1,0 +1,10 @@
+[Unit]
+Description=Retry pending desktop inbox releases
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=10min
+Unit=fai-desktop-inbox.service
+
+[Install]
+WantedBy=timers.target

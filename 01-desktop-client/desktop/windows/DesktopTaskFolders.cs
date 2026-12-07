@@ -9,7 +9,7 @@ internal sealed partial class StudioWindow
 {
     private object TaskFolderSetting(string command, string scope)
     {
-        if (remoteOrigin != null || !String.IsNullOrEmpty(desktopConfig.ApiBaseUrl))
+        if (Program.CloudMode)
             throw new InvalidOperationException("此设置仅适用于本机任务服务。");
         string[] parts = scope.Split('/');
         Guid workspace, account;

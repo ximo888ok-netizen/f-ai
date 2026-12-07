@@ -1,10 +1,12 @@
 # F-AI Studio Windows 安装包
 
-适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装，开始菜单中打开 **F-AI Studio**。本机后端只监听 `127.0.0.1:18261`，随工作台窗口启动和关闭。首次打开空数据库时，保留预填的「本机测试账号」，手动输入测试密码 `1` 并登录。测试账号可在账户积分页加测试积分。再次启动沿用原测试工作区。已有普通账号时点击「登录已有账号」。商品草稿、素材和运营台账等数据保存在 `%LOCALAPPDATA%\F-AI Studio\data`。卸载保留该目录和 WebView2 用户配置。桌面包包含 Node.js 和视频处理工具，打开本机工作台与导出已上传的 MP4 无需配置第三方账号。
+适用于 x64 版 Windows 10 和 Windows 11，运行需要 .NET Framework 4.6.2 或更高版本及 Microsoft Edge WebView2 Runtime。按当前 Windows 用户安装后，从开始菜单或桌面打开 **F-AI Studio** 即进入本机体验。用户名和密码均为 `10086`。本机后端监听 `127.0.0.1:18261`，随工作台窗口启动和关闭。
 
-## 本机 Harness 扩展
+商品草稿、素材和运营台账按当前 Windows 用户保存在 `%LOCALAPPDATA%\F-AI Studio\device-trial\data`，浏览器数据位于同级的 `browser` 目录。重开程序、覆盖安装和卸载后均保留工作区。旧版工作区及云端配置继续保存在原目录。
 
-在已配置 DeepSeek Harness 的电脑上，可从「能力中心 → 管理技能 → Harness 插件」管理本机个人工作区的扩展。启动 F/AI Studio 前，将 `FAI_HARNESS_CLI` 设为官方 `@deepseek-ai/dsh` 的 `lib/bin.js` 绝对路径，并让 pnpm 位于该安装的 `node_modules/.bin` 或系统 PATH。验收使用 Node.js 24.14、Harness 0.2.2-rc.5 和 pnpm 10.33。每个个人工作区使用桌面数据目录下独立的 `harness/<workspaceId>` 作为 `DSH_HOME`。启停修改下一次启动的 `web` profile。
+显式运行 `"F-AI Studio.exe" --cloud` 可打开云端工作台。程序依次采用当前用户目录中的远端配置、安装目录中的远端配置，以及构建时指定的云端地址。使用自己的 SSH 转发时，先建立转发，再参照安装目录的 `desktop-config.example.json` 在 `%LOCALAPPDATA%\F-AI Studio\desktop-config.json` 设置回环地址。本机体验和云端各有独立的 WebView2 用户配置。
+
+设备体验的后端仅继承运行 Windows 工具所需的环境变量。模型、短信和其他外部服务需在对应环境中单独配置。
 
 ## 右侧栏 CMD 终端
 
