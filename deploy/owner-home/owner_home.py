@@ -127,45 +127,64 @@ def read_owner_credential(path):
 
 
 class Transport:
-    """HTTP over one independently verified SSH socket, with no redirect or retry."""
+    """One newly verified SSH socket per HTTP request, with no redirect or replay."""
 
-    def __init__(self, verify_peer=verify_ssh_peer):
+    def __init__(self, verify_peer=verify_ssh_peer, diagnostic=None):
         self.verify_peer = verify_peer
-        self.connection = None
+        self.diagnostic = diagnostic
+        self.closed = False
         self.lock = threading.Lock()
+
+    def report_failure(self, stage, exc):
+        kind = type(exc).__name__
+        if self.diagnostic is None:
+            print(f"owner-home stage={stage} error={kind}", file=sys.stderr, flush=True)
+        else:
+            self.diagnostic(stage, kind)
 
     def _request(self, method, target, headers, body, make_body):
         with self.lock:
-            if self.connection is None:
-                origin = urlsplit(ORIGIN)
-                self.connection = http.client.HTTPConnection(origin.hostname, origin.port, timeout=30)
-                self.connection.auto_open = False
-            conn = self.connection
+            if self.closed:
+                raise RuntimeError("内测连接已关闭。")
+            origin = urlsplit(ORIGIN)
+            conn = http.client.HTTPConnection(origin.hostname, origin.port, timeout=30)
+            conn.auto_open = False
+            operation = {CLOUD_LOGIN: "cloud-sign-in", PORTAL_LOGIN: "portal-sign-in",
+                         "/v1/auth/me": "account-check", "/ready": "readiness",
+                         "/v1/auth/logout": "cloud-sign-out", "/api/admin/logout": "portal-sign-out"
+                         }.get(target, "site-request")
+            stage = "connect"
             try:
-                if conn.sock is None:
-                    conn.connect()
-                    self.verify_peer(conn.sock)
+                conn.connect()
+                stage = "verify-peer"
+                self.verify_peer(conn.sock)
                 outgoing = dict(headers)
                 for key in ("host", "connection", "transfer-encoding", "content-length",
                             "proxy-connection", "accept-encoding", FORM_HEADER):
                     outgoing.pop(key, None)
                 outgoing["accept-encoding"] = "identity"
+                outgoing["connection"] = "close"
                 if make_body is not None:
+                    stage = "open-credential"
                     body = make_body()
+                stage = "send"
                 conn.request(method, target, body=body, headers=outgoing)
+                stage = "receive-headers"
                 response = conn.getresponse()
+                stage = "receive-body"
                 return response.status, response.getheaders(), response.read()
-            except BaseException:
-                conn.close()
+            except Exception as exc:
+                self.report_failure(operation + "." + stage, exc)
                 raise
+            finally:
+                conn.close()
 
     async def request(self, method, target, headers, body=None, *, make_body=None):
         return await asyncio.to_thread(self._request, method, target, headers, body, make_body)
 
     def close(self):
         with self.lock:
-            if self.connection:
-                self.connection.close()
+            self.closed = True
 
 
 # Only the real form's synchronous cloud-login fetch receives the local intent
@@ -388,10 +407,13 @@ async def install_owner_home(context, page, transport, credential):
         staged = {}
         failure = "本机无法确认管理员登录。请检查 SSH 隧道后重试。"
         status = 502
+        stage = "prepare"
         try:
             if (managed or unconfirmed) and not await clear_session():
                 raise SignInError("服务器暂未确认前次会话退出，请稍后再登录。", 503)
+            stage = "cloud-sign-in"
             cloud = await transport.request("POST", CLOUD_LOGIN, headers, make_body=auth_body(data, "identifier"))
+            stage = "validate-cloud-session"
             records, found = capture(cloud, CLOUD_COOKIE, staged, CLOUD_LOGIN)
             if 400 <= cloud[0] < 500 and not staged:
                 return await deliver(route, cloud, cookies=False)
@@ -405,6 +427,7 @@ async def install_owner_home(context, page, transport, credential):
                 raise SignInError("云端已验证账号，但该账号没有超级管理员权限。")
             check = auth_headers(source, staged[CLOUD_COOKIE])
             check["x-fai-studio-session"] = "cookie"
+            stage = "verify-account"
             status_me, _, body_me = await transport.request("GET", "/v1/auth/me", check)
             me = json_object(body_me)
             if (status_me != 200 or me.get("isSuperAdmin") is not True
@@ -413,8 +436,10 @@ async def install_owner_home(context, page, transport, credential):
 
             # The cloud cookie is scoped to /v1. The portal verifies the original
             # owner credential itself and issues a separate scoped cookie.
+            stage = "portal-sign-in"
             portal = await transport.request("POST", PORTAL_LOGIN, auth_headers(source),
                                              make_body=auth_body({}, "username"))
+            stage = "validate-portal-session"
             extra, found = capture(portal, PORTAL_COOKIE, staged, PORTAL_LOGIN)
             if portal[0] != 200 or json_object(portal[2]).get("ok") is not True:
                 status = portal[0] if 400 <= portal[0] <= 599 else 502
@@ -422,6 +447,7 @@ async def install_owner_home(context, page, transport, credential):
             validate(extra, found, PORTAL_COOKIE)
             records.extend(extra)
             # Chrome receives both server-issued sessions in a single operation.
+            stage = "commit-browser-session"
             await apply_cookies(records)
             managed.update(staged)
             if source == ORIGIN + "/admin":
@@ -433,9 +459,10 @@ async def install_owner_home(context, page, transport, credential):
                 task.add_done_callback(tasks.discard)
             return
         except SignInError as exc:
+            transport.report_failure(stage, exc)
             failure, status = str(exc), exc.status
-        except Exception:
-            pass
+        except Exception as exc:
+            transport.report_failure(stage, exc)
         managed.update(staged)
         if not await clear_session():
             failure += " 本机已清除登录状态，服务器暂未确认撤销会话。"
@@ -505,8 +532,8 @@ async def install_owner_home(context, page, transport, credential):
 
 
 @contextlib.asynccontextmanager
-async def open_owner_home(credential_path):
-    transport = Transport()
+async def open_owner_home(credential_path, diagnostic=None):
+    transport = Transport(diagnostic=diagnostic)
     try:
         status, _, body = await transport.request("GET", "/ready", {})
         if status != 200 or json_object(body).get("status") != "ready":
