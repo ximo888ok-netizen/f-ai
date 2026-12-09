@@ -45,7 +45,7 @@ const defaultKinds = [
   ['text','默认文字模型','model.chat'], ['image','默认图片模型','image.main-image'], ['video','默认视频模型','video.compose'],
 ];
 
-function defaultFields(models, defaults) {
+export function defaultFields(models, defaults) {
   return defaultKinds.map(([kind, label, capability]) => {
     const options = models.filter(model => model.kind === kind && model.capabilities.includes(capability))
       .map(model => [model.id, model.model + ' · ' + (protocolLabels[model.protocol] ?? model.protocol)]);
@@ -98,23 +98,22 @@ function renderBuiltinList(builtin) {
 }
 
 export function modelSettingsPanel() {
-  return '<div data-local-model-panel>' + panel(
+  return '<div data-local-model-panel hidden>' + panel(
     '模型与 API 接入（保存即热生效）',
     '<div data-model-settings-host role="region" aria-label="模型与 API 接入">' + notice('正在读取当前工作区模型配置…') + '</div>'
   ) + '</div>';
 }
 
-export async function bindModelSettings(ctx, initialDefaults = {}, scope = document) {
-  const host = scope.querySelector('[data-model-settings-host]');
+export async function bindModelSettings(ctx) {
+  const host = document.querySelector('[data-model-settings-host]');
   if (!host || !ctx.manager) return;
   let discoveryMessage = '';
   let discovering = false;
-  let defaults = initialDefaults;
 
   async function paint(editing = null) {
-    let data, directory;
+    let data;
     try {
-      [data, directory] = await Promise.all([ctx.api('/v1/settings/model-configs'), ctx.api('/v1/models')]);
+      data = await ctx.api('/v1/settings/model-configs');
     } catch (error) {
       if (ctx.active()) host.innerHTML = notice('无法读取模型配置：' + describeError(error));
       return;
@@ -138,9 +137,6 @@ export async function bindModelSettings(ctx, initialDefaults = {}, scope = docum
     const discovered = data.items.filter(item => item.id.startsWith('auto-'));
     host.innerHTML =
       readinessSummary(data.readiness) +
-      '<h3>默认生成模型</h3>' +
-      form('model-defaults', defaultFields(directory.items, defaults), '保存默认模型') +
-      '<output class="live-muted" role="status" data-model-default-status></output>' +
       '<h3>自动获取模型</h3>' +
       form('discover-models',
         field('供应商 API 地址', input('baseUrl', 'type="url" required maxlength="500" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"')) +
@@ -178,25 +174,6 @@ export async function bindModelSettings(ctx, initialDefaults = {}, scope = docum
     const formEl = host.querySelector('[data-form="runtime-model"]');
     const presetSelect = host.querySelector('select[name="preset"]');
     const statusEl = host.querySelector('[data-model-form-status]');
-    const defaultForm = host.querySelector('[data-form="model-defaults"]');
-    const defaultStatus = host.querySelector('[data-model-default-status]');
-    defaultForm.addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = defaultForm.querySelector('button');
-      if (button.disabled) return;
-      button.disabled = true;
-      defaultStatus.textContent = '正在保存默认模型…';
-      try {
-        const body = Object.fromEntries([...new FormData(defaultForm)].map(([kind, id]) => [kind, id || null]));
-        const saved = await ctx.api('/v1/settings/model-defaults', { method: 'PUT', body });
-        defaults = saved.defaults;
-        if (ctx.active()) defaultStatus.textContent = '已保存。新任务和重新打开工作台时均会使用该设置。';
-      } catch (error) {
-        if (ctx.active()) defaultStatus.textContent = describeError(error);
-      } finally {
-        button.disabled = false;
-      }
-    });
     const discoveryForm = host.querySelector('[data-form="discover-models"]');
     const discoveryStatus = host.querySelector('[data-discovery-status]');
     async function discover(body, button) {

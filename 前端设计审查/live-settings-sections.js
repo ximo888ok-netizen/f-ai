@@ -149,7 +149,7 @@ export async function settingsSection(ctx,key,tab,p){
     case 'import':return dataImport(ctx,tab);
     case 'data':return dataManagement(ctx,tab);
     case 'about':return about(ctx);
-    case 'agent':return simple(section('智能体',group(link('智能体运行环境','capabilities/harness'),link('专家与团队','capabilities/experts'),link('技能目录','capabilities/skills'),link('模型与 API','settings/models'))));
+    case 'agent':return simple(section('智能体',group(link('智能体运行环境','capabilities/harness'),link('专家与团队','capabilities/experts'),link('技能目录','capabilities/skills'),link('模型偏好','settings/models'))));
     case 'assistant':return simple(section('助理',group(link('打开助理会话','chat/assistant'),link('查看可用渠道与连接器','capabilities/connections'))));
     case 'devices':{
       const data=await ctx.api('/v1/auth/sessions',{tenant:false});

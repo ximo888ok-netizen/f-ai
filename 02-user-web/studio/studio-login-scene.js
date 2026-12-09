@@ -5,9 +5,10 @@ function picture(kind) {
     '<img alt="" width="1200" height="896" draggable="false" src="' + base + 'large.webp?v=3"></picture>';
 }
 
-export function loginScene(merchant) {
-  return '<section class="entry-scene" data-entry-scene aria-label="白瓷静物原图和精修效果对比">' +
-    picture('raw') + picture('refined') +
+export function loginScene(merchant,simple = false) {
+  return '<section class="entry-scene" data-entry-scene aria-label="' +
+    (simple ? '白瓷静物' : '白瓷静物原图和精修效果对比') + '">' +
+    picture('raw') + (simple ? '' : picture('refined')) +
     '<span class="entry-scene-brand">寰球 AI · ' + (merchant ? '商家工作空间' : '电商工作台') + '</span>' +
     '<div class="entry-scene-artcopy">' +
       '<p class="entry-art-lines">' +
@@ -16,12 +17,14 @@ export function loginScene(merchant) {
       '</p>' +
       '<p class="entry-art-sub">视觉 · 视频 · 文案 · 客服 · 运营</p>' +
     '</div>' +
-    '<div class="entry-scene-tools"><span class="entry-scene-hint">轻移鼠标，查看精修效果</span>' +
-    '<button type="button" class="smallbtn" data-scene-compare aria-label="精修对比" aria-pressed="false">查看精修</button></div></section>';
+    (simple ? '' : '<div class="entry-scene-tools"><span class="entry-scene-hint">轻移鼠标，查看精修效果</span>' +
+    '<button type="button" class="smallbtn" data-scene-compare aria-label="精修对比" aria-pressed="false">查看精修</button></div>') +
+    '</section>';
 }
 
 export function bindLoginScene(stage, signal) {
-  const button = stage.querySelector('[data-scene-compare]');
+  const button = stage?.querySelector('[data-scene-compare]');
+  if (!button) return;
   let x = 0, y = 0, targetX = 0, targetY = 0, frame = 0;
   const desktop = document.documentElement.hasAttribute('data-desktop-lite');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');

@@ -1,4 +1,4 @@
-import { agentImageOptions, agentJobLabel } from './live-agent-actions.js';
+import { agentImageOptions, agentJobLabel, canRetryAgentImages } from './live-agent-actions.js';
 import { assetPreview } from './live-asset-preview.js';
 import { downloadFile } from './live-files.js';
 import { readImageJob } from './image-generation/jobs.js';
@@ -34,7 +34,7 @@ function imageFields(view, card) {
       field('提示词', textarea('agent-image-prompt', 'maxlength="1200" required data-tool-prompt' + (busy ? ' disabled' : ''), prompt)) +
       field('生图模型', select('agent-image-model', options?.models.map(item => [item.id, modelLabel(item)]) ?? [], modelId,
         'data-tool-model' + (!options?.models.length || busy ? ' disabled' : ''))) +
-      (status ? '<p role="status">' + h(status) + (insufficient ? ' ' + link('去充值', 'account') : '') + '</p>' : '') +
+      (status ? '<p role="status">' + h(status) + (insufficient ? ' ' + link('查看积分与额度', 'account') : '') + '</p>' : '') +
       (optionsError ? button('load', '重试读取', busy) : ''),
     disabled: Boolean(busy || status || !model || !prompt.trim()),
   };
@@ -93,7 +93,7 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
 
   async function report() {
     const current = view.card;
-    if (!current.outcome || current.reported || !view.onResult || ctx.active?.() === false) return;
+    if (!current.outcome || current.reported || !view.onResult || (generate && canRetryAgentImages(current)) || ctx.active?.() === false) return;
     await view.onResult(current.outcome, current);
     await save({ reported: true });
   }
@@ -173,10 +173,11 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     const editable = generate && state === 'pending';
     const image = editable ? imageFields(view, current) : null;
     const result = current.outcome;
-    const retry = state === 'retry';
+    const retry = generate ? canRetryAgentImages(current) : state === 'retry';
     const titleMissing = current.name === 'create_listing_draft' && state === 'pending' && !view.targetId && !view.title.trim();
     const controls = state === 'pending' || retry ? '<div class="live-row">' +
-      button('confirm', retry ? '重试' : labels[current.name], view.busy || image?.disabled || titleMissing) +
+      button('confirm', retry ? (generate ? '重试失败或未确认的图片' : '重试') : labels[current.name],
+        view.busy || image?.disabled || titleMissing) +
       (state === 'pending' ? button('cancel', '取消', view.busy) : '') + '</div>' : '';
     const waiting = state === 'running' && !current.jobs ? (view.busy ? '正在保存…' :
       '正在恢复保存…') : '';
@@ -260,7 +261,7 @@ export function mountAgentToolCard(container, { ctx, tools, card, change, onResu
     if (!view.busy) {
       if (view.card.status === 'running' && generate) await run(() => tools.advance(view.card, save));
       else if (view.card.status === 'running' && !generate) await run(() => tools.resume(view.card, save));
-      else if (view.card.outcome && !view.card.reported && !view.error) await run(async () => {});
+      else if (view.card.outcome && !view.card.reported && !view.error && !(generate && canRetryAgentImages(view.card))) await run(async () => {});
     }
     if (active() && (view.card.status === 'running' || view.busy)) {
       schedule();

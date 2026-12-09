@@ -1,6 +1,6 @@
 import { preferenceLabels } from './studio-nav-labels.js';
 import { action, confirmDialog, date, field, form, heading, link, modelLabel, notice, panel, select } from './live-ui.js';
-import { bindModelSettings, modelSettingsPanel } from './live-model-settings.js';
+import { bindModelSettings, defaultFields, modelSettingsPanel } from './live-model-settings.js?v=20261208';
 import { bindDirectory, settingsFrame } from './live-settings-directory.js';
 import { settingsSection } from './live-settings-sections.js';
 import { appearance, bindAppearance, bindDiagnostic, bindPreferenceForms, bindProfile, conversationForm, diagnosticPanel,
@@ -66,8 +66,10 @@ export async function settings(ctx) {
       await ctx.api(root+'/'+encodeURIComponent(current.id),{method:'DELETE'});
       const key='fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id;
       try{
-        sessionStorage.removeItem(key+':input:'+current.id);
-        if(sessionStorage.getItem(key)===current.id)sessionStorage.removeItem(key);
+        const channelKey=key+(current.channel==='assistant'?':assistant':'');
+        sessionStorage.removeItem(channelKey+':input:'+current.id);
+        sessionStorage.removeItem(channelKey+':progress:'+current.id);
+        if(sessionStorage.getItem(channelKey)===current.id)sessionStorage.removeItem(channelKey);
       }catch{}
       if(ctx.active())ctx.reload();
     });
@@ -83,7 +85,7 @@ export async function settings(ctx) {
       view={html:preferencesForm(p)+appearance()+panel('当前工作区',notice(ctx.workspace.name)+
         '<p>本设备站点存储用量 · <output data-settings-storage>正在读取…</output></p>')+
         '<details class="card live-panel live-fold" data-advanced-settings><summary>高级设置</summary>'+
-        diagnosticPanel()+link('模型与 API 接入','settings/models')+'</details>'+
+        diagnosticPanel()+(ctx.isSuperAdmin?link('模型偏好','settings/models'):'')+'</details>'+
         '<details class="card live-panel live-fold" data-general-feedback><summary>意见反馈</summary><div></div></details>'+
         action('查找功能（Ctrl / ⌘ + K）','find-navigation'),
         bind(){bindPreferenceForms(ctx);bindDiagnostic(ctx);bindAppearance(ctx,p);bindInlineFeedback(ctx);void storageUsage(ctx);
@@ -96,20 +98,33 @@ export async function settings(ctx) {
     case 'personalization':view={html:personalizationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
     case 'conversation':view={html:conversationForm(p),bind:()=>bindPreferenceForms(ctx)};break;
     case 'models':{
+      if(!ctx.isSuperAdmin){
+        view={html:panel('云端智能引擎已自动就绪',
+          notice('当前所有文本、图片与视频模型均由 F/AI 云端统一调度，并启用主备自动兜底与透明积分计费。您无需进行任何模型或 API 配置，登录即可直接使用。')+
+          '<div class="live-row" style="margin-top:12px">'+link('返回工作台开始创作','chat')+link('查看套餐与积分','settings/credits')+'</div>')};
+        break;
+      }
       const catalog=await ctx.api('/v1/models');
       const models=catalog.items.filter(m=>m.kind==='text'&&m.capabilities.includes('model.chat'));
       const options=[['','跟随当前对话模型'],...models.map(m=>[m.id,modelLabel(m)])];
       if(p.auxiliaryModelId&&!models.some(m=>m.id===p.auxiliaryModelId))options.push([p.auxiliaryModelId,'已停用的模型，请重新选择']);
-      const custom=ctx.manager&&runtimeModelSettings;
-      view={html:panel('辅助任务模型',form('auxiliary-model',field('提示词增强模型',select('model',options,p.auxiliaryModelId??'')),'保存增强模型'))+
-        (custom?modelSettingsPanel():panel('模型与 API 接入',notice(ctx.manager?'当前部署通过服务配置管理模型。':'自定义模型需要工作区管理权限。')+link('可用模型与对话','models'))),
+      const custom=ctx.isSuperAdmin&&ctx.manager&&runtimeModelSettings;
+      view={html:panel('默认生成模型',form('model-defaults',defaultFields(catalog.items,p.defaultModels??{}),'保存默认模型'))+
+        panel('辅助任务模型',form('auxiliary-model',field('提示词增强模型',select('model',options,p.auxiliaryModelId??'')),'保存增强模型'))+
+        (custom?modelSettingsPanel():ctx.isSuperAdmin?panel('云端模型与计分总控',
+          notice('多厂商 API 套餐、独立开关、白标改名、按模型扣分与策略 A 主备兜底均在云端总控台统一配置。')+'<a class="smallbtn" href="/admin" target="_blank">打开云端总控台</a>'):''),
         bind(){
+          ctx.submit('model-defaults',async data=>{
+            const body=Object.fromEntries([...data].map(([kind,id])=>[kind,id||null]));
+            await ctx.api('/v1/settings/model-defaults',{method:'PUT',body});
+            ctx.notify('默认模型已保存。');
+          });
           ctx.submit('auxiliary-model',async data=>{
             const id=data.get('model');
             if(id&&!models.some(m=>m.id===id))throw Error('请选择可用的增强模型。');
             await ctx.api('/v1/settings',{method:'PATCH',body:{auxiliaryModelId:id}});ctx.notify('增强模型已保存。');
           });
-          if(custom)return bindModelSettings(ctx,p.defaultModels);
+          if(custom)return bindModelSettings(ctx);
         }};
       break;
     }
@@ -118,7 +133,7 @@ export async function settings(ctx) {
   }
   if(!ctx.active())return;
   if(!view){ctx.html(panel('无法找到设置项',link('返回通用设置','settings/general')));return;}
-  ctx.html(settingsFrame(key,view.html));
+  ctx.html(settingsFrame(key,view.html,{isSuperAdmin:Boolean(ctx.isSuperAdmin)}));
   bindDirectory();
   await view.bind?.();
   if(ctx.active()&&route==='diagnostics')document.querySelector('[data-check]')?.focus();

@@ -137,9 +137,10 @@ function styleAssistantActions(tools,history){
 
 export function bindAgentHistory(ctx,view,{store,thread,entries,select,refresh,reset,busy,remember,assistant}){
   const syncProject=bindProjectChoice(ctx,view,{thread,store,busy,refresh});
+  if(!assistant)return syncProject;
   const tools=view.querySelector('.agent-thread-tools');
   const trigger=document.createElement('button');
-  trigger.type='button';trigger.className='plain';trigger.textContent=assistant?'历史提问':'会话管理';
+  trigger.type='button';trigger.className='plain';trigger.textContent='历史提问';
   tools.append(trigger);
   const connections=document.createElement('p');
   if(assistant){
@@ -242,5 +243,5 @@ export function bindAgentHistory(ctx,view,{store,thread,entries,select,refresh,r
       };
     }catch(error){output.textContent=describeError(error);}
   });
-  return ()=>{syncProject();trigger.disabled=busy();trigger.hidden=!remember && !assistant;};
+  return ()=>{syncProject();trigger.disabled=busy();};
 }

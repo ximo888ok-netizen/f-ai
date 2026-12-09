@@ -1,3 +1,4 @@
+import { isPlatformOperator } from './cloud-model-providers.js';
 import { modelProviders } from './merchant-connections.js';
 import { featureAllowed, memberFeatureSettings } from './merchant-features.js';
 import { createHash } from 'node:crypto';
@@ -25,6 +26,13 @@ export const protocols = {
   'wan3-video': 'video', 'minimax-h3-video': 'video', 'kling-video': 'video',
   'runway-video': 'video', 'ark-video': 'video', 'wan-video': 'video', 'wan-frames':'video', 'minimax-video': 'video',
 };
+const pollRevisions = new WeakMap();
+
+export const modelPollRevision = adapter => pollRevisions.get(adapter);
+export function restoreModelPollRevision({ definition, key, merchant }) {
+  return merchant ? createMerchantModelAdapter(definition, key) : createModelAdapter(definition, { key });
+}
+
 const idPattern=modelAlias.pattern;
 export const modelIdSchema=modelAlias;
 export const supportsModelCheck = protocol => ['chat-completions', 'responses', 'openai-images'].includes(protocol);
@@ -206,6 +214,11 @@ function registerDefinitions(providers, definitions, env, merchant, runtimeKey) 
     };
     if (config.protocol === 'json-http' && entry.mapping.poll) adapter.poll = id => pollMapped(config, id, call);
     else if (config.protocol !== 'json-http' && kind === 'video') adapter.poll = id => pollVideo(config, id, call);
+    if (kind === 'video' && adapter.poll) {
+      const definition = { ...entry };
+      delete definition.sealedKey;
+      pollRevisions.set(adapter, { definition: JSON.parse(JSON.stringify(definition)), key, merchant: Boolean(merchant) });
+    }
     providers.set('model:' + config.id, adapter);
   }
   return providers;
@@ -227,17 +240,30 @@ export function defaultKindForTask(capability) {
 
 async function visibleModelChoices(db, providers, context) {
     const [available, settings] = await Promise.all([
-      modelProviders(db, context.workspaceId, providers), memberFeatureSettings(db, context),
+      modelProviders(db, context.workspaceId, providers, { accountId: context.accountId }), memberFeatureSettings(db, context),
     ]);
+    const superAdmin = isPlatformOperator(providers, context.accountId);
     const items = [];
-    for (const {info} of available.values()) {
+    for (const {info, cloudRegistry} of available.values()) {
       if (!info) continue;
       const capabilities = info.capabilities.filter(id => {
         const capability = catalog.get(id);
         return capability && featureAllowed(settings.get(capability.pluginId), id);
       });
       if (capabilities.length) {
-        items.push({ ...info, capabilities, imageQuality: info.imageQuality === true });
+        const defaultCap = catalog.get(capabilities[0]);
+        const creditCost = Number.isInteger(info.creditCost) ? info.creditCost : (defaultCap?.cost ?? null);
+        const displayName = info.name || info.model;
+        items.push({
+          ...info,
+          name: displayName,
+          model: (!superAdmin && cloudRegistry) ? displayName : info.model,
+          creditCost,
+          priority: Number.isInteger(info.priority) ? info.priority : 100,
+          tier: info.tier || 'standard',
+          capabilities,
+          imageQuality: info.imageQuality === true,
+        });
       }
     }
     return items;
@@ -253,7 +279,11 @@ export function registerModels(app, providers, db) {
     ]);
     const capabilityId = request.query.capabilityId;
     const items = choices.filter(item => !capabilityId || item.capabilities.includes(capabilityId));
-    items.sort((a, b) => Number(defaults[b.kind] === b.id) - Number(defaults[a.kind] === a.id));
+    items.sort((a, b) =>
+      Number(defaults[b.kind] === b.id) - Number(defaults[a.kind] === a.id) ||
+      (a.priority ?? 100) - (b.priority ?? 100) ||
+      a.id.localeCompare(b.id)
+    );
     return { items: items.map(item => defaults[item.kind] === item.id ? { ...item, preferred: true } : item) };
   });
   const optionalAlias = { ...modelIdSchema, type: ['string', 'null'] };

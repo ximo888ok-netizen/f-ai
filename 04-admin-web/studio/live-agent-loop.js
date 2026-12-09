@@ -1,9 +1,10 @@
+import { sha256Bytes } from './studio-sha256.js';
 import { followTask, waitForAgent } from './live-agent-stream.js';
-import { describeError } from './studio-errors.js';
-import { summarizeMessages } from './live-agent-store.js';
+import { describeError } from './studio-errors.js?v=agent-flow-20261209';
+import { summarizeMessages } from './live-agent-store.js?v=agent-flow-20261209';
 import { localAgentReply, shortcutReply } from './live-agent-dialogue.js';
 import { resolveReferences } from './live-agent-sources.js';
-import { agentImageContext, agentToolError } from './live-agent-actions.js';
+import { agentImageContext, agentToolError } from './live-agent-actions.js?v=agent-flow-20261209';
 import { mediaCapabilityStatus, mediaChoiceTool, mediaPlanInstruction, mediaReply, parseMediaPlan, validMediaOptions } from './live-agent-media.js';
 
 const maxSteps=5;
@@ -16,7 +17,7 @@ const actionLabels={
 };
 
 export async function agentStepKey(turnId,step) {
-  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(turnId+'/'+step))).slice(0,16);
+  const bytes=(await sha256Bytes(new TextEncoder().encode(turnId+'/'+step))).slice(0,16);
   bytes[6]=(bytes[6]&0x0f)|0x50;
   bytes[8]=(bytes[8]&0x3f)|0x80;
   return Array.from(bytes,(value,index)=>([4,6,8,10].includes(index)?'-':'')+value.toString(16).padStart(2,'0')).join('');
@@ -120,17 +121,17 @@ async function waitForTask(ctx,submission,stream,signal,onEvent) {
   return current;
 }
 
-export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode='act',permission='confirm',signal=ctx.signal,onEvent=()=>{},onTask=async()=>{},readResults={},onRead=async()=>{},resume=false,legacyTaskId}) {
+export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode='act',permission='confirm',signal=ctx.signal,onEvent=()=>{},onTask=async()=>{},readResults={},onRead=async()=>{},resume=false,retrieveOnly=false,legacyTaskId}) {
   const act=mode==='act', restricted=!act || permission==='read';
   if(restricted)mediaKind=null;
-  if(restricted && !model && !legacyTaskId)throw new Error('当前模式需要可用的文字模型。请在模型设置中启用后重试。');
+  if(restricted && !model && !legacyTaskId && !resume)throw new Error('当前模式需要文字模型，请联系管理员配置后重试。本轮未扣积分。');
   const brief=user.content.text;
   const preset=(note,credits=0)=>mediaReply(mediaKind,brief,null,credits,note);
-  if(mediaKind && !model)return preset('当前未配置文字模型，先从常用方向中选择。');
-  if (!restricted && !mediaKind && !model?.toolCalls && !legacyTaskId) {
+  if(mediaKind && !model && !resume)return preset('当前未配置文字模型，先从常用方向中选择。');
+  if (!restricted && !mediaKind && !model?.toolCalls && !legacyTaskId && !resume) {
     const fallback=await shortcutReply(ctx,thread,user,tools,await agentStepKey(turnId,'shortcut')) ?? await localAgentReply(ctx,thread,user.content.text);
     if(fallback)return {...fallback,credits:0};
-    if(!model)return {text:'当前工作区还没有可用的文字模型。可以先查商品、任务、草稿或积分，或到模型设置选择一个文字模型。',credits:0};
+    if(!model)throw new Error('当前工作区还没有可用的文字模型，本轮未扣积分。可以先查商品、任务、草稿或积分，或联系管理员配置文字模型。');
   }
   const deadline=AbortSignal.any([signal,AbortSignal.timeout(6*60*1000)]);
   let messages,projectId,guidanceIds=[],definitions=model?.toolCalls && act?tools.definitions:[];
@@ -138,6 +139,9 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
   if(mediaKind && model?.toolCalls)definitions=[mediaChoiceTool];
   let stream=Boolean(model?.streamText),reasoning=model?.reasoning && model.reasoning!=='off';
   const state={text:'',items:[],cards:[],credits:0,pictures:[],products:[]};
+  const findStep=async step=>(await ctx.api('/v1/tasks?idempotencyKey='+await agentStepKey(turnId,step)+'&limit=1',{signal:deadline})).items[0];
+  const inputs=task=>ctx.api('/v1/tasks/'+encodeURIComponent(task.id)+'/inputs',{signal:deadline});
+  let replayTask,replayInputs;
   for (let step=0;step<maxSteps;step++) {
     deadline.throwIfAborted();
     onEvent({type:'state',state:'queued'});
@@ -145,15 +149,18 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
     let submission;
     if(resume){
       submission=step===0 && legacyTaskId ? await ctx.api('/v1/tasks/'+encodeURIComponent(legacyTaskId),{signal:deadline}) :
-        (await ctx.api('/v1/tasks?idempotencyKey='+key+'&limit=1',{signal:deadline})).items[0];
+        replayTask===undefined ? await findStep(step) : replayTask;
     }
+    if(retrieveOnly && !submission)
+      throw Object.assign(new Error('暂未查到已提交的模型任务，可以稍后再取回。'),{code:'AGENT_RECEIPT_PENDING'});
     if(submission){
-      const saved=await ctx.api('/v1/tasks/'+encodeURIComponent(submission.id)+'/inputs',{signal:deadline});
+      const saved=replayInputs ?? await inputs(submission);
       messages=[...saved.parameters.messages];projectId=saved.projectId;guidanceIds=saved.parameters.guidanceIds ?? [];
       definitions=saved.parameters.tools ?? [];stream=Boolean(saved.parameters.stream);reasoning=saved.parameters.reasoning==='auto';
       model={...model,id:saved.modelId};
     }else{
       if(!messages){
+        if(!model)throw new Error('当前工作区还没有可用的文字模型，本轮未扣积分。');
         const source=await turnMessages(ctx,thread,user,model,onEvent,mode,permission);
         messages=source.messages;projectId=thread.projectId ?? source.projectId;guidanceIds=source.guidanceIds;
         if(mediaKind){
@@ -176,11 +183,10 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
     }
     const price=submission.cost ?? model?.cost ?? 0;
     await onTask(submission,state.credits+price);
-    let streamedText=false,streamedReasoning=false;
+    let streamedText=false;
     const task=await waitForTask(ctx,submission,stream,deadline,event=>{
       if(mediaKind && event.type==='delta')return;
       if(event.type==='delta' && event.kind==='text')streamedText=true;
-      if(event.type==='delta' && event.kind==='reasoning')streamedReasoning=true;
       onEvent(event);
     });
     if(!task || task.state!=='succeeded') {
@@ -195,7 +201,7 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
       const options=parseMediaPlan(output,mediaKind);
       return mediaReply(mediaKind,brief,options,state.credits,options?'':'文字模型未返回三个完整的选项，先使用常用方向。');
     }
-    if(!streamedReasoning && output.reasoning)onEvent({type:'delta',kind:'reasoning',text:output.reasoning});
+    if(typeof output.reasoning==='string')onEvent({type:'reasoning-final',text:output.reasoning});
     if(!streamedText && output.text)onEvent({type:'delta',kind:'text',text:output.text});
     if(output.text)state.text=output.text;
     const calls=output.toolCalls ?? [];
@@ -209,21 +215,34 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
       state.text='本轮工具结果已达到对话上限，可以继续问其中一项。';
       return state;
     }
+    replayTask=resume && step+1<maxSteps ? await findStep(step+1) ?? null : null;
+    if(retrieveOnly && !replayTask)
+      return {...state,stopped:true,text:output.text || '已取回这一阶段的结果，后续工具尚未执行。'};
+    replayInputs=replayTask ? await inputs(replayTask) : null;
+    const historicalTools=replayInputs?.parameters.messages.slice(messages.length+1).filter(item=>item.role==='tool');
+    if(output.text)onEvent({type:'narration',text:output.text});
     messages.push({role:'assistant',content:(output.text ?? '').slice(0,8000),toolCalls:calls,
       ...(output.responseItems?.length?{responseItems:output.responseItems}:{}),
       ...(output.reasoningBlocks?.length?{reasoningBlocks:output.reasoningBlocks}:{})});
     for (const call of calls) {
       deadline.throwIfAborted();
-      const label=actionLabels[call.name] ?? '处理工具请求';
-      onEvent({type:'tool',phase:'start',id:call.id,tool:call.name,label});
+      const label=actionLabels[call.name] ?? '处理工具请求', eventId=step+'/'+call.id;
+      onEvent({type:'tool',phase:'start',id:eventId,tool:call.name,label});
       let outcome;
       try {
         const operationId=await agentStepKey(turnId,step+'/'+call.id);
+        const previous=historicalTools?.find(item=>item.toolCallId===call.id && item.name===call.name);
         outcome=readResults[operationId];
-        if(outcome){
+        if(outcome && (!historicalTools || previous?.content===outcome.model)){
           for(const key of ['pictures','products'])for(const item of outcome[key] ?? []){
             if(!thread[key].some(row=>row.id===item.id))thread[key].push(item);
           }
+        }else if(historicalTools){
+          if(!previous)throw new Error('无法恢复当时的工具结果。');
+          let recordedError;
+          try {recordedError=JSON.parse(previous.content)?.error;} catch {}
+          if(typeof recordedError==='string')throw new Error(recordedError);
+          outcome={model:previous.content,historical:true};
         }else{
           outcome=await tools.perform(call,operationId);
           if(outcome.kind==='read')await onRead(operationId,outcome);
@@ -233,7 +252,7 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
           const {kind}=outcome.directions;
           const options=validMediaOptions(outcome.directions,kind);
           if(!options)throw new Error('需要三个不同且完整的创作方向。');
-          onEvent({type:'tool',phase:'done',id:call.id,label,detail:'等待选择'});
+          onEvent({type:'tool',phase:'waiting',id:eventId,label,detail:'等待选择'});
           return mediaReply(kind,brief,options,state.credits);
         }
         if(outcome.card?.name==='generate_image'){
@@ -241,7 +260,7 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
           const reply=mediaReply('image',brief,null,state.credits);
           reply.mediaGuide.imageSettings=settings;
           reply.mediaGuide.options[0]={label:'按模型建议',direction:prompt};
-          onEvent({type:'tool',phase:'done',id:call.id,label,detail:'等待选择'});
+          onEvent({type:'tool',phase:'waiting',id:eventId,label,detail:'等待选择'});
           return reply;
         }
         if(outcome.items)state.items.push(...outcome.items);
@@ -250,13 +269,13 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
         if(outcome.card && state.cards.length<3)state.cards.push(outcome.card);
         if(outcome.pictures)state.pictures.push(...outcome.pictures.filter(picture=>!state.pictures.some(row=>row.id===picture.id)));
         if(outcome.products)state.products.push(...outcome.products.filter(product=>!state.products.some(row=>row.id===product.id)));
-        onEvent({type:'tool',phase:'done',id:call.id,label,detail:outcome.card?'等待确认':
-          outcome.items?.length?'找到 '+outcome.items.length+' 条':undefined});
+        onEvent({type:'tool',phase:outcome.card?'waiting':'done',id:eventId,label,detail:outcome.card?'等待确认':
+          outcome.historical?'已恢复当时的工具结果':outcome.items?.length?'找到 '+outcome.items.length+' 条':undefined});
       } catch(error) {
         deadline.throwIfAborted();
         const detail=agentToolError(error).slice(0,240);
         outcome={model:JSON.stringify({error:detail})};
-        onEvent({type:'tool',phase:'failed',id:call.id,label,detail});
+        onEvent({type:'tool',phase:'failed',id:eventId,label,detail});
       }
       messages.push({role:'tool',toolCallId:call.id,name:call.name,content:outcome.model || '{}'});
     }
@@ -269,7 +288,7 @@ export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode
     }
     // A bounded catalog response keeps later model requests within the input budget.
     state.items=state.items.slice(0,20);
-    if(step<maxSteps-1)onEvent({type:'next-step'});
+    if(step<maxSteps-1){state.text='';onEvent({type:'next-step'});}
   }
   const limit='这轮已经执行了 5 个模型步骤。可以缩小问题，或继续问其中一项。';
   return {...state,text:state.text?state.text+'\n\n'+limit:limit};

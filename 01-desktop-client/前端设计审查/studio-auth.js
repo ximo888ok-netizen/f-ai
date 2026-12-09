@@ -1,28 +1,20 @@
-import { bindLoginScene } from './studio-login-scene.js';
-import { studioEntry } from './studio-entry.js';
+import { uid as newFlowId } from './studio-crypto.js';
+import { bindLoginScene } from './studio-login-scene.js?v=entry-20261209';
+import { studioEntry } from './studio-entry.js?v=entry-20261209';
 import { authError, bindCaptcha, bindVerification } from './studio-auth-challenges.js';
 
 const finalLabel = { login: '登录', register: '注册并登录', upgrade: '绑定并登录' };
 const pendingLabel = { login: '正在登录…', register: '正在创建账号…', upgrade: '正在绑定…' };
 
-function newFlowId() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
-}
-
-const validUsername = value => /^[\p{L}\p{N}._-]{3,32}$/u.test(value) && /\p{L}/u.test(value);
+const validUsername = value => /^[\p{L}\p{N}._-]{3,32}$/u.test(value);
 const validPhone = value => /^(1[3-9]\d{9}|\+[1-9]\d{7,14})$/.test(value);
 const oldEmailHint = '原邮箱账号请点“绑定旧账号”，使用原邮箱和密码完成绑定。';
 
-function identifierError(value) {
+function identifierError(value,merchant) {
   const id = value.trim();
-  if (id.includes('@')) return oldEmailHint;
+  if (id.includes('@')) return merchant ? oldEmailHint : '请使用用户名或手机号登录。原邮箱账号请联系管理员协助。';
   if (validPhone(id) || validUsername(id.normalize('NFKC').toLowerCase())) return '';
-  return '请输入注册时的用户名或手机号。国际号码须以 + 和国家码开头。';
+  return '请输入注册时的用户名或手机号。';
 }
 
 function detailValues(form) {
@@ -55,7 +47,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
     const signal = AbortSignal.any([ctx.signal, view.signal]);
     const api = (url, options) => ctx.api(url, { ...options, auth: false, signal });
     const localLogin = useTestLogin && mode === 'login';
-    ctx.html(studioEntry(mode, merchant, localLogin));
+    ctx.html(studioEntry(mode, merchant, localLogin, !merchant));
     const form = root.querySelector('form[data-auth-mode]');
     const errorBox = form.querySelector('[data-auth-error]');
     if (desktopTestLogin && mode === 'login') {
@@ -72,8 +64,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
     const back = form.querySelector('[data-auth-back]');
     const login = mode === 'login';
     if (login) {
-      const scene = root.querySelector('[data-entry-scene]');
-      if (scene) bindLoginScene(scene, signal);
+      bindLoginScene(root.querySelector('[data-entry-scene]'), signal);
       const reveal = form.querySelector('[data-entry-password]');
       reveal.addEventListener('click', () => {
         const password = form.elements.password;
@@ -83,9 +74,10 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
         reveal.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
       }, {signal});
     }
-    const flowId = login ? null : newFlowId();
-    const captcha = login && !localLogin ? bindCaptcha(form, api, signal) : null;
-    const verification = login ? null : bindVerification(form, api, signal, flowId);
+    const inviteRegister = mode === 'register';
+    const flowId = (login || inviteRegister) ? null : newFlowId();
+    const captcha = (login && !localLogin) || inviteRegister ? bindCaptcha(form, api, signal) : null;
+    const verification = (login || inviteRegister) ? null : bindVerification(form, api, signal, flowId);
     let details;
     function showStep(checkCodes) {
       form.dataset.authStep = checkCodes ? 'verification' : 'details';
@@ -136,7 +128,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (form.dataset.submitting) return;
-      if (!login && form.dataset.authStep === 'details') {
+      if (!login && !inviteRegister && form.dataset.authStep === 'details') {
         details = detailValues(form);
         if (details) {
           verification.setTargets(details);
@@ -145,21 +137,25 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
         return;
       }
       if (captcha && !captcha.id()) {
-        errorBox.textContent = '图形验证码正在刷新，请获取新验证码后再登录。';
+        errorBox.textContent = '图形验证码正在刷新，请获取新验证码后再继续。';
         await captcha.refresh();
         return;
       }
       const values = Object.fromEntries(new FormData(form));
       if (login && !localLogin) {
-        const hint = identifierError(values.identifier);
+        const hint = identifierError(values.identifier,merchant);
         if (hint) {
           form.elements.identifier.setCustomValidity(hint);
           form.elements.identifier.reportValidity();
           return;
         }
       }
-      const body = login ? { ...values, identifier: values.identifier.trim(), ...(captcha ? { captchaId: captcha.id() } : {}) } :
-        { ...details, ...values, flowId };
+      const body = login
+        ? { ...values, identifier: values.identifier.trim(), ...(captcha ? { captchaId: captcha.id() } : {}) }
+        : inviteRegister
+          ? { username: values.username.trim(), password: values.password, inviteCode: values.inviteCode.trim().toUpperCase(), captchaId: captcha.id(), captchaAnswer: values.captchaAnswer.trim() }
+          : { ...details, ...values, flowId };
+      const endpoint = localLogin ? '/v1/auth/desktop-trial' : inviteRegister ? '/v1/auth/invite-register' : ('/v1/auth/' + mode);
       form.dataset.submitting = 'true';
       form.setAttribute('aria-busy', 'true');
       submit.disabled = true;
@@ -169,7 +165,7 @@ export function mountStudioAuth(ctx, root, merchant, signedIn, desktopTestLogin 
       const otherButtons = [...root.querySelectorAll('[data-auth-view],[data-auth-back],[data-refresh-captcha]')];
       otherButtons.forEach(button => { button.disabled = true; });
       try {
-        const established = await api('/v1/auth/' + (localLogin ? 'desktop-trial' : mode), { method: 'POST', body });
+        const established = await api(endpoint, { method: 'POST', body });
         if (localLogin) {
           if (!established?.account?.id || !Array.isArray(established.workspaces) || !established.workspaces.length) {
             throw new Error('无法打开原工作区，请重新登录。');

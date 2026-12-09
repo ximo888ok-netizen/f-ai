@@ -2,15 +2,20 @@
 <html lang="zh-CN" data-material="white" data-compact-theme><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>寰球工作台</title><link rel="icon" href="data:,"><script src="/studio/themes.js"></script><script src="/studio/studio-config.js"></script>
-<link rel="stylesheet" href="/studio/studio-workbench-styles.css">
+<link rel="stylesheet" href="/studio/studio-workbench-styles.css?v=chat-start-20261209">
 <link rel="stylesheet" href="/studio/dot-matrix-switch.css">
 <link rel="stylesheet" href="/studio/knowledge-center.css">
 <link rel="stylesheet" href="/studio/library-directory.css">
 <link id="native-glass-design" rel="stylesheet" href="./native-glass-design.css">
 <script defer src="/studio/glass.js"></script><script defer src="/studio/theme-motion.js"></script><script defer src="/studio/dot-matrix-switch.js"></script>
+<style>
+/* Older cached conversation modules can still insert the retired toolbar controls. */
+#chatStage .agent-thread-tools > a[href="#chat/assistant"],
+#chatStage .agent-thread-tools > a[href="#chat/assistant"] + button.plain { display: none !important; }
+</style>
 <script type="module" src="/studio/live.js"></script>
 <link rel="stylesheet" href="/studio/studio-design-tokens.css">
-<link rel="stylesheet" href="/studio/studio-admin.css">
+<link rel="stylesheet" href="/studio/studio-admin.css?v=brand-20261209">
 <link rel="stylesheet" href="/studio/studio-optics.css">
 <link rel="stylesheet" href="/studio/studio-ui-foundation.css">
 <link rel="stylesheet" href="/studio/studio-pro.css">
@@ -19,8 +24,10 @@
 <link rel="stylesheet" href="/studio/studio-shell-feedback.css">
 <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
 <link rel="stylesheet" href="/studio/studio-menus.css">
-<link rel="stylesheet" href="/studio/studio-light-home.css">
+<link rel="stylesheet" href="/studio/studio-light-home.css?v=desk-layout-20261209">
 <link rel="stylesheet" href="/studio/studio-mist.css">
+<link rel="stylesheet" href="/studio/cloud-beta-gate.css?v=brand-20261209">
+<script defer src="/studio/cloud-beta-gate.js?v=brand-20261209"></script>
 </head><body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
     <defs>
       <linearGradient id="studio-ribbon" x1="19" y1="84" x2="99" y2="33" gradientUnits="userSpaceOnUse">
@@ -72,7 +79,7 @@
           </div>
           <span>寰球 AI</span>
         </a>
-        <button id="guestSettings" class="menu-settings smallbtn" type="button" popovertarget="account-menu" hidden>系统偏好</button>
+        <span id="guestSettings" hidden aria-hidden="true" style="display:none"></span>
         <nav class="menubar" aria-label="快捷菜单">
           <button class="menu-item" data-about="">关于(A)</button>
         </nav>
@@ -80,6 +87,7 @@
 
 
       <div class="titlebar-right">
+        <button type="button" class="smallbtn titlebar-search" data-find-navigation data-shell-search aria-haspopup="dialog" aria-label="查找功能" title="查找功能 (Ctrl+K)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><span>查找功能</span></button>
         <div class="theme-strip head-themes" role="group" aria-label="玻璃主题">
           <button type="button" class="theme-choice" data-scheme="dark" aria-pressed="false" title="黑曜玻璃" data-glass-preset="black">
             <i class="material-dot black" aria-hidden="true"></i><span>黑</span>
@@ -145,14 +153,20 @@
 
             <details class="workbench-more">
               <summary>更多页面</summary>
-              <nav id="workbenchNav" class="section-menu" aria-label="按领域浏览"></nav>
+              <nav id="workbenchNav" class="section-menu" aria-label="更多工作区页面"></nav>
             </details>
+            <section data-conversation-rail aria-label="最近会话" hidden>
+              <details class="conversation-rail-group" open>
+                <summary class="nav-section-label">最近</summary>
+                <div class="nav-list" data-conversation-list></div>
+              </details>
+            </section>
             <div class="nav-section-label">
-              <a href="#tasks" data-studio-label="tasks">任务记录</a>
+              <a href="#tasks" data-nav="tasks" data-studio-label="tasks">任务记录</a>
               <span class="tabular" data-recent-count=""></span>
             </div>
             <div class="nav-list" data-rail-items=""></div>
-          <button type="button" class="nav-item find-entry" data-find-navigation aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>查找功能 <kbd>Ctrl K</kbd></button></div>
+          </div>
 
 
           <div class="sidebar-scroll" id="sidebarImageMode">
@@ -165,7 +179,6 @@
 
 
         <div class="sidebar-footer">
-          <a class="nav-item" href="#home">本机实操工作台 ↗</a>
           <button class="account-trigger menu-settings" data-overlay-trigger="account-overlay" id="profile" popovertarget="account-menu">
             <div class="account-avatar"></div>
             <div class="account-meta">
@@ -180,7 +193,7 @@
 
       <main class="main-stage">
 
-        <section class="view-panel active" id="view-workbench"><div id="studio" class="business-root"><div class="work"><nav id="workbenchTabs" class="section-tabs" aria-label="工作区页面" hidden></nav><div id="main" tabindex="-1"><p>正在读取工作台…</p></div></div></div></section>
+        <section class="view-panel active" id="view-workbench"><div id="studio" class="business-root"><div class="work"><div id="main" tabindex="-1"><p>正在读取工作台…</p></div></div></div></section>
 
 
         <section class="view-panel" id="view-image-studio"></section>
@@ -385,11 +398,11 @@
   <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="account-menu" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
   <section data-account-only hidden><h3 data-account-name></h3><p data-account-scope></p>
     <div id="crumb" hidden></div>
+    <a href="/merchant" data-merchant-entry hidden>商家后台</a>
     <a href="#account">积分与额度 <span data-account-balance></span></a>
     <a href="#team">成员邀请</a>
   </section>
   <section data-account-only hidden><h3>记录与偏好</h3>
-    <a href="#tasks" id="queueLink">任务记录</a><a href="#inbox">消息中心</a>
     <a href="#settings">工作区偏好</a><a href="#resources/memory/personal">个人记忆</a><a href="#settings/feedback">意见反馈</a>
     <a href="#manager" data-manager-tools hidden>工具管理</a>
   </section>

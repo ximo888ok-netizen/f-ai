@@ -13,6 +13,27 @@
 .titlebar #studioMenu:hover { background: var(--surface-sunken); }
 .app-shell .sidebar { padding: 12px 10px 9px; }
 .sidebar .nav-list { gap: 3px; }
+.sidebar .conversation-rail-group > summary {
+  justify-content: flex-start;
+  gap: 7px;
+  cursor: pointer;
+  list-style: none;
+}
+.sidebar .conversation-rail-group > summary::-webkit-details-marker { display: none; }
+.sidebar .conversation-rail-group > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.sidebar .conversation-rail-group[open] > summary::before { transform: rotate(45deg); }
+.sidebar .recent-conversation { min-width: 0; justify-content: space-between; }
+.sidebar .recent-conversation-time { flex: none; color: var(--ink-3); font: 11px/1 var(--font); font-variant-numeric: tabular-nums; }
+.sidebar .recent-conversation span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar .recent-conversation[aria-current="page"] { background: var(--surface-sunken); font-weight: 600; }
+.sidebar .conversation-rail-note { margin: 0; padding: 4px 9px; color: var(--ink-3); font-size: 12px; }
 .app-shell .sidebar .nav-item {
   min-height: 38px;
   padding: 6px 12px;
@@ -56,13 +77,18 @@
   color: var(--ink-3);
   font: 500 11px/17px var(--font-mono);
 }
-.app-shell .sidebar .find-entry { margin-top: 22px; justify-content: start; }
-.sidebar .find-entry kbd { margin-inline-start: auto; }
-.sidebar .find-entry::after {
-  content: "";
-  position: absolute;
-  inset: -9px 0 auto;
-  border-block-start: 1px solid var(--line-1);
+.titlebar .titlebar-search:not([hidden]) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+}
+.titlebar .titlebar-search svg { width: 15px; height: 15px; flex: none; }
+@media (max-width: 600px) {
+  .titlebar .titlebar-search span { display: none; }
 }
 .sidebar .nav-pill { border: 1px solid var(--line-1); background: transparent; color: var(--ink-3); }
 .sidebar .sidebar-footer > .nav-item { font-size: 12px; }
@@ -154,37 +180,37 @@
   transform: none;
 }
 
-/* Native refraction belongs to the single composer face. Popovers remain top-layer surfaces. */
+/* Override the legacy transparent glass wrapper so the input and task controls share one surface. */
 #studio #main #chatStage form.agent-composer {
   --pro-r-composer: var(--r-composer);
   padding: 0 !important;
-  border-radius: calc(var(--r-composer, 14px) + 2px);
-  background: color-mix(in srgb, var(--ink-1) 4.5%, var(--surface-card));
-  border: 1px solid var(--line-1);
-  box-shadow: var(--elev-2);
+  border-radius: var(--pro-r-composer) !important;
+  background: color-mix(in srgb, var(--ink-1) 5%, var(--surface-card)) !important;
+  border: 1px solid var(--line-1) !important;
+  box-shadow: var(--elev-2) !important;
 }
 #studio #main #chatStage form.agent-composer > .glow-body {
   min-height: 0;
-  margin: -1px -1px 0;
+  margin: 0;
   padding: 15px 16px 11px;
   grid-template-rows: auto auto;
   gap: 8px;
   background: var(--surface-card);
-  border: 1px solid var(--line-1);
-  border-radius: calc(var(--r-composer, 14px) + 2px);
-  box-shadow: var(--elev-1);
+  border: 0;
+  border-radius: calc(var(--pro-r-composer) - 1px) calc(var(--pro-r-composer) - 1px) 0 0;
+  box-shadow: none;
 }
 :root[data-style="glass"] #studio #main #chatStage form.agent-composer > .glow-body {
   background: var(--studio-float-fill);
   backdrop-filter: var(--studio-optics);
 }
-#studio #main #chatStage form.agent-composer:focus-within > .glow-body {
-  border-color: color-mix(in srgb, var(--brand) 65%, var(--line-1));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent), var(--elev-2);
+#studio #main #chatStage form.agent-composer:focus-within {
+  border-color: color-mix(in srgb, var(--brand) 65%, var(--line-1)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent), var(--elev-2) !important;
 }
-#studio #main #chatStage form.agent-composer[data-recording="true"] > .glow-body {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 24%, transparent), var(--elev-2);
+#studio #main #chatStage form.agent-composer[data-recording="true"] {
+  border-color: var(--brand) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 24%, transparent), var(--elev-2) !important;
 }
 #chatStage .glow-bloom { display: none; }
 #chatStage .glow-rim { opacity: .16; }
@@ -208,8 +234,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;
-  padding: 6px 14px 7px;
+  padding: 5px 12px 6px;
   min-height: 36px;
+  border-block-start: 1px solid var(--line-1);
   background: transparent;
 }
 #chatStage .composer-tray-item {

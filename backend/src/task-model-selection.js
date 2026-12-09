@@ -18,14 +18,14 @@ export async function selectTaskProvider(tx, context, providers, capability, inp
   } else if (capability.execution === 'gateway' && selectedId === undefined) {
     // The first read discovers the implicit choice. Only the second read under
     // its lock may supply an adapter or signature for that model.
-    const candidates = await modelProviders(tx,workspaceId,providers);
+    const candidates = await modelProviders(tx,workspaceId,providers,{accountId:context.accountId,capability});
     const choice = providerFor(candidates,capability,undefined,stream);
     if (!choice.startsWith('model:')) return {providerId:choice,provider:taskProvider(candidates,choice)};
     selectedId = choice.slice(6);
     dependencies = [selectedId];
   }
   await lockModelAliases(tx,workspaceId,dependencies,true);
-  const current = await modelProviders(tx,workspaceId,providers);
+  const current = await modelProviders(tx,workspaceId,providers,{accountId:context.accountId,capability});
   if (defaultId && !matchingProviders(current,capability).some(id =>
     id === 'model:'+defaultId && (!stream || typeof current.get(id).streamText === 'function'))) {
     throw new ApiError(422,'DEFAULT_MODEL_UNAVAILABLE','默认模型暂不可用于此任务，请选择兼容模型或修改默认设置。');

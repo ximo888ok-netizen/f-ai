@@ -1,6 +1,5 @@
 import { bindSettingsDrawer } from './studio-menus.js';
-import { bindSettingsModal } from './live-settings-modal.js';
-import { bindSidebarInbox } from './live-inbox-modal.js';
+import { studioConfig } from './studio-session.js';
 import { describeError } from './studio-errors.js';
 import { shortcutEnabled } from './live-settings-shortcuts.js';
 import { h, item, list, notice } from './live-ui.js';
@@ -10,97 +9,58 @@ export function bindAccountMenu(onError) {
   const panel = document.querySelector('#account-menu');
   const name = panel.querySelector('[data-account-name]');
   const scope = panel.querySelector('[data-account-scope]');
-  const avatar = panel.querySelector('[data-account-avatar]');
-  const plan = panel.querySelector('[data-account-plan]');
+  const merchant = panel.querySelector('[data-merchant-entry]');
+  if (merchant) merchant.href = studioConfig().merchantUrl || '/merchant';
   const close = bindSettingsDrawer(panel);
-  const settingsModal = bindSettingsModal(onError);
-  const syncInbox = bindSidebarInbox(onError);
-  const guest = document.querySelector('#guestSettings');
+  document.querySelector('#guestSettings')?.remove();
   const logout = panel.querySelector('[data-account-logout]');
   let current;
-
-  function bindActivity(selector, render) {
-    const toggle = panel.querySelector(selector), body = toggle?.querySelector('div');
-    if (!toggle || !body) return;
-    toggle.addEventListener('toggle', async () => {
-      const ctx = current;
-      if (!toggle.open || !ctx?.account) return;
-      body.textContent = '正在读取…';
+  scope.insertAdjacentHTML('afterend','<a href="#settings/profile">个人主页</a>');
+  scope.closest('section').insertAdjacentHTML('beforeend',
+    '<details data-account-growth><summary>成长记录</summary><div data-growth-body role="status"></div></details>'+
+    '<details data-account-fuel><summary>积分加油站</summary><div data-fuel-body role="status"></div></details>');
+  const about=panel.querySelector('[data-about]');
+  about.insertAdjacentHTML('afterend','<a href="#settings/about" data-account-only hidden>版本与更新</a>');
+  function bindActivity(selector,render) {
+    const toggle=panel.querySelector(selector),body=toggle.querySelector('div');
+    toggle.addEventListener('toggle',async()=>{
+      const ctx=current;
+      if(!toggle.open||!ctx?.account)return;
+      body.textContent='正在读取…';
       try {
-        const html = await render(ctx);
-        if (ctx === current && toggle.open) body.innerHTML = html;
-      } catch (error) {
-        if (ctx === current && toggle.open) body.textContent = describeError(error);
-      }
+        const html=await render(ctx);
+        if(ctx===current&&toggle.open)body.innerHTML=html;
+      } catch(error){if(ctx===current&&toggle.open)body.textContent=describeError(error);}
     });
   }
-
-  bindActivity('[data-account-growth]', async ctx => {
-    const { items } = await ctx.api('/v1/settings/activity');
-    const sum = items.reduce((count, d) => count + d.complete, 0);
-    return notice('近一年共有 ' + items.length + ' 个任务活跃日，已完成 ' + sum + ' 个任务。按 UTC 日期统计。') +
-      '<div style="max-height:12rem;overflow:auto">' + list(items, d => item(d.day, d.tasks + ' 个任务 · 已完成 ' + d.complete), '暂无任务活动。') + '</div>';
+  bindActivity('[data-account-growth]',async ctx=>{
+    const {items}=await ctx.api('/v1/settings/activity');
+    const sum=items.reduce((count,d)=>count+d.complete,0);
+    return notice('近一年共有 '+items.length+' 个任务活跃日，已完成 '+sum+' 个任务。按 UTC 日期统计。')+
+      '<div style="max-height:12rem;overflow:auto">'+list(items,d=>item(d.day,d.tasks+' 个任务 · 已完成 '+d.complete),'暂无任务活动。')+'</div>';
   });
-
-  bindActivity('[data-account-fuel]', async ctx => {
-    const [wallet, entries] = await Promise.all([ctx.api('/v1/credits/wallet'), ctx.api('/v1/credits/ledger?limit=5')]);
-    const incoming = entries.items.filter(e => e.operation === 'credit' || e.operation === 'transfer_in');
-    return item('当前可用', wallet.available + ' 积分') +
-      (incoming.length ? notice('最近流水中的入账 · ' + incoming.map(e => '+' + e.amount).join('、')) : '') +
-      '<a href="#account">' + h(wallet.localTestFunding ? '打开本机测试积分账户' : '查看积分流水') + '</a>';
+  bindActivity('[data-account-fuel]',async ctx=>{
+    const [wallet,entries]=await Promise.all([ctx.api('/v1/credits/wallet'),ctx.api('/v1/credits/ledger?limit=5')]);
+    const incoming=entries.items.filter(e=>e.operation==='credit'||e.operation==='transfer_in');
+    return item('当前可用',wallet.available+' 积分')+
+      (incoming.length?notice('最近流水中的入账 · '+incoming.map(e=>'+'+e.amount).join('、')):'')+
+      '<a href="#account">'+h(wallet.localTestFunding?'打开本机测试积分账户':'查看积分流水')+'</a>';
   });
-
-  panel.addEventListener('click', event => {
-    const target = event.target.closest('[data-open-settings]');
-    if (!target || !current?.account) return;
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    close();
-    settingsModal.open(target.dataset.openSettings || 'general');
-  });
-
-  document.addEventListener('keydown', event => {
-    if (current?.account && event.key === ',' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
-      !event.isComposing && !document.querySelector('dialog[open]') && shortcutEnabled(current, 'settings')) {
-      event.preventDefault();
-      settingsModal.open('general');
+  document.addEventListener('keydown',event=>{
+    if(current?.account && event.key===',' && (event.ctrlKey||event.metaKey) && !event.altKey && !event.shiftKey &&
+      !event.isComposing && !document.querySelector('dialog[open]') && shortcutEnabled(current,'settings')){
+      event.preventDefault();current.go('settings');
     }
-  });
-
-  function positionCard() {
-    if (!panel.classList.contains('wb-account-card')) return;
-    const anchor = !trigger.hidden ? trigger : !guest.hidden ? guest : null;
-    if (!anchor) return;
-    const rect = anchor.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left = Math.max(8, Math.min(rect.left, vw - Math.min(316, vw - 16) - 8));
-    panel.style.left = Math.round(left) + 'px';
-    panel.style.right = 'auto';
-    if (anchor === trigger) {
-      panel.style.top = 'auto';
-      panel.style.bottom = Math.round(Math.max(12, vh - rect.top + 8)) + 'px';
-    } else {
-      panel.style.bottom = 'auto';
-      panel.style.top = Math.round(rect.bottom + 6) + 'px';
-    }
-  }
-
-  panel.addEventListener('beforetoggle', event => {
-    if (event.newState === 'open') positionCard();
   });
 
   panel.addEventListener('toggle', async event => {
     const ctx = current;
-    if (event.newState !== 'open') return;
-    positionCard();
-    panel.scrollTop = 0;
-    if (!ctx?.account) return;
+    if (event.newState !== 'open' || !ctx?.account) return;
     const balance = panel.querySelector('[data-account-balance]');
-    balance.textContent = '…';
+    balance.textContent = '正在读取余额…';
     try {
       const wallet = await ctx.api('/v1/credits/wallet');
-      if (ctx === current) balance.textContent = Number(wallet.available || 0).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+      if (ctx === current) balance.textContent = wallet.available.toLocaleString('zh-CN') + ' 可用积分';
     } catch (error) {
       if (ctx === current) balance.textContent = describeError(error);
     }
@@ -109,30 +69,29 @@ export function bindAccountMenu(onError) {
   logout.addEventListener('click', async () => {
     if (!current?.account) return;
     logout.disabled = true;
-    try { await current.logout(); }
-    catch (error) { onError(error); }
-    finally { logout.disabled = false; }
+    try {
+      await current.logout();
+    } catch (error) {
+      onError(error);
+    } finally {
+      logout.disabled = false;
+    }
   });
 
   return (ctx, role) => {
     current = ctx;
-    settingsModal.update(ctx);
-    syncInbox(ctx);
-    for (const details of panel.querySelectorAll('details')) { details.open = false; details.querySelector('[role=status]')?.replaceChildren(); }
+    for(const details of panel.querySelectorAll('details')){details.open=false;details.querySelector('[role=status]')?.replaceChildren();}
     close();
-    guest.hidden = Boolean(ctx.account);
     for (const section of panel.querySelectorAll('[data-account-only]')) section.hidden = !ctx.account;
     panel.querySelector('[data-manager-tools]').hidden = !ctx.manager;
+    if (merchant) merchant.hidden = !(ctx.account && ctx.enterprise && ctx.manager);
     trigger.hidden = !ctx.account;
-    const initial = Array.from(ctx.account?.displayName ?? '')[0] ?? 'U';
-    trigger.dataset.initial = initial;
+    trigger.dataset.initial = Array.from(ctx.account?.displayName ?? '')[0] ?? '';
     name.textContent = ctx.account?.displayName ?? '';
-    if (avatar) avatar.textContent = initial;
-    if (plan) plan.textContent = ctx.enterprise ? '企业版' : ctx.workspace?.kind === 'agent' ? '代理版' : '体验版';
-    trigger.querySelector('.account-avatar').textContent = initial;
+    trigger.querySelector('.account-avatar').textContent = trigger.dataset.initial;
     trigger.querySelector('.account-name').textContent = ctx.workspace?.name ?? '';
     trigger.querySelector('.account-sub').textContent = [name.textContent, role].filter(Boolean).join(' · ');
     trigger.title = [ctx.account?.displayName, ctx.workspace?.name].filter(Boolean).join(' · ');
-    scope.textContent = ctx.workspace ? ctx.workspace.name + (role ? ' · ' + role : '') : '';
+    scope.textContent = ctx.workspace ? ctx.workspace.name + ' · ' + role : '';
   };
 }

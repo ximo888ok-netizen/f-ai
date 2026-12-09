@@ -1,4 +1,4 @@
-import { bindAccountMenu } from './live-account-menu.js';
+import { bindAccountMenu } from './live-account-menu.js?v=entry-20261209';
 import { select } from './live-ui.js';
 
 const roles = { owner: '所有者', admin: '管理员', member: '成员' };
@@ -7,11 +7,12 @@ export function bindWorkbenchHeader(updateNavigation, switchWorkspace, onError) 
   const updateAccount = bindAccountMenu(onError);
   const inbox = document.querySelector('[data-shell-inbox]');
   const crumb = document.querySelector('#crumb');
-  const queue = document.querySelector('#queueLink');
 
   return (route, ctx) => {
-    updateNavigation(route, ctx);
-    inbox.hidden = crumb.hidden = queue.hidden = !ctx.account;
+    updateNavigation(route, ctx.workspace ? ctx : { ...ctx, account: null });
+    inbox.hidden = crumb.hidden = !ctx.workspace;
+    if (ctx.account && route === 'inbox') inbox.setAttribute('aria-current', 'page');
+    else inbox.removeAttribute('aria-current');
     updateAccount(ctx, roles[ctx.workspace?.role]);
     if (!ctx.workspace) { crumb.replaceChildren(); return; }
     crumb.innerHTML = select('workspace', ctx.workspaces.map(entry => [entry.id, entry.name]), ctx.workspace.id,

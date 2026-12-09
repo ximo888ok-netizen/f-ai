@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F/AI Studio — 云端超级管理员总控台 (10086)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23111214'/%3E%3Cpath d='M10 23V9h12M10 16h9' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='23' cy='9' r='2.2' fill='%235BE3B0'/%3E%3C/svg%3E">
+<style>
+:root{
+  --ink:#0e100e;
+  --ink-2:#2c302c;
+  --body:#6f756d;
+  --muted:#8d9389;
+  --faint:#a6aca1;
+  --line:#e8eae3;
+  --line-2:#f0f2ec;
+  --paper:#ffffff;
+  --paper-2:#f7f9f4;
+  --paper-3:#f2f6ee;
+  --accent:#23b981;
+  --accent-dark:#178f63;
+  --accent-soft:#e8f8f0;
+  --danger:#dc2626;
+  --danger-soft:#fef2f2;
+  --warn:#b45309;
+  --warn-soft:#fffbeb;
+  --info:#0369a1;
+  --info-soft:#f0f9ff;
+  --radius:18px;
+  --font:"Inter","SF Pro Display","Segoe UI Variable Display","Segoe UI","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"SFMono-Regular",ui-monospace,"Cascadia Code",Consolas,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:radial-gradient(circle at 14% -8%,rgba(35,185,129,.09),transparent 40%),
+             radial-gradient(circle at 86% 0%,rgba(91,227,176,.07),transparent 36%),
+             var(--paper-2);
+  color:var(--ink);
+  font-family:var(--font);
+  font-size:13.5px;
+  line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login-card{
+  width:min(440px,100%);
+  background:var(--paper);
+  border:1px solid var(--line);
+  border-radius:24px;
+  padding:36px 34px;
+  box-shadow:0 24px 60px rgba(14,16,14,.06),0 2px 10px rgba(14,16,14,.03);
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:-.02em;color:var(--ink)}
+.brand-mark{
+  width:30px;height:30px;border-radius:9px;background:#111214;
+  display:grid;place-items:center;flex:none;
+}
+.brand .slash{color:var(--accent)}
+.brand-sub{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:600}
+.brand small{
+  font-size:10px;color:var(--accent-dark);letter-spacing:.1em;margin-left:auto;
+  background:var(--accent-soft);border:1px solid rgba(35,185,129,.22);
+  padding:3px 10px;border-radius:999px;font-weight:700;
+}
+.login-card h1{margin:22px 0 6px;font-size:22px;letter-spacing:-.035em;color:var(--ink)}
+.login-card p{margin:0 0 22px;color:var(--body);font-size:12.5px;line-height:1.7}
+
+.input,select,textarea{
+  width:100%;height:40px;border:1px solid var(--line);border-radius:11px;
+  padding:0 12px;background:var(--paper-2);color:var(--ink);outline:none;
+  transition:border-color .2s var(--ease),background .2s var(--ease),box-shadow .2s var(--ease);
+}
+.input:focus,select:focus,textarea:focus{
+  border-color:var(--accent);background:var(--paper);
+  box-shadow:0 0 0 3px rgba(35,185,129,.14);
+}
+.input::placeholder{color:var(--faint)}
+select option{background:var(--paper);color:var(--ink)}
+
+.captcha-row{display:flex;gap:8px;align-items:center;margin-top:10px}
+.captcha-img-btn{
+  flex:none;height:40px;padding:0;border:1px solid var(--line);border-radius:11px;
+  overflow:hidden;background:var(--paper-3);min-width:118px;
+  display:flex;align-items:center;justify-content:center;color:var(--body);font-size:12px;
+}
+.captcha-img-btn img{height:100%;display:block}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  height:38px;padding:0 16px;border-radius:999px;border:1px solid transparent;
+  font-weight:600;font-size:12.5px;transition:all .18s var(--ease);white-space:nowrap;
+}
+.btn-accent{background:var(--ink);color:#fff}
+.btn-accent:hover{background:#232823;transform:translateY(-1px);box-shadow:0 8px 20px rgba(14,16,14,.14)}
+.btn-emerald{background:var(--accent);color:#fff}
+.btn-emerald:hover{background:var(--accent-dark)}
+.btn-ghost{background:var(--paper);border-color:var(--line);color:var(--ink-2)}
+.btn-ghost:hover{background:var(--paper-3);border-color:#d4dacd;color:var(--ink)}
+.btn-danger{background:var(--danger-soft);border-color:rgba(220,38,38,.2);color:var(--danger)}
+.btn-danger:hover{background:#fee2e2;border-color:rgba(220,38,38,.36)}
+.btn-sm{height:30px;padding:0 12px;font-size:11.5px;border-radius:999px}
+.err{margin-top:10px;color:var(--danger);font-size:12px;min-height:18px}
+
+.app{display:none;min-height:100vh}
+.app.is-ready{display:block}
+.topbar{
+  background:rgba(255,255,255,.86);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line);height:64px;display:flex;align-items:center;
+  padding:0 28px;gap:16px;position:sticky;top:0;z-index:30;
+}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wrap{width:min(1380px,calc(100% - 36px));margin:24px auto 72px}
+
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.stat{
+  background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px 18px;box-shadow:0 4px 16px rgba(14,16,14,.025);
+}
+.stat span{display:block;font-size:11.5px;color:var(--muted);font-weight:500}
+.stat b{display:block;margin-top:6px;font-size:24px;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.stat.hl{background:linear-gradient(180deg,#ffffff 0%,#f5fcf8 100%);border-color:rgba(35,185,129,.25)}
+.stat.hl b{color:var(--accent-dark)}
+
+.nav-bar{margin-top:22px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tabs{
+  display:inline-flex;background:var(--paper);border:1px solid var(--line);
+  border-radius:999px;padding:4px;gap:4px;flex-wrap:wrap;
+  box-shadow:0 2px 10px rgba(14,16,14,.025);
+}
+.tab{
+  height:34px;padding:0 16px;border:0;border-radius:999px;background:transparent;
+  font-size:12.5px;color:var(--body);font-weight:500;transition:.16s var(--ease);
+}
+.tab:hover{color:var(--ink);background:var(--paper-2)}
+.tab.on{background:var(--ink);color:#fff;font-weight:600}
+
+.section{display:none;margin-top:16px}
+.section.on{display:block}
+
+.card{
+  background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+  padding:20px 22px;margin-bottom:16px;box-shadow:0 4px 18px rgba(14,16,14,.025);
+}
+.card-title{
+  font-size:15px;font-weight:700;margin:0 0 14px;display:flex;align-items:center;
+  justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--ink);letter-spacing:-.02em;
+}
+.card-title small{font-weight:400;color:var(--body);font-size:12px}
+
+.form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;align-items:end}
+.field label{display:block;font-size:11.5px;color:var(--body);margin-bottom:5px;font-weight:500}
+.field-check{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:var(--paper-2);font-size:12.5px;color:var(--ink-2)}
+.field-check input{width:16px;height:16px;accent-color:var(--accent);margin:0}
+
+.kind-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.kchip{
+  height:30px;padding:0 13px;border-radius:999px;border:1px solid var(--line);
+  background:var(--paper);color:var(--body);font-size:12px;font-weight:500;
+}
+.kchip.on{background:var(--accent-soft);border-color:rgba(35,185,129,.35);color:var(--accent-dark);font-weight:600}
+
+.strategy-banner{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:14px;background:var(--accent-soft);
+  border:1px solid rgba(35,185,129,.22);color:var(--ink-2);font-size:12.5px;margin-bottom:14px;
+}
+.strategy-banner strong{color:var(--accent-dark)}
+
+#loadStatus:not(:empty){margin:10px 0;color:var(--muted);font-size:12px}
+.lead-pager:not([hidden]){display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px}
+.table-wrap{
+  overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--paper);box-shadow:0 4px 16px rgba(14,16,14,.02);
+}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:12.5px}
+th{
+  background:var(--paper-2);color:var(--body);font-weight:600;font-size:11.5px;
+  letter-spacing:.02em;padding:12px 14px;border-bottom:1px solid var(--line);white-space:nowrap;
+}
+td{padding:12px 14px;border-bottom:1px solid var(--line-2);vertical-align:middle;color:var(--ink-2)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fbfcf9}
+.mono{font-family:var(--mono);font-size:12px;color:var(--ink-2)}
+.pill{
+  display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;
+  font-size:11px;white-space:nowrap;background:var(--paper-3);color:var(--ink-2);font-weight:500;
+}
+.pill.ok{background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
+.pill.warn{background:var(--warn-soft);color:var(--warn);font-weight:600}
+.pill.bad{background:var(--danger-soft);color:var(--danger);font-weight:600}
+.pill.admin{background:var(--info-soft);color:var(--info);font-weight:600}
+.pill.pro{background:#111214;color:#fff;font-weight:600}
+
+.switch-btn{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 6px;
+  border-radius:999px;border:1px solid var(--line);background:var(--paper-2);
+  font-size:11.5px;font-weight:600;color:var(--muted);transition:.18s var(--ease);
+}
+.switch-btn .dot{width:14px;height:14px;border-radius:50%;background:#cbd5e1;transition:.18s}
+.switch-btn.on{background:var(--accent-soft);border-color:rgba(35,185,129,.4);color:var(--accent-dark)}
+.switch-btn.on .dot{background:var(--accent)}
+
+.inline-num{
+  width:72px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:8px;
+  background:var(--paper-2);font-family:var(--mono);font-size:12px;text-align:center;
+}
+.inline-num:focus{border-color:var(--accent);background:var(--paper);outline:none}
+.inline-txt{
+  width:148px;height:30px;padding:0 9px;border:1px solid var(--line);border-radius:8px;
+  background:var(--paper-2);font-size:12.5px;font-weight:600;color:var(--ink);
+}
+.inline-txt:focus{border-color:var(--accent);background:var(--paper);outline:none}
+
+.pkg-checks{display:flex;flex-wrap:wrap;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:11px;background:var(--paper-2);min-height:40px;align-items:center}
+.pkg-check{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font-size:11.5px;color:var(--ink-2);cursor:pointer;user-select:none}
+.pkg-check input{width:14px;height:14px;accent-color:var(--accent);margin:0}
+.pkg-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line);background:var(--paper-2);color:var(--muted);cursor:pointer;transition:.15s}
+.pkg-pill.on{background:var(--accent-soft);border-color:rgba(35,185,129,.4);color:var(--accent-dark);font-weight:600}
+.pkg-pill.off-pkg{text-decoration:line-through;opacity:.65}
+.plugin-toggles{display:flex;flex-wrap:wrap;gap:5px;max-width:460px}
+.ptog{
+  border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:11px;
+  background:var(--paper-2);color:var(--muted);transition:.15s;
+}
+.ptog.on{background:var(--accent-soft);border-color:rgba(35,185,129,.4);color:var(--accent-dark);font-weight:600}
+.ptog:hover{border-color:var(--ink-2)}
+
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.toast{
+  position:fixed;left:50%;bottom:24px;transform:translate(-50%,14px);opacity:0;pointer-events:none;
+  background:var(--ink);color:#fff;font-weight:600;padding:10px 20px;border-radius:999px;
+  font-size:12.5px;transition:.22s var(--ease);z-index:99;box-shadow:0 16px 40px rgba(14,16,14,.22);
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1024px){.stats{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.topbar{padding:0 14px;height:auto;min-height:60px;flex-wrap:wrap;padding-block:10px}}
+</style>
+</head>
+<body>
+
+<div class="login-wrap" id="loginView">
+  <div class="login-card">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path d="M10 23V9h12M10 16h9" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><circle cx="23" cy="9" r="2.4" fill="#5BE3B0"/></svg>
+      </span>
+      <span>F<span class="slash">/</span>AI</span>
+      <span class="brand-sub">STUDIO</span>
+      <small>总控台</small>
+    </div>
+    <h1>云端超级管理员总控台</h1>
+    <p>统一调度多厂商模型 API 套餐、按模型独立计分标准、策略 A 主备自动兜底、插件权限与内测邀请码。</p>
+    <form id="adminLoginForm">
+      <input type="text" id="adminUser" aria-label="管理员账号" class="input" placeholder="管理员账号（10086）" value="10086" required autofocus style="margin-bottom:10px">
+      <input type="password" id="adminPwd" aria-label="管理员密码" class="input" placeholder="管理员密码" required>
+      <div class="captcha-row">
+        <input type="text" id="adminCaptcha" aria-label="图形验证码" class="input" placeholder="输入右侧图形验证码" maxlength="8" required>
+        <button type="button" class="captcha-img-btn" id="adminCaptchaBtn" title="点击刷新验证码" aria-label="刷新图形验证码">加载中…</button>
+      </div>
+      <div class="err" id="loginErr" role="alert"></div>
+      <button type="submit" class="btn btn-accent" style="width:100%;height:42px;margin-top:8px">登录超级管理员总控台</button>
+    </form>
+  </div>
+</div>
+
+<div class="app" id="appView">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">
+        <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path d="M10 23V9h12M10 16h9" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/><circle cx="23" cy="9" r="2.4" fill="#5BE3B0"/></svg>
+      </span>
+      <span>F<span class="slash">/</span>AI</span>
+      <span class="brand-sub">STUDIO</span>
+      <small>SUPERADMIN 10086</small>
+    </div>
+    <div class="top-right">
+      <a href="/studio" target="_blank" class="btn btn-ghost btn-sm">打开云端工作台</a>
+      <a href="/platform" target="_blank" class="btn btn-ghost btn-sm">平台审计台</a>
+      <a href="/" target="_blank" class="btn btn-ghost btn-sm">官网首页</a>
+      <button type="button" id="refreshAllBtn" class="btn btn-ghost btn-sm">刷新数据</button>
+      <button type="button" id="logoutBtn" class="btn btn-danger btn-sm">安全退出</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat hl"><span>云端注册用户</span><b id="stUsers">-</b></div>
+      <div class="stat hl"><span>可用邀请码 / 总数</span><b id="stInvites">-</b></div>
+      <div class="stat"><span>云端插件总数</span><b id="stPlugins">-</b></div>
+      <div class="stat hl"><span>已启用云端模型</span><b id="stModels">-</b></div>
+      <div class="stat"><span>客户端下载次数</span><b id="stDownloads">-</b></div>
+      <div class="stat"><span>官网留资 / 待跟进</span><b id="stLeads">-</b></div>
+    </div>
+
+    <div class="nav-bar">
+      <div class="tabs">
+        <button type="button" class="tab on" data-tab="models">云端模型与计分池</button>
+        <button type="button" class="tab" data-tab="invites">内测邀请码</button>
+        <button type="button" class="tab" data-tab="users">用户与权限</button>
+        <button type="button" class="tab" data-tab="plugins">万物皆插件</button>
+        <button type="button" class="tab" data-tab="leads">官网留资工单</button>
+      </div>
+    </div>
+
+    <p id="loadStatus" role="status"></p>
+
+    <!-- TAB 1 (Default): API Packages (A/B/C/D) + Cloud Models & Per-Model Credit Pricing -->
+    <div class="section on" id="sec-models">
+      <div class="strategy-banner">
+        <div>
+          <strong>同模型 · 跨套餐（A → B → C → D）自动兜底</strong>：上方管理各厂商 API 套餐（只需填一次地址与密钥）；下方管理用户在界面中<strong>自主选择</strong>的语言 / 生图 / 视频模型与独立扣分。当某套餐限流或故障时，自动切到下一个绑定套餐里的<strong>同一个模型</strong>，绝不跨模型偷换。
+        </div>
+        <span class="pill ok">用户自主选模型 · 套餐级兜底 · 按模型扣分</span>
+      </div>
+
+      <!-- LAYER 1: API PACKAGE POOL (A / B / C / D) -->
+      <div class="card">
+        <div class="card-title">
+          <span id="pkgFormHeading">① API 套餐渠道池（A / B / C / D 套餐）</span>
+          <small>每订阅一个厂商套餐只需配置 1 次 · 密钥 AES-256-GCM 加密存库 · 套餐优先级数字越小越先走</small>
+        </div>
+        <form id="addPkgForm" class="form-row">
+          <div class="field"><label>套餐 ID（英文小写）</label><input type="text" id="pId" class="input" placeholder="如 pkg-a / pkg-b" required></div>
+          <div class="field"><label>套餐名称</label><input type="text" id="pName" class="input" placeholder="如 套餐 A · 主力线路" required></div>
+          <div class="field"><label>套餐 Base URL</label><input type="text" id="pUrl" class="input" placeholder="https://api.example.com/v1" required></div>
+          <div class="field"><label>API Key（留空保持原密钥）</label><input type="password" id="pKey" class="input" placeholder="留空保持原密钥不变"></div>
+          <div class="field"><label>兜底优先级（1 最先走）</label><input type="number" id="pPriority" class="input" value="1" min="1" max="9999"></div>
+          <div class="field"><label>备注（套餐内容/到期日）</label><input type="text" id="pNote" class="input" placeholder="如：含对话+生图，月付套餐"></div>
+          <div class="field"><label>状态</label><label class="field-check"><input type="checkbox" id="pEnabled" checked> <span>启用此套餐</span></label></div>
+          <div class="field" style="display:flex;gap:8px">
+            <button type="submit" class="btn btn-accent" style="flex:1">保存套餐</button>
+            <button type="button" id="resetPkgFormBtn" class="btn btn-ghost">清空</button>
+          </div>
+        </form>
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead>
+              <tr>
+                <th>兜底顺序</th>
+                <th>套餐名称 / ID</th>
+                <th>接口 Base URL</th>
+                <th>密钥状态</th>
+                <th>备注</th>
+                <th>套餐开关</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="packagesBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- LAYER 2: USER-FACING MODELS & PER-MODEL CREDIT PRICING -->
+      <div class="card">
+        <div class="card-title">
+          <span id="modelFormHeading">② 对外模型与独立扣分管理（用户端自主选择）</span>
+          <small>直接勾选上方已配套餐即可（无需重复填 URL/Key）· 开启后立刻出现在用户端选模型列表</small>
+        </div>
+        <form id="addModelForm" class="form-row">
+          <div class="field"><label>模型别名 ID（唯一标识）</label><input type="text" id="mId" class="input" placeholder="如 deepseek-flash" required></div>
+          <div class="field"><label>用户端展示名称（可自由改名）</label><input type="text" id="mLabel" class="input" placeholder="如 DeepSeek 极速版" required></div>
+          <div class="field"><label>能力协议类型</label>
+            <select id="mProto">
+              <optgroup label="文本对话 / 推理">
+                <option value="chat-completions">chat-completions (OpenAI / DeepSeek / GLM / 千问)</option>
+                <option value="responses">responses (OpenAI Responses)</option>
+                <option value="anthropic-messages">anthropic-messages (Claude)</option>
+                <option value="gemini-content">gemini-content (Gemini)</option>
+              </optgroup>
+              <optgroup label="图片生成 / 商业修图">
+                <option value="openai-images">openai-images (OpenAI / 兼容生图)</option>
+                <option value="gemini-image">gemini-image (Google Gemini 生图)</option>
+                <option value="qwen-image">qwen-image (阿里百炼 千问图像 3.0)</option>
+                <option value="seedream-image">seedream-image (火山方舟 豆包 Seedream)</option>
+                <option value="minimax-h3-image">minimax-h3-image (MiniMax H3 生图)</option>
+              </optgroup>
+              <optgroup label="视频生成">
+                <option value="ark-video">ark-video (豆包 Seedance 视频)</option>
+                <option value="wan3-video">wan3-video (通义万相 3.0 视频)</option>
+                <option value="wan-video">wan-video (通义万相文生视频)</option>
+                <option value="wan-frames">wan-frames (通义万相首尾帧)</option>
+                <option value="minimax-h3-video">minimax-h3-video (MiniMax H3 视频)</option>
+                <option value="minimax-video">minimax-video (MiniMax 视频)</option>
+                <option value="kling-video">kling-video (可灵 Kling 视频)</option>
+                <option value="runway-video">runway-video (Runway 视频)</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field"><label>上游真实模型名</label><input type="text" id="mModel" class="input" placeholder="如 deepseek-v4.1-flash" required></div>
+          <div class="field"><label>档位标签</label>
+            <select id="mTier">
+              <option value="flash">极速 Flash</option>
+              <option value="standard" selected>标准 Standard</option>
+              <option value="pro">旗舰 Pro</option>
+            </select>
+          </div>
+          <div class="field"><label>单次扣分（积分，留空用默认）</label><input type="number" id="mCost" class="input" min="0" max="1000000" placeholder="如 1 / 5 / 20"></div>
+          <div class="field"><label>前端展示排序（小靠前）</label><input type="number" id="mPriority" class="input" value="10" min="1" max="9999"></div>
+          <div class="field" style="grid-column:span 2">
+            <label>绑定可用套餐（按套餐优先级 A→B→C→D 同模型兜底；不勾选则使用下方独立地址）</label>
+            <div class="pkg-checks" id="mPkgChecks"><span style="color:var(--muted);font-size:12px">加载套餐中…</span></div>
+          </div>
+          <div class="field"><label>独立 Base URL（未勾套餐时必填）</label><input type="text" id="mUrl" class="input" placeholder="勾选套餐时可留空"></div>
+          <div class="field"><label>独立 API Key（未勾套餐时填写）</label><input type="password" id="mKey" class="input" placeholder="勾选套餐时可留空"></div>
+          <div class="field"><label for="mReason">推理模式</label>
+            <select id="mReason">
+              <option value="">保持现有设置</option>
+              <option value="off">关闭推理</option>
+              <option value="native">供应商原生推理</option>
+              <option value="chat-completions-flag">自定义推理开关字段</option>
+            </select>
+          </div>
+          <div class="field" id="mReasonFlagField" hidden>
+            <label for="mReasonFlag">推理字段名</label>
+            <input type="text" id="mReasonFlag" class="input" maxlength="48" pattern="[a-z][a-z0-9_]{0,47}" placeholder="如 enable_thinking" disabled>
+          </div>
+          <div class="field"><label>多模态看图（Vision）</label>
+            <label class="field-check"><input type="checkbox" id="mVision"> <span>支持识图分析</span></label>
+          </div>
+          <div class="field"><label>保存后上架状态</label>
+            <label class="field-check"><input type="checkbox" id="mEnabled" checked> <span>立即开放给用户选择</span></label>
+          </div>
+          <div class="field"><label>内部备注（仅超管可见）</label><input type="text" id="mNote" class="input" placeholder="如：主打高性价比对话"></div>
+          <div class="field" style="display:flex;gap:8px">
+            <button type="submit" class="btn btn-accent" style="flex:1">保存模型并热加载</button>
+            <button type="button" id="resetModelFormBtn" class="btn btn-ghost">清空</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="kind-filters" id="modelKindFilters">
+        <button type="button" class="kchip on" data-kind="all">全部模型</button>
+        <button type="button" class="kchip" data-kind="text">语言模型</button>
+        <button type="button" class="kchip" data-kind="image">图片生成模型</button>
+        <button type="button" class="kchip" data-kind="video">视频生成模型</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>排序</th>
+              <th>分类 / 档位</th>
+              <th>用户端展示名称（可改名）</th>
+              <th>单次扣分（积分）</th>
+              <th>绑定套餐线路（点击可增减 · 同模型兜底）</th>
+              <th>协议与上游模型</th>
+              <th>上架开关</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="modelsBody"><tr><td colspan="8" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 2: Invites -->
+    <div class="section" id="sec-invites">
+      <div class="card">
+        <div class="card-title">
+          <span>生成内测邀请码</span>
+          <small>免短信/免邮箱注册 · 默认赠 90,000 积分 · 个人账号仅拥有使用权，零管理权限</small>
+        </div>
+        <form id="genInviteForm" class="form-row">
+          <div class="field"><label>生成数量 (1-50)</label><input type="number" id="invCount" class="input" value="1" min="1" max="50"></div>
+          <div class="field"><label>默认赠送积分</label><input type="number" id="invCredits" class="input" value="90000" min="0" max="100000000"></div>
+          <div class="field"><label>单码可用次数</label><input type="number" id="invMaxUses" class="input" value="1" min="1" max="10000"></div>
+          <div class="field"><label>前缀 / 自定义码(选填)</label><input type="text" id="invCustom" class="input" placeholder="留空自动生成 FAI-XXXX-XXXX"></div>
+          <div class="field"><label>备注（如：张三内测）</label><input type="text" id="invNote" class="input" placeholder="内测成员备注"></div>
+          <button type="submit" class="btn btn-accent">一键生成邀请码</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>邀请码</th><th>赠送积分</th><th>使用进度</th><th>默认开通插件</th><th>备注与核销记录</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="invitesBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: Users -->
+    <div class="section" id="sec-users">
+      <div class="card" style="padding:14px 18px">
+        <small style="color:var(--body)">点击每个用户行中的插件胶囊即可<strong>实时解锁 / 锁定</strong>对应付费模块（个人客户端 15 秒内自动同步）；超级管理员拥有全部管理权限，个人账号零配置直接使用云端模型。</small>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>账号 / 身份</th><th>可用积分</th><th>已开通插件（点击实时开关）</th><th>授权模型白名单</th><th>邀请码</th><th>操作</th></tr></thead>
+          <tbody id="usersBody"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 4: Plugins -->
+    <div class="section" id="sec-plugins">
+      <div class="card">
+        <div class="card-title">
+          <span>注册新云端插件（万物皆插件）</span>
+          <small>新增后，所有个人客户端自动同步展示为「灰色付费未解锁」状态，直到在云端购买或由管理员解锁</small>
+        </div>
+        <form id="addPluginForm" class="form-row">
+          <div class="field"><label>插件 ID (英文小写)</label><input type="text" id="plId" class="input" placeholder="如：live-broadcast" required></div>
+          <div class="field"><label>插件显示名称</label><input type="text" id="plName" class="input" placeholder="如：AI 直播中控" required></div>
+          <div class="field"><label>分类</label><select id="plCat"><option value="creative">创作 creative</option><option value="commerce" selected>商业 commerce</option><option value="enterprise">企业 enterprise</option><option value="automation">自动化 automation</option></select></div>
+          <div class="field"><label>定价标签</label><input type="text" id="plPrice" class="input" value="¥199/月 · 付费解锁"></div>
+          <div class="field"><label>收费模式</label><select id="plTier"><option value="paid" selected>付费（默认灰色锁定）</option><option value="free">免费（默认直接开通）</option></select></div>
+          <div class="field"><label>简介说明</label><input type="text" id="plDesc" class="input" placeholder="一句话介绍该插件能力"></div>
+          <button type="submit" class="btn btn-accent">注册并全网同步</button>
+        </form>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>插件 ID</th><th>名称与简介</th><th>分类</th><th>收费模式</th><th>定价标签</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="pluginsBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 5: Leads -->
+    <div class="section" id="sec-leads">
+      <div class="card" style="padding:14px 18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" id="qInput" aria-label="搜索工单" class="input" style="width:220px;height:34px" placeholder="搜索姓名 / 公司 / 电话 / 工单号">
+          <select id="statusFilter" aria-label="工单状态" style="width:130px;height:34px">
+            <option value="">全部状态</option>
+            <option value="待跟进">待跟进</option><option value="跟进中">跟进中</option>
+            <option value="已成交">已成交</option><option value="已关闭">已关闭</option>
+          </select>
+          <button type="button" class="btn btn-ghost btn-sm" id="searchLeadsBtn">筛选</button>
+        </div>
+        <a id="exportLeadsLink" href="/api/admin/leads/export.csv" class="btn btn-accent btn-sm">导出筛选结果 CSV</a>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>工单号 / 时间</th><th>类型</th><th>联系人与公司</th><th>需求描述</th><th>状态</th><th>备注</th></tr></thead>
+          <tbody id="leadsBody"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+        </table>
+      </div>
+      <div id="leadPager" class="lead-pager" aria-label="工单分页" hidden>
+        <button type="button" class="btn btn-ghost btn-sm" id="leadsPrevious" disabled>上一页</button>
+        <span id="leadsPage" role="status"></span>
+        <button type="button" class="btn btn-ghost btn-sm" id="leadsNext" disabled>下一页</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  const $ = s => document.querySelector(s);
+  const $$ = s => [...document.querySelectorAll(s)];
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+
+  let toastTimer;
+  function toast(msg){
+    const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove("show"), 2800);
+  }
+
+  let superAccountId = null;
+  let captchaId = null;
+  let cachedPlugins = [];
+  let cachedPackages = [];
+  let cachedModels = [];
+  let modelKindFilter = "all";
+  let dashboardRun = 0;
+
+  const KIND_LABEL = { text: "文本对话", image: "图片生成", video: "视频生成" };
+  const TIER_BADGE = {
+    flash: '<span class="pill ok">极速 Flash</span>',
+    standard: '<span class="pill">标准</span>',
+    pro: '<span class="pill pro">旗舰 Pro</span>',
+  };
+
+  async function cloudApi(url, opts = {}){
+    const headers = Object.assign({
+      ...(opts.body == null ? {} : { "Content-Type": "application/json" }),
+      "x-fai-studio-session": "cookie",
+    }, superAccountId ? { "x-fai-studio-account": superAccountId } : {}, opts.headers || {});
+    const res = await fetch(url, Object.assign({ credentials: "same-origin" }, opts, { headers }));
+    const data = await res.json().catch(() => ({}));
+    const authError = res.status === 401 || res.status === 403;
+    if (authError && url !== "/v1/auth/me") showLogin();
+    if (!res.ok) throw Object.assign(new Error(data?.error?.message || (authError ? "未授权" : "请求失败 " + res.status)), {
+      status: res.status, code: data?.error?.code
+    });
+    return data;
+  }
+
+  async function portalApi(url, opts = {}){
+    const res = await fetch(url, Object.assign({
+      credentials: "same-origin",
+      headers: opts.body == null ? {} : { "Content-Type": "application/json" }
+    }, opts));
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      if (res.status === 401 || res.status === 403) showLogin();
+      throw new Error(data?.error || "请求未完成（" + res.status + "）");
+    }
+    return data;
+  }
+
+  async function refreshCaptcha(){
+    const btn = $("#adminCaptchaBtn");
+    btn.textContent = "加载中…";
+    captchaId = null;
+    try {
+      const r = await fetch("/v1/auth/captcha", { credentials: "same-origin" });
+      const d = await r.json();
+      captchaId = d.id;
+      btn.innerHTML = `<img src="${d.image}" alt="验证码">`;
+    } catch {
+      btn.textContent = "点击重试";
+    }
+  }
+  $("#adminCaptchaBtn").addEventListener("click", refreshCaptcha);
+
+  function showLogin(){
+    dashboardRun++;
+    superAccountId = null;
+    $("#loginView").style.display = "grid";
+    $("#appView").classList.remove("is-ready");
+    refreshCaptcha();
+  }
+  function showApp(){
+    $("#loginView").style.display = "none";
+    $("#appView").classList.add("is-ready");
+  }
+
+  async function boot(){
+    try {
+      const me = await fetch("/v1/auth/me", {
+        credentials: "same-origin",
+        headers: { "x-fai-studio-session": "cookie" }
+      });
+      if (!me.ok) return showLogin();
+      const d = await me.json();
+      if (!d?.account?.id || !d.isSuperAdmin) return showLogin();
+      superAccountId = d.account.id;
+      await portalApi("/api/admin/session");
+      showApp();
+      await loadAll();
+    } catch (error) {
+      showLogin();
+      $("#loginErr").textContent = error.message || "暂时无法验证管理员会话";
+    }
+  }
+
+  $("#adminLoginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    $("#loginErr").textContent = "";
+    const username = $("#adminUser").value.trim();
+    const password = $("#adminPwd").value;
+    const answer = $("#adminCaptcha").value.trim();
+    if (!captchaId) { $("#loginErr").textContent = "请刷新图形验证码"; return; }
+    try {
+      const res = await fetch("/v1/auth/login", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-fai-studio-session": "cookie" },
+        body: JSON.stringify({ identifier: username, password, captchaId, captchaAnswer: answer })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        $("#loginErr").textContent = d?.error?.message || "账号、密码或验证码错误";
+        $("#adminCaptcha").value = "";
+        refreshCaptcha();
+        return;
+      }
+      if (!d.isSuperAdmin) {
+        $("#loginErr").textContent = "该账号无超级管理员权限";
+        refreshCaptcha();
+        return;
+      }
+      superAccountId = d.account.id;
+      await portalApi("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password })
+      });
+      showApp();
+      toast("欢迎回来，超级管理员 10086");
+      await loadAll();
+    } catch (err) {
+      $("#loginErr").textContent = err.message || "网络异常";
+      refreshCaptcha();
+    }
+  });
+
+  $("#logoutBtn").addEventListener("click", async () => {
+    await cloudApi("/v1/auth/logout", { method: "POST", body: "{}" }).catch(() => {});
+    await portalApi("/api/admin/logout", { method: "POST" }).catch(() => {});
+    superAccountId = null;
+    showLogin();
+    toast("已安全退出");
+  });
+
+  $$(".tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      $$(".tab").forEach(t => t.classList.toggle("on", t === btn));
+      $$(".section").forEach(s => s.classList.toggle("on", s.id === "sec-" + btn.dataset.tab));
+    });
+  });
+
+  $("#refreshAllBtn").addEventListener("click", async () => { if (await loadAll()) toast("已刷新全部实时数据"); });
+
+  async function loadAll(){
+    const run = ++dashboardRun;
+    const current = () => run === dashboardRun && $("#appView").classList.contains("is-ready");
+    const status = $("#loadStatus");
+    status.textContent = "正在读取总控台数据…";
+    cachedPlugins = [];
+    let users = null;
+    const sources = [
+      ["云端概览", () => cloudApi("/v1/platform/cloud-overview"), data => {
+        const st = data.stats || {};
+        $("#stUsers").textContent = st.totalUsers ?? 0;
+        $("#stInvites").textContent = `${st.availableInvites ?? 0} / ${st.totalInvites ?? 0}`;
+        $("#stPlugins").textContent = st.activePlugins ?? 0;
+        $("#stModels").textContent = st.activeCloudModels ?? 0;
+      }],
+      ["内测邀请码", () => cloudApi("/v1/platform/invite-codes"), data => renderInvites(data.items || [])],
+      ["用户与权限", () => cloudApi("/v1/platform/users"), data => {
+        users = data.items || [];
+        renderUsers(users);
+      }],
+      ["云端插件", () => cloudApi("/v1/platform/plugins"), data => {
+        cachedPlugins = (data.items || []).filter(plugin => plugin.active);
+        renderPlugins(data.items || []);
+        if (users) renderUsers(users);
+      }],
+      ["API 套餐池", () => cloudApi("/v1/platform/api-packages"), data => {
+        cachedPackages = data.items || [];
+        renderPackages(cachedPackages);
+        renderModelPkgChecks();
+        if (cachedModels.length) renderModels(cachedModels);
+      }],
+      ["云端模型", () => cloudApi("/v1/platform/cloud-models"), data => {
+        cachedModels = data.items || [];
+        renderModels(cachedModels);
+      }],
+      ["官网概览", () => portalApi("/api/admin/overview"), data => {
+        const st = data.stats || {};
+        $("#stDownloads").textContent = st.downloads ?? 0;
+        $("#stLeads").textContent = `${st.total_leads ?? 0} / ${st.pending_leads ?? 0}`;
+      }],
+      ["官网留资", () => loadLeads()],
+    ];
+    const results = await Promise.allSettled(sources.map(async ([, read, render]) => {
+      const data = await read();
+      if (current()) render?.(data);
+    }));
+    if (!current()) return false;
+    const failed = sources.filter((_, index) => results[index].status === "rejected").map(([label]) => label);
+    status.textContent = failed.length ? failed.join("、") + "读取失败。点击刷新数据重试。" : "";
+    return !failed.length;
+  }
+
+  async function copyCode(text){
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const field = document.createElement("textarea");
+    field.value = text; field.style.position = "fixed"; field.style.opacity = "0";
+    document.body.append(field);
+    const focus = document.activeElement;
+    field.select();
+    try { return document.execCommand("copy"); } catch { return false; }
+    finally { field.remove(); focus?.focus(); }
+  }
+
+  function renderInvites(items){
+    const body = $("#invitesBody");
+    if (!items.length) { body.innerHTML = '<tr><td colspan="7" class="empty">暂无邀请码，点击上方按钮一键生成</td></tr>'; return; }
+    body.innerHTML = items.map(it => {
+      const done = it.usedCount >= it.maxUses;
+      const pill = it.revoked ? '<span class="pill bad">已作废</span>' : done ? '<span class="pill warn">已用尽</span>' : '<span class="pill ok">可用</span>';
+      const reds = (it.redemptions || []).map(r => esc(r.username || r.displayName)).join("、");
+      return `<tr>
+        <td><span class="mono" style="font-size:13px;font-weight:700;color:var(--accent-dark)">${esc(it.code)}</span></td>
+        <td class="mono">${Number(it.credits).toLocaleString()}</td>
+        <td class="mono">${it.usedCount} / ${it.maxUses}</td>
+        <td>${(it.unlockedPlugins || []).map(p => `<span class="pill">${esc(p)}</span>`).join(" ")}</td>
+        <td><div>${esc(it.note || "—")}</div>${reds ? `<div style="font-size:11px;color:var(--muted)">已核销：${reds}</div>` : ""}</td>
+        <td>${pill}</td>
+        <td style="white-space:nowrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(it.code)}">复制</button>
+          ${it.revoked ? "" : `<button type="button" class="btn btn-danger btn-sm" data-revoke="${esc(it.code)}">作废</button>`}
+        </td>
+      </tr>`;
+    }).join("");
+    body.querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", async () => {
+      toast((await copyCode(b.dataset.copy) ? "已复制邀请码：" : "请手动复制邀请码：") + b.dataset.copy);
+    }));
+    body.querySelectorAll("[data-revoke]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("确定作废邀请码 " + b.dataset.revoke + " ？")) return;
+      await cloudApi("/v1/platform/invite-codes/" + encodeURIComponent(b.dataset.revoke), { method: "DELETE" });
+      toast("已作废");
+      loadAll();
+    }));
+  }
+
+  $("#genInviteForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const custom = $("#invCustom").value.trim();
+    const payload = {
+      count: Number($("#invCount").value) || 1,
+      credits: $("#invCredits").value === "" ? undefined : $("#invCredits").valueAsNumber,
+      maxUses: Number($("#invMaxUses").value) || 1,
+      note: $("#invNote").value.trim(),
+    };
+    if (custom) payload.customCode = custom;
+    try {
+      const res = await cloudApi("/v1/platform/invite-codes", { method: "POST", body: JSON.stringify(payload) });
+      const codes = (res.items || []).map(x => x.code).join(", ");
+      const copied = await copyCode(codes);
+      $("#invCustom").value = "";
+      toast((copied ? "已生成邀请码（已复制）：" : "已生成邀请码，请手动复制：") + codes);
+      loadAll();
+    } catch (err) { toast(err.message); }
+  });
+
+  const creditAdjustmentsInFlight = new Set();
+  async function adjustUserCredits(user, button){
+    const operatorId = superAccountId;
+    const storageKey = "fai.portal.credit:" + operatorId + ":" + user.id;
+    if (!operatorId || creditAdjustmentsInFlight.has(storageKey)) return;
+    const endpoint = "/v1/platform/users/" + encodeURIComponent(user.id) + "/credits";
+    const accountName = user.username || user.displayName;
+    creditAdjustmentsInFlight.add(storageKey);
+    button.disabled = true;
+    let pending;
+    let isRetry;
+    let submitted = false;
+    try {
+      pending = JSON.parse(localStorage.getItem(storageKey) || "null");
+      isRetry = !!pending;
+      if (pending) {
+        if (!confirm(`重试为「${accountName}」在「${pending.workspaceName}」调整 ${pending.delta} 积分？`)) return;
+      } else {
+        const workspaces = user.creditWorkspaces || [];
+        if (!workspaces.length) return toast("该账号没有活跃工作区");
+        let workspace = workspaces[0];
+        if (workspaces.length > 1) {
+          const choices = workspaces.map((entry, index) => (index + 1) + ". " + entry.name + "（" + entry.id + "）");
+          const choice = prompt("请选择积分调整工作区，输入对应序号。\n" + choices.join("\n"));
+          if (choice === null) return;
+          workspace = /^\d+$/.test(choice.trim()) ? workspaces[Number(choice) - 1] : null;
+          if (!workspace) return toast("请输入列表中的工作区序号");
+        }
+        const wallet = await cloudApi(endpoint + "?workspaceId=" + encodeURIComponent(workspace.id));
+        if (!Number.isSafeInteger(wallet.available)) return toast("当前无法核对该工作区的可用积分");
+        const value = prompt(`为「${accountName}」在「${workspace.name}」调整积分。当前可用 ${wallet.available}，正数增加，负数扣减。`);
+        if (value === null) return;
+        const amount = value.trim();
+        const delta = Number(amount);
+        if (!/^[+-]?\d+$/.test(amount) || !Number.isSafeInteger(delta) || !delta || Math.abs(delta) > 10000000) {
+          return toast("请输入绝对值不超过 10000000 的非零整数");
+        }
+        pending = { workspaceId: workspace.id, workspaceName: workspace.name, operationId: crypto.randomUUID(), delta };
+      }
+      if (superAccountId !== operatorId) return toast("登录账号已切换，请重新打开积分调整");
+      localStorage.setItem(storageKey, JSON.stringify(pending));
+      const { workspaceId, operationId, delta } = pending;
+      submitted = true;
+      const receipt = await cloudApi(endpoint, {
+        method: "POST", body: JSON.stringify({ workspaceId, operationId, delta, reason: "超管手动调整" })
+      });
+      if (receipt.operationId !== operationId || receipt.workspaceId !== workspaceId || receipt.accountId !== user.id) {
+        throw new Error("暂时无法核对积分回执");
+      }
+      localStorage.removeItem(storageKey);
+      toast((receipt.replayed ? "已核对原调整" : "积分已更新") + "，当前可用 " + receipt.available);
+      loadAll();
+    } catch (error) {
+      const rejected = ["CREDIT_WORKSPACE_UNAVAILABLE", "INSUFFICIENT_CREDITS", "CREDIT_LIMIT_EXCEEDED"].includes(error.code) ||
+        (!isRetry && error.status >= 400 && error.status < 500);
+      if (submitted && rejected) localStorage.removeItem(storageKey);
+      toast(error.message + (submitted && !rejected ? "。再次点击调积分可重试原操作。" : ""));
+    } finally {
+      creditAdjustmentsInFlight.delete(storageKey);
+      button.disabled = false;
+    }
+  }
+
+  function renderUsers(items){
+    const body = $("#usersBody");
+    if (!items.length) { body.innerHTML = '<tr><td colspan="6" class="empty">暂无用户</td></tr>'; return; }
+    body.innerHTML = items.map(u => {
+      const unlocked = new Set(u.unlockedPlugins || []);
+      const roleBadge = u.isSuperAdmin
+        ? '<span class="pill admin">超级管理员</span>'
+        : '<span class="pill">个人使用账号 · 零管理权</span>';
+      const toggles = u.isSuperAdmin
+        ? '<span class="pill ok">超级管理员全模块无限制</span>'
+        : `<div class="plugin-toggles">${cachedPlugins.map(p => {
+            const on = unlocked.has(p.id);
+            return `<button type="button" class="ptog ${on ? "on" : ""}" data-uid="${esc(u.id)}" data-pid="${esc(p.id)}" data-next="${on ? "0" : "1"}">${on ? "✓" : "🔒"} ${esc(p.name)}</button>`;
+          }).join("")}</div>`;
+      const modelsStr = (u.allowedModels || ["*"]).join(", ");
+      return `<tr>
+        <td>
+          <div><b>${esc(u.username || u.displayName)}</b> ${roleBadge}</div>
+          <div style="font-size:11px;color:var(--muted)">${esc(u.displayName)} · ${esc(u.createdAt?.slice(0,16).replace("T"," "))}</div>
+        </td>
+        <td class="mono" style="font-weight:700;color:var(--accent-dark)">${Number.isSafeInteger(u.available) ? u.available.toLocaleString("zh-CN") : u.creditWorkspaces?.length ? "按工作区查看" : "无活跃工作区"}</td>
+        <td>${toggles}</td>
+        <td><span class="mono" style="font-size:11.5px">${esc(modelsStr)}</span></td>
+        <td class="mono" style="font-size:11.5px">${esc(u.inviteCode || "—")}</td>
+        <td style="white-space:nowrap">
+          <button type="button" class="btn btn-ghost btn-sm" data-add-credit="${esc(u.id)}">调积分</button>
+          ${u.isSuperAdmin ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-set-models="${esc(u.id)}" data-cur="${esc(modelsStr)}">配模型</button>`}
+        </td>
+      </tr>`;
+    }).join("");
+
+    body.querySelectorAll(".ptog").forEach(btn => btn.addEventListener("click", async () => {
+      const uid = btn.dataset.uid, pid = btn.dataset.pid, unlocked = btn.dataset.next === "1";
+      try {
+        await cloudApi(`/v1/platform/users/${uid}/plugins`, { method: "PUT", body: JSON.stringify({ pluginId: pid, unlocked }) });
+        toast(unlocked ? `已为用户解锁插件 ${pid}` : `已锁定插件 ${pid}`);
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+
+    const usersById = new Map(items.map(user => [user.id, user]));
+    body.querySelectorAll("[data-add-credit]").forEach(btn => btn.addEventListener("click", () =>
+      adjustUserCredits(usersById.get(btn.dataset.addCredit), btn)
+    ));
+
+    body.querySelectorAll("[data-set-models]").forEach(btn => btn.addEventListener("click", async () => {
+      const raw = prompt("输入允许调用的模型 ID（逗号分隔，填 * 表示全部已启用云端模型）：", btn.dataset.cur || "*");
+      if (raw === null) return;
+      const list = raw.split(",").map(s => s.trim()).filter(Boolean);
+      try {
+        await cloudApi(`/v1/platform/users/${btn.dataset.setModels}/models`, { method: "PUT", body: JSON.stringify({ allowedModels: list.length ? list : ["*"] }) });
+        toast("模型授权白名单已更新");
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+  }
+
+  function renderPlugins(items){
+    const body = $("#pluginsBody");
+    body.innerHTML = items.map(p => `<tr>
+      <td class="mono" style="color:var(--accent-dark);font-weight:600">${esc(p.id)}</td>
+      <td><b>${esc(p.name)}</b><div style="font-size:11.5px;color:var(--muted)">${esc(p.description)}</div></td>
+      <td><span class="pill">${esc(p.category)}</span></td>
+      <td>${p.tier === "free" ? '<span class="pill ok">免费默认开通</span>' : '<span class="pill warn">付费 · 默认灰色锁定</span>'}</td>
+      <td>${esc(p.priceLabel)}</td>
+      <td>${p.active ? '<span class="pill ok">已上架同步</span>' : '<span class="pill bad">已下架</span>'}</td>
+      <td style="white-space:nowrap">
+        <button type="button" class="btn btn-ghost btn-sm" data-toggle-pl="${esc(p.id)}" data-active="${p.active ? "0" : "1"}">${p.active ? "下架" : "上架"}</button>
+        ${["image","video"].includes(p.id) ? "" : `<button type="button" class="btn btn-danger btn-sm" data-del-pl="${esc(p.id)}">删除</button>`}
+      </td>
+    </tr>`).join("");
+
+    body.querySelectorAll("[data-toggle-pl]").forEach(b => b.addEventListener("click", async () => {
+      await cloudApi("/v1/platform/plugins/" + encodeURIComponent(b.dataset.togglePl), {
+        method: "PUT", body: JSON.stringify({ active: b.dataset.active === "1" })
+      });
+      toast("插件状态已同步");
+      loadAll();
+    }));
+    body.querySelectorAll("[data-del-pl]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("确认删除插件 " + b.dataset.delPl + " ？")) return;
+      await cloudApi("/v1/platform/plugins/" + encodeURIComponent(b.dataset.delPl), { method: "DELETE" });
+      toast("已删除插件");
+      loadAll();
+    }));
+  }
+
+  $("#addPluginForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const tier = $("#plTier").value;
+    try {
+      await cloudApi("/v1/platform/plugins", {
+        method: "POST",
+        body: JSON.stringify({
+          id: $("#plId").value.trim().toLowerCase(),
+          name: $("#plName").value.trim(),
+          category: $("#plCat").value,
+          priceLabel: $("#plPrice").value.trim() || "付费解锁",
+          tier,
+          defaultUnlocked: tier === "free",
+          description: $("#plDesc").value.trim(),
+        })
+      });
+      $("#addPluginForm").reset();
+      toast("插件已注册并实时同步至全网客户端");
+      loadAll();
+    } catch (err) { toast(err.message); }
+  });
+
+  function renderModelPkgChecks(selectedIds = null){
+    const box = $("#mPkgChecks");
+    if (!cachedPackages.length) {
+      box.innerHTML = '<span style="color:var(--muted);font-size:12px">尚未添加套餐，请先在上方添加套餐 A/B/C/D（或直接填写独立地址）</span>';
+      return;
+    }
+    const chosen = new Set(selectedIds ?? [...box.querySelectorAll('input:checked')].map(i => i.value));
+    box.innerHTML = cachedPackages.map(p => `
+      <label class="pkg-check" title="${esc(p.baseUrl)}">
+        <input type="checkbox" value="${esc(p.id)}" ${chosen.has(p.id) ? "checked" : ""}>
+        <span>#${esc(p.priority)} ${esc(p.name)}${p.enabled ? "" : "（已关）"}</span>
+      </label>
+    `).join("");
+  }
+
+  function fillPkgForm(p){
+    $("#pkgFormHeading").textContent = "正在编辑套餐：" + p.name + " (" + p.id + ")";
+    $("#pId").value = p.id;
+    $("#pName").value = p.name || "";
+    $("#pUrl").value = p.baseUrl || "";
+    $("#pKey").value = "";
+    $("#pPriority").value = Number.isInteger(p.priority) ? p.priority : 10;
+    $("#pNote").value = p.note || "";
+    $("#pEnabled").checked = Boolean(p.enabled);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  $("#resetPkgFormBtn").addEventListener("click", () => {
+    $("#pkgFormHeading").textContent = "① API 套餐渠道池（A / B / C / D 套餐）";
+    $("#addPkgForm").reset();
+    $("#pPriority").value = (cachedPackages.length + 1);
+    $("#pEnabled").checked = true;
+  });
+
+  function renderPackages(items){
+    const body = $("#packagesBody");
+    if (!items.length) {
+      body.innerHTML = '<tr><td colspan="7" class="empty">尚未配置 API 套餐，请在上方添加套餐 A / B / C / D</td></tr>';
+      return;
+    }
+    let rank = 0;
+    body.innerHTML = items.map(p => {
+      let badge = '<span class="pill">已关闭</span>';
+      if (p.enabled) {
+        rank++;
+        badge = rank === 1 ? '<span class="pill ok">主用套餐 #1</span>' : `<span class="pill admin">兜底套餐 #${rank}</span>`;
+      }
+      return `<tr data-pid="${esc(p.id)}">
+        <td style="white-space:nowrap">
+          <div style="display:flex;align-items:center;gap:6px">
+            <input type="number" class="inline-num" data-pfield="priority" value="${Number.isInteger(p.priority) ? p.priority : 10}" min="1" max="9999">
+            ${badge}
+          </div>
+        </td>
+        <td>
+          <input type="text" class="inline-txt" data-pfield="name" value="${esc(p.name)}">
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px">ID: ${esc(p.id)}</div>
+        </td>
+        <td class="mono" style="font-size:11.5px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(p.baseUrl)}">${esc(p.baseUrl)}</td>
+        <td>${p.hasKey ? `<span class="pill ok">AES-256 (${esc(p.keyHint)})</span>` : '<span class="pill warn">未填密钥</span>'}</td>
+        <td style="font-size:12px;color:var(--body)">${esc(p.note || "—")}</td>
+        <td>
+          <button type="button" class="switch-btn ${p.enabled ? "on" : ""}" data-toggle-pkg="${esc(p.id)}" data-next="${p.enabled ? "0" : "1"}">
+            <span class="dot"></span><span>${p.enabled ? "已开启" : "已关闭"}</span>
+          </button>
+        </td>
+        <td style="white-space:nowrap">
+          <button type="button" class="btn btn-emerald btn-sm" data-save-pkg="${esc(p.id)}">保存顺序/名</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-pkg="${esc(p.id)}">编辑</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-pkg="${esc(p.id)}">删除</button>
+        </td>
+      </tr>`;
+    }).join("");
+
+    const byId = new Map(items.map(p => [p.id, p]));
+    body.querySelectorAll("[data-toggle-pkg]").forEach(b => b.addEventListener("click", async () => {
+      const enabled = b.dataset.next === "1";
+      try {
+        await cloudApi("/v1/platform/api-packages/" + encodeURIComponent(b.dataset.togglePkg), {
+          method: "PATCH", body: JSON.stringify({ enabled })
+        });
+        toast(enabled ? "套餐已开启，绑定模型自动生效" : "套餐已关闭，已自动切换至其余备用套餐");
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+    body.querySelectorAll("[data-save-pkg]").forEach(b => b.addEventListener("click", async () => {
+      const id = b.dataset.savePkg;
+      const tr = b.closest("tr");
+      const name = tr.querySelector('[data-pfield="name"]').value.trim();
+      const priority = Number(tr.querySelector('[data-pfield="priority"]').value);
+      if (!name) return toast("套餐名称不能为空");
+      if (!Number.isInteger(priority) || priority < 1) return toast("顺序须为正整数");
+      try {
+        await cloudApi("/v1/platform/api-packages/" + encodeURIComponent(id), {
+          method: "PATCH", body: JSON.stringify({ name, priority })
+        });
+        toast(`套餐「${name}」已更新为兜底顺序 #${priority}`);
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+    body.querySelectorAll("[data-edit-pkg]").forEach(b => b.addEventListener("click", () => {
+      const p = byId.get(b.dataset.editPkg);
+      if (p) fillPkgForm(p);
+    }));
+    body.querySelectorAll("[data-del-pkg]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("确认删除套餐 " + b.dataset.delPkg + " ？已绑定该套餐的模型将自动解绑。")) return;
+      await cloudApi("/v1/platform/api-packages/" + encodeURIComponent(b.dataset.delPkg), { method: "DELETE" });
+      toast("套餐已删除");
+      loadAll();
+    }));
+  }
+
+  $("#addPkgForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      await cloudApi("/v1/platform/api-packages", {
+        method: "POST",
+        body: JSON.stringify({
+          id: $("#pId").value.trim().toLowerCase(),
+          name: $("#pName").value.trim(),
+          baseUrl: $("#pUrl").value.trim(),
+          apiKey: $("#pKey").value.trim(),
+          priority: Number($("#pPriority").value) || 10,
+          note: $("#pNote").value.trim(),
+          enabled: $("#pEnabled").checked,
+        })
+      });
+      $("#pKey").value = "";
+      $("#pkgFormHeading").textContent = "① API 套餐渠道池（A / B / C / D 套餐）";
+      toast("套餐已加密保存并即时热加载");
+      loadAll();
+    } catch (err) { toast(err.message); }
+  });
+
+  $("#modelKindFilters").addEventListener("click", e => {
+    const btn = e.target.closest("[data-kind]");
+    if (!btn) return;
+    modelKindFilter = btn.dataset.kind;
+    $$("#modelKindFilters .kchip").forEach(c => c.classList.toggle("on", c === btn));
+    renderModels(cachedModels);
+  });
+
+  function fillModelForm(m){
+    $("#modelFormHeading").textContent = "正在编辑模型：" + m.label + " (" + m.id + ")";
+    $("#mId").value = m.id;
+    $("#mLabel").value = m.label || "";
+    $("#mProto").value = m.protocol;
+    $("#mTier").value = m.tier || "standard";
+    $("#mCost").value = Number.isInteger(m.creditCost) ? m.creditCost : "";
+    $("#mPriority").value = Number.isInteger(m.priority) ? m.priority : 100;
+    $("#mModel").value = m.model || "";
+    $("#mUrl").value = m.packageIds?.length ? "" : (m.baseUrl || "");
+    $("#mKey").value = "";
+    $("#mReason").value = m.reasoning || "off";
+    $("#mReasonFlag").value = m.reasoningFlag || "";
+    $("#mVision").checked = Boolean(m.vision);
+    $("#mEnabled").checked = Boolean(m.enabled);
+    $("#mNote").value = m.vendorNote || "";
+    renderModelPkgChecks(m.packageIds || []);
+    syncModelReasoning();
+    $("#addModelForm").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  $("#resetModelFormBtn").addEventListener("click", () => {
+    $("#modelFormHeading").textContent = "② 对外模型与独立扣分管理（用户端自主选择）";
+    $("#addModelForm").reset();
+    $("#mPriority").value = 10;
+    $("#mEnabled").checked = true;
+    renderModelPkgChecks([]);
+    syncModelReasoning();
+  });
+
+  function renderModels(items){
+    const body = $("#modelsBody");
+    const filtered = modelKindFilter === "all" ? items : items.filter(m => m.kind === modelKindFilter);
+    if (!filtered.length) {
+      body.innerHTML = '<tr><td colspan="8" class="empty">当前分类尚未配置对外模型，请在上方添加并绑定套餐</td></tr>';
+      return;
+    }
+    body.innerHTML = filtered.map(m => {
+      const effCost = Number.isInteger(m.creditCost) ? m.creditCost : m.defaultCost;
+      const boundSet = new Set(m.packageIds || []);
+      const pkgToggles = cachedPackages.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:5px;max-width:260px">${cachedPackages.map(p => {
+            const on = boundSet.has(p.id);
+            return `<button type="button" class="pkg-pill ${on ? "on" : ""} ${p.enabled ? "" : "off-pkg"}" data-mpkg-mid="${esc(m.id)}" data-mpkg-pid="${esc(p.id)}" title="${p.enabled ? "点击绑定/解绑此套餐" : "该套餐当前已关闭"}">${on ? "✓" : "+"} ${esc(p.name)}</button>`;
+          }).join("")}</div>`
+        : `<span class="pill">独立直连</span>`;
+      const activeCnt = (m.boundPackages || []).filter(p => p.enabled).length;
+      const routeHint = m.packageIds?.length
+        ? (activeCnt ? `<div style="font-size:11px;color:var(--accent-dark);margin-top:4px">当前 ${activeCnt} 条可用套餐线路兜底</div>` : `<div style="font-size:11px;color:var(--danger);margin-top:4px">所绑套餐均已关闭（前台暂隐藏）</div>`)
+        : `<div class="mono" style="font-size:11px;color:var(--muted);margin-top:4px">独立直连 · ${m.hasKey ? esc(m.keyHint) : "无密钥"}</div>`;
+      return `<tr data-mid="${esc(m.id)}">
+        <td style="white-space:nowrap">
+          <input type="number" class="inline-num" data-field="priority" value="${Number.isInteger(m.priority) ? m.priority : 100}" min="1" max="9999" title="前端展示排序（小靠前）">
+        </td>
+        <td style="white-space:nowrap">
+          <div><span class="pill">${esc(KIND_LABEL[m.kind] || m.kind)}</span> ${TIER_BADGE[m.tier] || TIER_BADGE.standard}</div>
+          <div style="margin-top:4px">${m.vision ? '<span class="pill ok">看图</span>' : ''} ${m.reasoning && m.reasoning !== 'off' ? '<span class="pill">深度思考</span>' : ''}</div>
+        </td>
+        <td>
+          <input type="text" class="inline-txt" data-field="label" value="${esc(m.label)}" title="用户端展示名称">
+          <div class="mono" style="font-size:11px;color:var(--muted);margin-top:3px">ID: ${esc(m.id)}</div>
+        </td>
+        <td style="white-space:nowrap">
+          <div style="display:flex;align-items:center;gap:5px">
+            <input type="number" class="inline-num" data-field="creditCost" value="${Number.isInteger(m.creditCost) ? m.creditCost : ""}" min="0" max="1000000" placeholder="${esc(m.defaultCost)}">
+            <span style="font-size:11.5px;color:var(--muted)">分/次</span>
+          </div>
+          <div style="font-size:11px;color:var(--accent-dark);margin-top:3px">当前实扣：<b>${esc(effCost)}</b> 积分</div>
+        </td>
+        <td>${pkgToggles}${routeHint}</td>
+        <td>
+          <div><span class="pill">${esc(m.protocol)}</span></div>
+          <div class="mono" style="font-size:11.5px;margin-top:3px">${esc(m.model)}</div>
+          ${m.vendorNote ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">${esc(m.vendorNote)}</div>` : ""}
+        </td>
+        <td>
+          <button type="button" class="switch-btn ${m.enabled ? "on" : ""}" data-toggle-m="${esc(m.id)}" data-next="${m.enabled ? "0" : "1"}">
+            <span class="dot"></span><span>${m.enabled ? "已上架" : "已下架"}</span>
+          </button>
+        </td>
+        <td style="white-space:nowrap">
+          <button type="button" class="btn btn-emerald btn-sm" data-quick-save="${esc(m.id)}">保存改价/名</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-edit-m="${esc(m.id)}">编辑</button>
+          <button type="button" class="btn btn-danger btn-sm" data-del-m="${esc(m.id)}">删除</button>
+        </td>
+      </tr>`;
+    }).join("");
+
+    const byId = new Map(items.map(m => [m.id, m]));
+    body.querySelectorAll("[data-mpkg-mid]").forEach(b => b.addEventListener("click", async () => {
+      const m = byId.get(b.dataset.mpkgMid);
+      if (!m) return;
+      const pid = b.dataset.mpkgPid;
+      const cur = new Set(m.packageIds || []);
+      if (cur.has(pid)) cur.delete(pid); else cur.add(pid);
+      try {
+        await cloudApi("/v1/platform/cloud-models/" + encodeURIComponent(m.id), {
+          method: "PATCH", body: JSON.stringify({ packageIds: [...cur] })
+        });
+        toast(`已更新「${m.label}」的绑定套餐线路`);
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+
+    body.querySelectorAll("[data-toggle-m]").forEach(b => b.addEventListener("click", async () => {
+      const enabled = b.dataset.next === "1";
+      try {
+        await cloudApi("/v1/platform/cloud-models/" + encodeURIComponent(b.dataset.toggleM), {
+          method: "PATCH", body: JSON.stringify({ enabled })
+        });
+        toast(enabled ? "模型已上架，用户端立刻可选" : "模型已下架，用户端立刻隐藏");
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+
+    body.querySelectorAll("[data-quick-save]").forEach(b => b.addEventListener("click", async () => {
+      const id = b.dataset.quickSave;
+      const tr = b.closest("tr");
+      const label = tr.querySelector('[data-field="label"]').value.trim();
+      const rawCost = tr.querySelector('[data-field="creditCost"]').value.trim();
+      const priority = Number(tr.querySelector('[data-field="priority"]').value);
+      if (!label) return toast("对外展示名称不能为空");
+      if (!Number.isInteger(priority) || priority < 1) return toast("排序需为正整数");
+      const creditCost = rawCost === "" ? null : Number(rawCost);
+      if (creditCost !== null && (!Number.isInteger(creditCost) || creditCost < 0)) return toast("扣分需为非负整数");
+      try {
+        await cloudApi("/v1/platform/cloud-models/" + encodeURIComponent(id), {
+          method: "PATCH", body: JSON.stringify({ label, creditCost, priority })
+        });
+        toast(`已更新「${label}」：${creditCost === null ? "默认扣分" : creditCost + " 积分/次"}`);
+        loadAll();
+      } catch (err) { toast(err.message); }
+    }));
+
+    body.querySelectorAll("[data-edit-m]").forEach(b => b.addEventListener("click", () => {
+      const m = byId.get(b.dataset.editM);
+      if (m) fillModelForm(m);
+    }));
+
+    body.querySelectorAll("[data-del-m]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("确认删除模型 " + b.dataset.delM + " ？")) return;
+      await cloudApi("/v1/platform/cloud-models/" + encodeURIComponent(b.dataset.delM), { method: "DELETE" });
+      toast("模型已卸载删除");
+      loadAll();
+    }));
+  }
+
+  function syncModelReasoning(){
+    const reasoning = $("#mReason");
+    const allowed = $("#mProto").value === "chat-completions";
+    reasoning.querySelector('option[value="chat-completions-flag"]').disabled = !allowed;
+    if (!allowed && reasoning.value === "chat-completions-flag") reasoning.value = "off";
+    const flagged = reasoning.value === "chat-completions-flag";
+    $("#mReasonFlagField").hidden = !flagged;
+    $("#mReasonFlag").disabled = !flagged;
+    $("#mReasonFlag").required = flagged;
+  }
+  for (const id of ["#mReason", "#mProto"]) $(id).addEventListener("change", syncModelReasoning);
+  syncModelReasoning();
+
+  $("#addModelForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    try {
+      const reasoning = $("#mReason").value;
+      const rawCost = $("#mCost").value.trim();
+      const creditCost = rawCost === "" ? null : Number(rawCost);
+      const priority = Number($("#mPriority").value) || 100;
+      const packageIds = [...document.querySelectorAll('#mPkgChecks input:checked')].map(i => i.value);
+      await cloudApi("/v1/platform/cloud-models", {
+        method: "POST",
+        body: JSON.stringify({
+          id: $("#mId").value.trim().toLowerCase(),
+          label: $("#mLabel").value.trim(),
+          protocol: $("#mProto").value,
+          model: $("#mModel").value.trim(),
+          baseUrl: $("#mUrl").value.trim(),
+          apiKey: $("#mKey").value.trim(),
+          packageIds,
+          vision: $("#mVision").checked,
+          creditCost,
+          priority,
+          tier: $("#mTier").value,
+          vendorNote: $("#mNote").value.trim(),
+          ...(reasoning ? { reasoning } : {}),
+          ...(reasoning === "chat-completions-flag" ? { reasoningFlag: $("#mReasonFlag").value.trim() } : {}),
+          enabled: $("#mEnabled").checked,
+        })
+      });
+      $("#mKey").value = "";
+      $("#modelFormHeading").textContent = "② 对外模型与独立扣分管理（用户端自主选择）";
+      toast("模型、绑定套餐与独立扣分已保存并即时生效");
+      loadAll();
+    } catch (err) { toast(err.message); }
+  });
+
+  let leadPage = 1;
+  let leadFilters = new URLSearchParams();
+  let leadRead = 0;
+
+  async function loadLeads(page = leadPage, filters = leadFilters){
+    const read = ++leadRead;
+    const query = new URLSearchParams(filters);
+    query.set("page", String(page));
+    query.set("limit", "50");
+    const data = await portalApi("/api/admin/leads?" + query);
+    if (read !== leadRead || !$("#appView").classList.contains("is-ready")) return;
+
+    leadPage = data.page;
+    leadFilters = filters;
+    $("#exportLeadsLink").href = "/api/admin/leads/export.csv" + (filters.size ? "?" + filters : "");
+    $("#leadPager").hidden = leadPage === 1 && !data.hasMore;
+    $("#leadsPage").textContent = "第 " + leadPage + " 页";
+    $("#leadsPrevious").disabled = leadPage <= 1;
+    $("#leadsNext").disabled = !data.hasMore;
+    const body = $("#leadsBody");
+    if (!data.leads.length) { body.innerHTML = '<tr><td colspan="6" class="empty">暂无匹配的官网工单</td></tr>'; return; }
+    body.innerHTML = data.leads.map(l => `<tr>
+      <td><div class="mono">${esc(l.ticket_no)}</div><div style="font-size:11px;color:var(--muted)">${esc(l.created_at)}</div></td>
+      <td><span class="pill">${esc(l.lead_type)}</span></td>
+      <td><b>${esc(l.name)}</b><div style="color:var(--body);font-size:12px">${esc(l.contact)}</div><div style="font-size:11px;color:var(--muted)">${esc(l.company || "未填公司")}</div></td>
+      <td style="max-width:280px;font-size:12px">${esc(l.message || "—")}</td>
+      <td>
+        <select class="status-sel" data-lid="${l.id}" style="height:30px;width:96px">
+          ${["待跟进","跟进中","已成交","已关闭"].map(o => `<option ${l.status===o?"selected":""}>${o}</option>`).join("")}
+        </select>
+      </td>
+      <td><input class="input note-in" data-note-id="${l.id}" value="${esc(l.note)}" style="height:30px;width:150px" placeholder="回车保存"></td>
+    </tr>`).join("");
+    body.querySelectorAll(".status-sel").forEach(sel => sel.addEventListener("change", async () => {
+      try {
+        await portalApi(`/api/admin/leads/${sel.dataset.lid}`, { method: "PATCH", body: JSON.stringify({ status: sel.value }) });
+        for (const option of sel.options) option.defaultSelected = option.selected;
+        toast("工单状态已更新");
+      } catch (err) {
+        const saved = Array.from(sel.options).find(option => option.defaultSelected);
+        if (saved) sel.value = saved.value;
+        toast(err.message);
+      }
+    }));
+    body.querySelectorAll(".note-in").forEach(inp => inp.addEventListener("keydown", async e => {
+      if (e.key === "Enter") {
+        try {
+          await portalApi(`/api/admin/leads/${inp.dataset.noteId}`, { method: "PATCH", body: JSON.stringify({ note: inp.value }) });
+          toast("备注已保存");
+        } catch (err) { toast(err.message); }
+      }
+    }));
+  }
+  function loadLeadPage(page, filters = leadFilters){
+    loadLeads(page, filters).catch(err => toast(err.message));
+  }
+
+  function searchLeads(){
+    const filters = new URLSearchParams();
+    const query = $("#qInput").value.trim();
+    const status = $("#statusFilter").value;
+    if (query) filters.set("q", query);
+    if (status) filters.set("status", status);
+    loadLeadPage(1, filters);
+  }
+
+  $("#searchLeadsBtn").addEventListener("click", searchLeads);
+  $("#qInput").addEventListener("keydown", event => {
+    if (event.key === "Enter") searchLeads();
+  });
+  $("#leadsPrevious").addEventListener("click", () => loadLeadPage(leadPage - 1));
+  $("#leadsNext").addEventListener("click", () => loadLeadPage(leadPage + 1));
+
+  boot();
+})();
+</script>
+</body>
+</html>

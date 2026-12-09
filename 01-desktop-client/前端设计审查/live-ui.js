@@ -24,8 +24,9 @@ export const list = (items, render, fallback = '暂无记录。') => items.lengt
 export const result = value => '<pre class="live-result">' + h(typeof value === 'string' ? value : JSON.stringify(value, null, 2)) + '</pre>';
 export const date = value => value ? new Date(value).toLocaleString('zh-CN') : '—';
 export const path = value => encodeURIComponent(value);
-export const uid = () => crypto.randomUUID();
-export const modelLabel = model => [...new Set([model.name, model.model, model.id].filter(Boolean))].join(' · ');
+import { uid } from './studio-crypto.js';
+export { uid };
+export const modelLabel = model => { const label = model?.name || model?.model || model?.id || ''; return Number.isInteger(model?.creditCost) ? label + ' · ' + model.creditCost + ' 积分' : label; };
 export function retryKey() {
   let previous;
   let id;

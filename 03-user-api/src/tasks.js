@@ -179,12 +179,14 @@ export async function submitInTransaction(connection, providers, shops, context,
   }
 
   storedInput.capabilitySignature = capabilitySignature(capability);
+  if (input.modelId === undefined && provider?.cloudRegistry) storedInput.autoFailover = true;
+  const resolvedCost = Number.isInteger(provider?.cloudCreditCost) ? provider.cloudCreditCost : capability.cost;
   const taskId = randomUUID();
-  await reserveCredits(connection, workspaceId, accountId, taskId, capability.cost);
+  await reserveCredits(connection, workspaceId, accountId, taskId, resolvedCost);
   const task = await row(connection, [
     'INSERT INTO tasks (id, workspace_id, account_id, project_id, parent_id, capability_id, provider_id, plugin_id, input, request_hash, idempotency_key, state, cost, feature_version)',
     "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'queued', $12, $13) RETURNING " + taskFields,
-  ].join(' '), [taskId, workspaceId, accountId, projectId ?? null, parentId, id, providerId, capability.pluginId, storedInput, hash, idempotencyKey, capability.cost, featureVersion]);
+  ].join(' '), [taskId, workspaceId, accountId, projectId ?? null, parentId, id, providerId, capability.pluginId, storedInput, hash, idempotencyKey, resolvedCost, featureVersion]);
   await logTask(connection, taskId, 'queued', 0);
   return { task, created: true };
 }
@@ -193,14 +195,11 @@ export async function finishTask(db, task, state, result, errorCode) {
   if (state!=='succeeded' && task.input?.parameters?.stream===true) {
     await db.query('DELETE FROM task_text_chunks WHERE task_id=$1',[task.id]);
   }
-  await db.query('UPDATE tasks SET state = $2, result = $3, error_code = $4, lease_id = NULL, lease_until = NULL, updated_at = now() WHERE id = $1', [task.id, state, result, errorCode]);
+  await db.query('UPDATE tasks SET state = $2, result = $3, error_code = $4, lease_id = NULL, lease_until = NULL, provider_poll_snapshot = NULL, updated_at = now() WHERE id = $1', [task.id, state, result, errorCode]);
   await finishCredits(db, task, state === 'succeeded');
   await logTask(db, task.id, state, task.attempts, errorCode);
-  const scheduled = task.idempotency_key?.startsWith('schedule:') && Boolean(await row(db,
-    'SELECT id FROM schedules WHERE workspace_id=$1 AND account_id=$2 AND id::text=$3',
-    [task.workspace_id,task.account_id,task.idempotency_key.split(':')[1]]));
-  await notify(db, task.workspace_id, task.account_id, scheduled ? 'schedule' : 'task', 'task.' + state, 'task:' + task.id,
-    { taskId: task.id, capabilityId: task.capability_id, state, errorCode, ...(scheduled?{scheduled:true}:{}) });
+  await notify(db, task.workspace_id, task.account_id, 'task', 'task.' + state, 'task:' + task.id,
+    { taskId: task.id, capabilityId: task.capability_id, state, errorCode });
 }
 
 export function registerTasks(app, db, providers, shops, retryProductImageTask) {

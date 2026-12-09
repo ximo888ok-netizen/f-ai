@@ -13,7 +13,7 @@ const groups=[
   ['功能',[
     ['memory','记忆与进化','个人记忆 对话同步 技能','book'],
     ['agent','智能体','工具 权限 专家 模型','cpu'],
-    ['models','模型','API 供应商 密钥 测试','capabilities'],
+    ['models','模型','默认模型 提示词增强 生图 视频 对话','capabilities'],
     ['assistant','助理','连接 微信 飞书 会话','service'],
     ['devices','设备连接','远程 工作区 同步','device'],
     ['conversation','对话流','欢迎语 文件修改 排队 详细','lines'],
@@ -35,18 +35,20 @@ const descriptions={
   profile:'查看登录身份，管理昵称与工作区账户。',
   personalization:'为此工作区的对话设置称呼、回复风格与长期指令。',
   memory:'管理助理可保存的记忆和本地对话记录。',
-  models:'选择辅助任务模型，查看工作区的模型接入配置。',
+  models:'选择当前工作区的默认生成模型和提示词增强模型。',
 };
 let focusTarget='';
 
-export function settingsFrame(key,content) {
+export function settingsFrame(key,content,{isSuperAdmin=false}={}) {
   if(!document.querySelector('link[data-settings-style]')){
     const css=document.createElement('link');
     css.rel='stylesheet';css.href='/studio/live-settings.css';css.dataset.settingsStyle='';document.head.append(css);
   }
+  const allowModels = Boolean(isSuperAdmin || window.__FAI_CLOUD_CATALOG__?.isSuperAdmin);
+  const visibleGroups = groups.map(([group,pages])=>[group,pages.filter(([id])=>allowModels || id!=='models')]).filter(([,pages])=>pages.length);
   const activeGroup=groups.find(([,pages])=>pages.some(([id])=>id===key));
-  const title=activeGroup[1].find(([id])=>id===key)[1];
-  const nav=groups.map(([group,pages],index)=>'<section class="settings-nav-group" aria-labelledby="settings-group-'+index+'">'+
+  const title=activeGroup?activeGroup[1].find(([id])=>id===key)[1]:'设置';
+  const nav=visibleGroups.map(([group,pages],index)=>'<section class="settings-nav-group" aria-labelledby="settings-group-'+index+'">'+
     '<h3 id="settings-group-'+index+'">'+h(group)+'</h3>'+pages.map(([id,name,keywords,glyph])=>
       '<a href="#settings/'+id+'" data-keywords="'+h(group+' '+name+' '+keywords)+'"'+(id===key?' aria-current="page"':'')+'>'+
       studioIcon(glyph)+'<span>'+h(name)+'</span></a>').join('')+'</section>').join('');
@@ -62,13 +64,10 @@ export function settingsFrame(key,content) {
     (descriptions[key]?'<p>'+h(descriptions[key])+'</p>':'')+'</div>'+body+'</section></div>';
 }
 
-export const settingsScope = () => document.querySelector('#wbSettingsDialog[open]') ?? document;
-
 export function bindDirectory() {
-  const scope = settingsScope();
-  const rail = scope.querySelector('.settings-rail'), input = rail.querySelector('[data-settings-search]');
-  const toggle = rail.querySelector('.settings-directory-toggle'), nav = rail.querySelector('nav');
-  const entries = [...nav.querySelectorAll('a')], title = scope.querySelector('#settings-page-title');
+  const rail=document.querySelector('.settings-rail'), input=rail.querySelector('[data-settings-search]');
+  const toggle=rail.querySelector('.settings-directory-toggle'), nav=rail.querySelector('nav');
+  const entries=[...nav.querySelectorAll('a')],title=document.querySelector('#settings-page-title');
   const revealCurrent=()=>{
     const current=nav.querySelector('[aria-current=page]:not([hidden])');
     if(!current||!nav.isConnected||!nav.clientHeight)return;

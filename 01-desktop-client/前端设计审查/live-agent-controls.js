@@ -6,20 +6,62 @@ import { bindPopover } from './live-popover.js';
 import { describeError } from './studio-errors.js';
 import { contextPicker, bindContextPicker } from './live-agent-picker.js';
 
-const modelName = model => model?.model || model?.name || '暂无可用模型';
+const modelName = model => model?.name || model?.model || '云端智能引擎';
 
-function agentStarters() {
-  const starters = [
-    ['生成图片', '我想生成图片', 'image', 'image'],
-    ['生成视频', '我想生成视频', 'video', 'video'],
-    ['查商品', '查看我的商品', 'products', 'product'],
-    ['建拼多多草稿', '新建商品草稿', 'copywriting', 'copy'],
-    ['做方形主图', '做方形主图', 'image', 'image'],
-    ['看最近任务', '查看最近任务', 'tasks', 'task'],
-  ];
-  return starters.map(([label, prompt, icon, category]) =>
-    '<button type="button" class="skill-pill" data-category="' + category + '" data-prompt="' + h(prompt) + '">' +
-    studioIcon(icon) + '<span>' + h(label) + '</span></button>').join('');
+function starterCategories(catalog) {
+  const available = (plugin, id) => plugin?.enabled && !plugin.platformDisabled &&
+    plugin.capabilities.some(capability => capability.id === id && capability.available);
+  const supports = (pluginId, id) => available(catalog?.items.find(plugin => plugin.id === pluginId), id);
+  const canChat = available(catalog?.models, 'model.chat');
+  const recent = ['查看最近任务', '查看最近任务'];
+  const products = ['查看我的商品', '查看我的商品'];
+  const mainImage = supports('image', 'image.main-image') && ['生成商品主图', '#desk/image'];
+  const promptVideo = supports('video', 'video.compose') && ['按提示词生成视频', '#desk/video/prompt'];
+  return [
+    ['recommended', '推荐', 'sparkles', [recent, products, mainImage]],
+    ['copy', 'AI 文案', 'copywriting', [
+      canChat && ['起草商品卖点文案', '我想写商品卖点文案。请先确认商品和发布平台。'],
+      supports('copywriting', 'copywriting.detect-terms') && ['检查标题和卖点用词', '#copy-review'],
+    ]],
+    ['products', '商品分析', 'products', [products,
+      canChat && ['比较商品卖点', '先查看工作区商品，再比较可核实的卖点和适用场景。']]],
+    ['image', '图片', 'image', [mainImage,
+      supports('image', 'image.detail-page') && ['制作商品详情图', '#create/image/image.detail-page']]],
+    ['video', '视频', 'video', [promptVideo,
+      supports('video', 'video.from-image') && ['用商品图制作短视频', '#desk/video/quick']]],
+    ['resources', '素材与知识', 'book', [['打开工作区素材', '#assets'], ['浏览知识库', '#resources']]],
+    ['tasks', '工作区任务', 'tasks', [recent, ['查看可用积分', '查看我的可用积分']]],
+  ].map(([id,label,icon,items]) => [id,label,icon,items.filter(Boolean)]).filter(([, , ,items]) => items.length);
+}
+
+function bindAgentStarters(view) {
+  const categories=view.querySelector('.agent-starters'),list=view.querySelector('.suggestions-list');
+  let groups=[],selected='recommended',menu='',recommendationMarkup='';
+  function show(id) {
+    const group=groups.find(([key])=>key===id);
+    if (!group) return;
+    selected=id;
+    for (const button of categories.querySelectorAll('[data-starter-category]'))
+      button.setAttribute('aria-pressed',String(button.dataset.starterCategory===id));
+    const markup=group[3].map(([label,target]) => {
+      const content='<span>'+h(label)+'</span><span aria-hidden="true">↗</span>';
+      return target.startsWith('#') ? '<a class="suggest-card" href="'+h(target)+'">'+content+'</a>'
+        : '<button type="button" class="suggest-card" data-prompt="'+h(target)+'">'+content+'</button>';
+    }).join('');
+    if (markup!==recommendationMarkup) { list.innerHTML=markup;recommendationMarkup=markup; }
+    list.setAttribute('aria-label',group[1]+'任务推荐');
+  }
+  categories.addEventListener('click',event=>{
+    const button=event.target.closest('[data-starter-category]');
+    if (button) show(button.dataset.starterCategory);
+  });
+  return catalog=>{
+    groups=starterCategories(catalog);
+    const markup=groups.map(([id,label,icon])=>'<button type="button" class="agent-starter-category" data-starter-category="'+id+
+      '" aria-controls="agent-starter-recommendations" aria-pressed="false">'+studioIcon(icon)+'<span>'+h(label)+'</span></button>').join('');
+    if (markup!==menu) { categories.innerHTML=markup;menu=markup; }
+    show(groups.some(([id])=>id===selected)?selected:'recommended');
+  };
 }
 
 export function agentControls() {
@@ -32,8 +74,8 @@ export function agentControls() {
     '<section id="composer-models" class="studio-popover composer-popover composer-models" popover aria-label="选择对话模型">' +
     '<div data-model-options></div>' +
     '<div class="popover-heading composer-model-foot" data-model-note role="status">正在读取模型…</div>' +
-    '<button type="button" data-retry-models hidden>重新读取模型</button><hr class="composer-menu-sep">' +
-    '<a href="#settings/models" class="plain composer-model-link">' + studioIcon('settings') + '<span>模型设置</span>' + studioIcon('chevron') + '</a></section>' +
+    '<button type="button" data-retry-models hidden>重新读取模型</button><hr class="composer-menu-sep" data-model-settings-sep hidden>' +
+    '<a href="#settings/models" class="plain composer-model-link" data-model-settings-link hidden>' + studioIcon('settings') + '<span>模型设置</span>' + studioIcon('chevron') + '</a></section>' +
     '<button class="primary agent-send" type="submit" aria-label="发送消息" disabled>' +
     '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3.2 16.2 16l-6.2-2.6L3.8 16z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/></svg>' +
     '</button></div></div>';
@@ -59,7 +101,13 @@ function prepareAssistantLayout(stage){
 
 export function mountAgentComposer(ctx, remember, assistant=false) {
   const layout=document.querySelector('#chat-template').content.cloneNode(true);
-  layout.querySelector('.agent-starters').innerHTML=agentStarters();
+  const categories=layout.querySelector('.agent-starters'),list=layout.querySelector('.suggestions-list');
+  categories.replaceChildren();
+  categories.setAttribute('role','group');
+  categories.setAttribute('aria-label','任务分类');
+  list.replaceChildren();
+  list.id='agent-starter-recommendations';
+  list.setAttribute('role','region');
   const glowBody = layout.querySelector('.glow-body') ?? layout.querySelector('form');
   glowBody.insertAdjacentHTML('beforeend', agentControls());
   if (layout.querySelector('.glow-body')) {
@@ -70,6 +118,9 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
     studioIcon('stop')+'</button>');
   layout.querySelector('.agent-composer').insertAdjacentHTML('beforebegin','<section class="agent-queue" aria-label="待发送消息" hidden></section>');
   if(assistant)prepareAssistantLayout(layout.firstElementChild);
+  else layout.querySelector('.agent-history')?.remove();
+  layout.querySelector('.agent-status').insertAdjacentHTML('beforebegin',
+    '<p class="composer-submeta agent-model-availability" data-agent-model-availability role="status" hidden>尚未启用对话模型。你仍可查询商品、任务和积分。</p>');
   ctx.html(layout.firstElementChild.outerHTML);
   const view=document.querySelector('.agent-home');
   const log=view.querySelector('.agent-log'), form=view.querySelector('form'), input=form.querySelector('textarea');
@@ -86,9 +137,11 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
     view.querySelector('.suggestions-list').hidden=active || assistant || ctx.chatPreferences?.chatStarters===false;
     reset.hidden=!active;
     reset.disabled=busy;
-    historyPanel.hidden=!remember || !entries.length;
-    historyPanel.disabled=busy;
-    historyPanel.value=entries.some(item=>item.id===thread.id)?thread.id:'';
+    if(historyPanel){
+      historyPanel.hidden=!remember || !entries.length;
+      historyPanel.disabled=busy;
+      historyPanel.value=entries.some(item=>item.id===thread.id)?thread.id:'';
+    }
     input.placeholder=active?'继续输入消息…':defaultPlaceholder;
     send.disabled=(busy && !running) || !input.value.trim();
     const sendLabel=running?(ctx.chatPreferences?.chatSendBehavior==='interrupt'?'立即发送':'加入队列'):'发送消息';
@@ -113,14 +166,23 @@ export function mountAgentComposer(ctx, remember, assistant=false) {
 }
 
 export function bindAgentControls(view, ctx, callbacks) {
+  const recommendations=view.classList.contains('agent-assistant') || ctx.chatPreferences?.chatStarters===false
+    ? null : bindAgentStarters(view);
+  recommendations?.();
   bindContextPicker(view, ctx, callbacks);
   const panel = view.querySelector('#composer-models'), trigger = view.querySelector('.composer-model');
   const triggerLabel = trigger.querySelector('[data-model-name]');
   const position = bindPopover(trigger, panel, {end:true, signal:ctx.signal});
   const options = panel.querySelector('[data-model-options]'), note = panel.querySelector('[data-model-note]');
+  const availability = view.querySelector('[data-agent-model-availability]');
   const enhance = view.querySelector('.composer-enhance'), references = view.querySelector('.composer-references');
   const activeChip = view.querySelector('.composer-active-chip');
   const retry = panel.querySelector('[data-retry-models]');
+  const settingsSep = panel.querySelector('[data-model-settings-sep]');
+  const settingsLink = panel.querySelector('[data-model-settings-link]');
+  const isSuper = Boolean(ctx.isSuperAdmin || window.__FAI_CLOUD_CATALOG__?.isSuperAdmin);
+  if (settingsSep) settingsSep.hidden = !isSuper;
+  if (settingsLink) settingsLink.hidden = !isSuper;
   let loaded = false;
   let models = [], selected, busy = false, cost = 0, currentRefs = [];
 
@@ -134,31 +196,45 @@ export function bindAgentControls(view, ctx, callbacks) {
     enhance.disabled = busy || !helper || !view.querySelector('textarea').value.trim();
     enhance.title = helper ? '强化提示词（' + modelName(helper) + '）' : '请在模型设置中选择可用的提示词增强模型';
   }
+  const modelCost = model => Number.isInteger(model?.creditCost) ? model.creditCost : cost;
   function choose(model) {
     selected = model;
-    triggerLabel.textContent = modelName(model);
+    const c = modelCost(model);
+    const label = modelName(model);
+    triggerLabel.textContent = label;
     trigger.dataset.available = String(Boolean(model));
-    trigger.title = modelName(model);
+    trigger.title = model ? (label + ' · 每次消耗 ' + c + ' 积分') : label;
     for (const item of options.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item.dataset.modelId === (model?.id ?? '')));
     refresh();
   }
   function showModels(items, catalog) {
     if (!ctx.active()) return;
+    recommendations?.(catalog);
     const chat=catalog.models.capabilities.find(c=>c.id==='model.chat');
     const available=catalog.models.enabled && chat?.available;
     cost=chat?.cost ?? 0;
     models = available ? items.filter(m => m.kind === 'text' && m.capabilities.includes('model.chat')) : [];
     if (available && !models.length) {
-      models = [{id:null, model:'工作区网关'}];
+      models = [{id:null, name:'云端智能引擎', model:'云端智能引擎', creditCost:cost}];
     }
-    const costText = cost > 0 ? cost + ' 积分' : '0 积分';
-    options.innerHTML = models.map(m =>
-      '<button type="button" title="' + h(modelName(m)) + '" data-model-id="' + h(m.id ?? '') +
-      '" data-cost="' + h(costText) + '"' + (m.preferred ? ' data-badge="默认"' : '') + '>' +
-      studioIcon('cpu') + '<span>' + h(modelName(m)) + '</span>' + studioIcon('check') + '</button>'
-    ).join('');
-    note.textContent = models.length ? '每次模型任务消耗 ' + cost + ' 积分' : '当前工作区尚未启用对话模型。';
+    const superAdmin = Boolean(ctx.isSuperAdmin || window.__FAI_CLOUD_CATALOG__?.isSuperAdmin);
+    if (settingsSep) settingsSep.hidden = !superAdmin;
+    if (settingsLink) settingsLink.hidden = !superAdmin;
+    options.innerHTML = models.map(m => {
+      const mCost = modelCost(m);
+      const mCostText = mCost > 0 ? mCost + ' 积分' : '0 积分';
+      const tierTag = m.tier === 'pro' ? '旗舰' : m.tier === 'flash' ? '极速' : (m.preferred ? '默认' : '');
+      return '<button type="button" title="' + h(modelName(m)) + '" data-model-id="' + h(m.id ?? '') +
+        '" data-cost="' + h(mCostText) + '"' + (tierTag ? ' data-badge="' + h(tierTag) + '"' : '') + '>' +
+        studioIcon('cpu') + '<span>' + h(modelName(m)) + '</span>' + studioIcon('check') + '</button>';
+    }).join('');
+    // Always keep model picker visible so users can freely view & choose from all enabled models
+    trigger.hidden = false;
+    note.textContent = models.length
+      ? '用户可自由切换全部已启用模型 · 按所选模型独立扣分（同模型支持套餐池自动兜底）'
+      : '当前工作区尚未启用对话模型。';
     note.hidden = false;
+    availability.hidden=Boolean(models.length);
     retry.hidden = true;
     loaded = true;
     choose(models.find(m => m.id === selected?.id) ?? models.find(m => m.preferred) ?? models[0]);
@@ -167,6 +243,7 @@ export function bindAgentControls(view, ctx, callbacks) {
   const directory = onModelAdded(ctx, showModels, () => busy, { initialize: true });
   function showLoadError(error) {
     if (!ctx.active()) return;
+    availability.hidden=true;
     triggerLabel.textContent = '模型加载失败';
     note.textContent = describeError(error);
     retry.hidden = false;
@@ -200,7 +277,8 @@ export function bindAgentControls(view, ctx, callbacks) {
   });
   return {
     get ready() { return ready; },
-    chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost}:null}),
+    enhancing(value){enhance.setAttribute('aria-busy',String(value));},
+    chooseModel:id=>choose(models.find(m=>m.id===id) ?? selected), selection: () => ({model: Boolean(selected), modelId:selected?.id,selectedModel:selected?{...selected,cost:modelCost(selected)}:null}),
     reset() { if (loaded) choose(models.find(m => m.preferred) ?? models[0]); },
     references(entries) {
       currentRefs = entries;

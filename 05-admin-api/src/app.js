@@ -9,7 +9,7 @@ import { registerMerchantSchedules } from './merchant-schedules.js';
 import { registerMerchantDraftReview } from './merchant-draft-review.js';
 import { registerMerchantAudit } from './merchant-audit.js';
 import { featureReleases, registerMerchantFeatures, requireFeature } from './merchant-features.js';
-import { registerProjectList, registerProjects } from './merchant-projects.js';
+import { registerProjects } from './merchant-projects.js';
 
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
@@ -87,6 +87,7 @@ import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
 import { registerPlatformCommerce } from './platform-commerce.js';
 import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
+import { registerCloudBeta } from './cloud-beta.js';
 
 function reuseCompiledSchemas(compile, keyOf) {
   const compiled = new Map();
@@ -114,7 +115,7 @@ export async function buildApp({
   csLoginOptions = {},
   csRuntimeOptions = {},
   opsOptions = {},
-  requestRateLimitMax = 600,
+  requestRateLimitMax = process.env.FAI_BETA_NO_LIMIT === 'true' ? 3000 : 600,
   serviceRole = 'all',
   serveStudio = serviceRole === 'all' ? 'all' : 'none',
   studioDynamicConfig = null,
@@ -219,15 +220,15 @@ export async function buildApp({
   registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir), { uiScope: serveStudio, dynamicConfig: studioDynamicConfig });
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
-  registerAuth(app, db, authVerification, trialEnabled, !loopbackOnly);
+  registerAuth(app, db, authVerification, trialEnabled, platformOperatorIds);
   registerWorkspace(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
+  await registerCloudBeta(app, { db, workspaceDb, providers, platformOperatorIds, stateDir });
   app.decorate('verifyFeature', (context, plugin) => {
     const capability = catalog.get(plugin);
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);
   });
 
-  if (isUserApi && !isAdminApi) registerProjectList(app, workspaceDb);
   if (isAdminApi) {
     const platform = { control: db, router: databaseRouter, requireOperator: platformOperator(platformOperatorIds), providers, realtimeVoice };
     registerPlatformControls(app, platform);
@@ -279,14 +280,14 @@ export async function buildApp({
       stateDir,
       secretHex: process.env.FAI_SHOP_GRANT_KEY || process.env.FAI_MODEL_SECRET_KEY,
     });
-    const csLoginManager = createCsLoginManager({ db: workspaceDb, vault: csVault, stateDir, ...csLoginOptions });
-    const pddScanManager = createPddScanLoginManager({
-      db: workspaceDb, vault: csVault, verifiers: csLoginOptions.verifiers, fetchImpl: csLoginOptions.pddScanFetchImpl,
-    });
     const pddCsRuntime = createPddCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.pdd ?? {}) });
     const douyinCsRuntime = createDouyinCsRuntime({ db: workspaceDb, vault: csVault, providers, stateDir, ...csRuntimeOptions, ...(csRuntimeOptions.douyin ?? {}) });
     const qianniuCsRuntime = createQianniuCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.qianniu ?? {}) });
     const csRuntime = createCsRuntimeCoordinator({ db: workspaceDb, providers, pdd: pddCsRuntime, douyin: douyinCsRuntime, qianniu: qianniuCsRuntime });
+    const csLoginManager = createCsLoginManager({ db: workspaceDb, vault: csVault, stateDir, ...csLoginOptions, replacePddCredentials: csRuntime.replacePddCredentials });
+    const pddScanManager = createPddScanLoginManager({
+      db: workspaceDb, vault: csVault, replacePddCredentials: csRuntime.replacePddCredentials, verifiers: csLoginOptions.verifiers, fetchImpl: csLoginOptions.pddScanFetchImpl,
+    });
     app.addHook('onClose', async () => {
       await csRuntime.closeAll();
       await csLoginManager.closeAll();
@@ -306,7 +307,7 @@ export async function buildApp({
     registerAgentConversations(app, workspaceDb);
     registerAgentFileExtract(app);
     registerCustomerService(app, workspaceDb, customerAnswer, integrations);
-    registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers });
+    registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers, csRuntime });
     registerCsOrderRoutes(app, workspaceDb, { vault: csVault, ...(csRuntimeOptions.orders ?? {}) });
     registerCsRuntimeRoutes(app, workspaceDb, { csRuntime });
     registerCsManageRoutes(app, workspaceDb, { vault: csVault, providers });

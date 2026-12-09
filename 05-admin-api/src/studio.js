@@ -9,7 +9,7 @@ const scripts = ['studio-config.js', 'live-product-shot-models.js', 'live-produc
   'studio-nav-labels.js', 'studio-menus.js', 'studio-page-actions.js', 'live-nav-index.js', 'live-task-create.js', 'live-task-details.js', 'live-task-records.js',
   ...['palette', 'matrix', 'audio', 'instance', 'interaction', 'shader', 'track', 'thumb', 'leds', 'mount'].map(name => 'dot-matrix/' + name + '.js'), 'studio-admin.js', 'admin-workspace.js', 'admin-views.js', 'admin-forms.js', 'admin-layout.js', 'admin-data.js', 'studio-login-scene.js', 'library-directory.js', 'library-collections.js', 'knowledge-center.js', 'knowledge-forms.js', 'live-agent-integrations.js', 'live-commerce-sdk.js', 'studio-icons.js', 'studio-entry.js', 'studio-auth.js', 'studio-auth-challenges.js', 'studio-workflows.js', 'live-spatial.js', 'live-navigation.js', 'live-home.js', 'live-agent-home.js', 'live-agent-dialogue.js', 'live-agent-tools.js', 'live-agent-model.js', 'live-asset-preview.js', 'live-task-fields.js', 'live-catalog.js', 'studio-session.js', 'studio-appearance.js', 'studio-errors.js', 'live-ui.js', 'merchant.js', 'merchant-ui.js', 'merchant-team.js', 'merchant-projects.js', 'merchant-settings.js', 'themes.js', 'glass.js', 'theme-motion.js', 'live.js', 'live-workspace.js', 'live-tasks.js', 'live-customer.js', 'live-products.js', 'live-drafts.js', 'live-operations.js', 'operations-file.js', 'live-psd.js', 'live-connectors.js',
   'live-popover.js', 'live-account-menu.js', 'live-capability-center.js', 'live-agent-controls.js',
-  'live-agent-sources.js', 'live-agent-picker.js',
+  'live-agent-sources.js', 'live-agent-picker.js', 'studio-crypto.js', 'studio-sha256.js',
   'live-agent-stream.js', 'live-agent-markdown.js', 'live-agent-thinking.js', 'vendor-thinking-orbs.js',
   'live-agent-media.js', 'live-agent-media-picker.js',
   'live-agent-loop.js', 'live-agent-actions.js', 'live-agent-store.js', 'live-agent-render.js', 'live-agent-file.js', 'live-agent-tool-ui.js',
@@ -30,12 +30,12 @@ const types = new Map([
     'live-settings-directory.js','live-settings-sections.js','live-settings-feedback.js','live-settings-tools.js','live-settings-shortcuts.js',
     'live-schedule-list.js','live-schedule-editor.js','live-task-management.js','live-project-rail.js',
     'live-project-folders.js','live-project-management.js','live-skill-markets.js'].map(name => [name,'text/javascript; charset=utf-8']),
-  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css','live-more-tools.css','live-shell-workbuddy.css','live-workbuddy-polish.css'].map(name => [name,'text/css; charset=utf-8']),
-  ...['live-more-tools.js','live-more-tools-meta.js','live-inspirations-data.js','live-inspirations.js','capability-workbenches.js','live-menubar.js','live-settings-modal.js','live-inbox-modal.js','live-sidebar-resize.js'].map(name => [name,'text/javascript; charset=utf-8']),
+  ...['live-record-controls.css','live-settings.css','live-agent-assistant.css','studio-mist.css','cloud-beta-gate.css'].map(name => [name,'text/css; charset=utf-8']),
+  ['cloud-beta-gate.js', 'text/javascript; charset=utf-8'],
   ...['inter','plus-jakarta-sans','jetbrains-mono','noto-sans-sc'].map(name => ['fonts/' + name + '.woff2', 'font/woff2']),
   ['fonts/OFL.txt', 'text/plain; charset=utf-8'],
   ...[...styles, 'scene-desk.css','media-skills.css','cs-workbench.css','ops-workbench.css'].map(name => [name, 'text/css; charset=utf-8']),
-  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','cs-qr-svg.js','cs-shop-login-modals.js','cs-shop-render.js','cs-shops-panel.js','cs-live-inspector.js','cs-live-panel.js','cs-ops-panel.js','ops-deck-panel.js','ops-enroll-panel.js','ops-kol-panel.js','ops-reviews-panel.js','ops-ads-panel.js','ops-invites-panel.js','ops-listing-panel.js','live-ai-assets.js','media-skill-call.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
+  ...[...scripts, 'desk-shops.js', 'desk-inbox.js', 'desk-channel.js','cs-qr-svg.js','cs-shop-login-modals.js','cs-shop-render.js','cs-shop-browser-login.js','cs-shops-panel.js','cs-live-inspector.js','cs-live-panel.js','cs-ops-panel.js','ops-deck-panel.js','ops-enroll-panel.js','ops-kol-panel.js','ops-reviews-panel.js','ops-ads-panel.js','ops-invites-panel.js','ops-listing-panel.js','live-ai-assets.js','media-skill-call.js','media-skill-desk.js','media-skill-assets.js','media-skill-output.js'].map(name => [name, 'text/javascript; charset=utf-8']),
 ]);
 const workbenchPage = 'ai.html';
 const merchantPage = '商家管理后台.html';
@@ -85,6 +85,7 @@ export function registerStudio(app, packaged = false, desktop = false, { uiScope
   if (uiScope === 'all' || uiScope === 'user') {
     app.get('/', textResource, page(workbenchPage));
     app.get('/ai.html', textResource, page(workbenchPage));
+    app.get('/studio', textResource, page(workbenchPage));
   }
   if (uiScope === 'all' || uiScope === 'admin') {
     app.get('/merchant', textResource, page(merchantPage, 'merchant'));

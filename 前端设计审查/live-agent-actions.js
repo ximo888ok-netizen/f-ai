@@ -232,16 +232,31 @@ export const agentJobLabel = ({ state, error, width, height, picture }) => error
   succeeded: picture && width && height ? '已生成 · ' + width + ' × ' + height : '已生成',
 })[state] ?? '等待提交';
 
+const unknownImageOutcome = 'PROVIDER_OUTCOME_UNKNOWN';
+function retryImageJob(job) {
+  if (job.state === 'failed') return Boolean(job.taskId && job.errorCode !== unknownImageOutcome);
+  return !job.taskId && !['succeeded', 'cancelled'].includes(job.state);
+}
+
+export function canRetryAgentImages(card) {
+  return card.name === 'generate_image' && ['retry', 'completed'].includes(card.status) &&
+    Boolean(card.jobs?.some(retryImageJob));
+}
+
 function imageOutcome(card) {
   const pictures = card.jobs.flatMap(job => job.picture ? [job.picture] : []);
   const external = card.jobs.filter(job => job.external).length;
   const generated = pictures.length + external;
-  return readResult({ status: 'completed', generated: pictures.map(pictureData), external, requested: card.jobs.length }, {
-    text: generated ? '已生成 ' + generated + ' 张' + (pictures.length ? '：' + pictures.map(picture => picture.ref + ' ' + picture.name).join('、') : '') +
+  const unconfirmed = card.jobs.some(job => !job.taskId && retryImageJob(job));
+  const status = generated === card.jobs.length ? 'completed' : generated ? 'partial' : unconfirmed ? 'unconfirmed' : 'failed';
+  const outcome = readResult({ status, generated: pictures.map(pictureData), external, requested: card.jobs.length }, {
+    text: generated ? '已生成 ' + generated + ' / ' + card.jobs.length + ' 张' +
+      (pictures.length ? '：' + pictures.map(picture => picture.ref + ' ' + picture.name).join('、') : '') +
       (external ? '。外链图 ' + external + ' 张，可在卡片中查看。' : '')
-      : '未生成可预览的图片。请查看卡片中的任务状态。',
+      : unconfirmed ? '尚未核实图片任务。可重试原提交。' : '未生成可预览的图片。请查看卡片中的任务状态。',
     pictures,
   });
+  return { status: card.jobs.some(retryImageJob) ? 'retry' : status, outcome };
 }
 
 async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
@@ -251,16 +266,27 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
     const job = { ...prior };
     let task;
     try {
-      task = job.taskId ? await readImageJob(ctx, job.taskId) : await submitImageJob(ctx, job, card.references.map(picture => picture.id), 'chat');
+      if (job.taskId) task = await readImageJob(ctx, job.taskId);
+      else if (job.retryFrom) task = await ctx.api('/v1/tasks/' + path(job.retryFrom) + '/regenerate', {
+        method: 'POST', body: { idempotencyKey: job.requestId },
+      });
+      else task = await submitImageJob(ctx, job, card.references.map(picture => picture.id), 'chat');
     } catch (error) {
       if (ctx.active?.() === false) return;
       job.error = (job.taskId ? '暂时无法读取进度。' : '提交未确认。') + describeError(error);
+      if (job.retryFrom && error.code === unknownImageOutcome) {
+        job.taskId = job.retryFrom;
+        job.state = 'failed';
+        job.errorCode = error.code;
+        job.error = '原任务结果仍待核实。' + describeError(error);
+      }
     }
     if (task) {
       if (ctx.active?.() === false) return;
       job.taskId = task.id;
       job.state = task.state === 'succeeded' ? 'preparing' : task.state;
       delete job.error;
+      job.errorCode = task.errorCode ?? null;
       if (task.state === 'succeeded') {
         if (!prior.taskId) {
           const jobs = [...card.jobs];
@@ -287,18 +313,14 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
         job.error = '生成失败 · ' + describeError({ code: task.errorCode, message: task.errorCode });
       }
     }
-    if (job.taskId !== prior.taskId || job.state !== prior.state || job.error !== prior.error) {
+    if (job.taskId !== prior.taskId || job.state !== prior.state || job.error !== prior.error || job.errorCode !== prior.errorCode) {
       const jobs = [...card.jobs];
       jobs[index] = job;
       await save({ jobs });
     }
   }
   if (card.jobs.some(job => imageTaskPending(job.state) || job.state === 'preparing')) return;
-  if (card.jobs.some(job => !job.taskId)) {
-    await save({ status: 'retry' });
-    return;
-  }
-  await save({ status: 'completed', outcome: imageOutcome(card) });
+  await save(imageOutcome(card));
 }
 
 async function completeWrite(ctx, thread, card) {
@@ -344,14 +366,17 @@ export function createAgentTools(ctx, thread) {
       return { kind: 'write', card, model: JSON.stringify({ status: 'awaiting_confirmation' }) };
     },
     async confirm(card, { save, prompt, modelId, title, target }) {
-      if (!['pending', 'retry'].includes(card.status)) return;
-      if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       if (card.name === 'generate_image') {
-        const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId) : {};
-        await save({ status: 'running', ...initial });
+        const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId)
+          : canRetryAgentImages(card) ? { jobs: card.jobs.map(job => job.taskId && retryImageJob(job)
+            ? { ...newImageJob(job.recipe), retryFrom: job.taskId } : job) } : null;
+        if (!initial) return;
+        await save({ ...initial, status: 'running', outcome: null, reported: false });
         await advanceImageJobs(ctx, thread, card, { save, submit: true });
         return;
       }
+      if (!['pending', 'retry'].includes(card.status)) return;
+      if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       const changes = { status: 'running', error: null };
       if(card.name==='remember')changes.memoryRequestId=card.id;
       if (card.name === 'create_listing_draft' && card.status === 'pending') {

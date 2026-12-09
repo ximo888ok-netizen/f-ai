@@ -1,19 +1,20 @@
+import { uid } from './studio-crypto.js';
 import { confirmDialog } from './live-ui.js';
 import { describeError } from './studio-errors.js';
-import { mountAgentComposer, bindAgentControls } from './live-agent-controls.js';
+import { mountAgentComposer, bindAgentControls } from './live-agent-controls.js?v=chat-start-20261209';
 import { addReference,storedReference } from './live-agent-sources.js';
 import { referencedChat } from './live-agent-model.js';
 import { uploadMedia } from './live-files.js';
-import { createAgentStore, newAgentThread } from './live-agent-store.js';
+import { createAgentStore, newAgentThread } from './live-agent-store.js?v=desk-layout-20261209';
 import { pendingShortcut } from './live-agent-dialogue.js';
 import { registerAgentImage } from './live-agent-actions.js';
-import { agentStepKey } from './live-agent-loop.js';
-import { executeAgentTurn, keepNearEnd } from './live-agent-execution.js';
+import { agentStepKey } from './live-agent-loop.js?v=agent-flow-20261209';
+import { executeAgentTurn, keepNearEnd } from './live-agent-execution.js?v=desk-layout-20261209';
 import { createAgentQueue } from './live-agent-queue.js';
-import { bindConversationUI } from './live-agent-session-ui.js';
-import { bindAgentHistory,prepareAgentThread } from './live-agent-history.js';
-import { agentMessage, createAgentCardRenderer,refreshAgentActions } from './live-agent-render.js';
-import { standby } from './live-agent-thinking.js';
+import { bindConversationUI, syncAssistantWelcome } from './live-agent-session-ui.js?v=chat-start-20261209';
+import { bindAgentHistory,prepareAgentThread } from './live-agent-history.js?v=chat-entry-20261209';
+import { agentCanResume, agentMessage, createAgentCardRenderer,refreshAgentActions } from './live-agent-render.js?v=agent-flow-20261209';
+import { standby } from './live-agent-thinking.js?v=agent-flow-20261209';
 import { mediaRequestKind } from './live-agent-media.js';
 import { readAgentFile } from './live-agent-file.js';
 import { callAgentMediaSkill } from './live-agent-media-picker.js';
@@ -50,27 +51,9 @@ export async function agentHome(ctx) {
     reportError(error) { status.textContent = describeError(error); },
   });
 
-  function syncAssistantWelcome() {
-    if(!assistant)return;
-    const empty=thread.messages.length===0 && !running;
-    let welcome=log.querySelector('[data-assistant-empty]');
-    if(empty && !welcome){
-      welcome=document.createElement('div');
-      welcome.className='assistant-welcome';
-      welcome.dataset.assistantEmpty='true';
-      welcome.innerHTML='<div class="ai-orb-logo" aria-hidden="true"><svg class="mobius-svg-root" viewBox="0 0 120 120"><use href="#studio-orb-mark"/></svg></div>'+
-        '<strong class="assistant-welcome-title">你好，我是工作区助理</strong><p>可直接查看可用积分、最近任务或工作区商品，也可从右上角随时切回普通对话。</p>'+
-        '<div class="assistant-welcome-prompts">'+
-        '<button type="button" class="smallbtn" data-prompt="查看我的可用积分">查看可用积分</button>'+
-        '<button type="button" class="smallbtn" data-prompt="查看最近任务">查看最近任务</button>'+
-        '<button type="button" class="smallbtn" data-prompt="查看我的商品">查看我的商品</button></div>';
-      log.append(welcome);
-    }else if(!empty && welcome)welcome.remove();
-  }
-
   function sync() {
     syncControls(thread,entries,busy,running,controls);
-    syncAssistantWelcome();
+    if(assistant)syncAssistantWelcome(log,thread.messages.length===0 && !running);
     ui.sync(Boolean(thread.messages.length),busy && !running);syncHistory();
   }
   function stopTurn(){running?.controller.abort(new DOMException('Stopped','AbortError'));sync();}
@@ -82,6 +65,7 @@ export async function agentHome(ctx) {
   }
 
   async function refreshHistory() {
+    if(!historyPanel){sync();return;}
     const token=++historyEpoch;
     const next=await store.list();
     if(!ctx.active() || historyEpoch!==token)return;
@@ -172,16 +156,15 @@ export async function agentHome(ctx) {
   async function enhance(modelId) {
     const draft=input.value;
     if(busy || !draft.trim() || modelId===undefined)return;
-    busy=true;sync();status.textContent='正在强化提示词…';
+    busy=true;controls.enhancing(true);sync();status.textContent='';
     try {
       const temporary={references:thread.references.filter(ref=>ref.kind!=='image')};
       const edited=await referencedChat(ctx,temporary,modelId,{draft});
       if(ctx.active() && draft===input.value) {
         input.value=edited;ui.undo(draft,edited);store.saveInput(thread,edited);
-        status.textContent='提示词已强化，可以继续编辑。';
       }
     } catch(error){if(ctx.active())status.textContent='强化未完成。'+describeError(error);}
-    finally {if(ctx.active()){busy=false;sync();input.focus();}}
+    finally {controls.enhancing(false);if(ctx.active()){busy=false;sync();input.focus();}}
   }
 
   const execute=(target,user,entry,resume)=>executeAgentTurn(ctx,{
@@ -191,7 +174,7 @@ export async function agentHome(ctx) {
   },target,user,entry,resume);
 
   async function recover(entry) {
-    if(busy || !(entry.content.turnId || entry.content.taskId))return;
+    if(busy || !agentCanResume(entry.content))return;
     const target=thread;
     const user=target.messages.find(message=>message.requestId===entry.content.replyTo) ??
       target.messages.findLast(message=>message.role==='user' && message.sequence<entry.sequence);
@@ -203,7 +186,7 @@ export async function agentHome(ctx) {
 
   async function submit(raw,plan=false) {
     const text=raw.trim();if(!text || (busy && !running))return;
-    const item={id:crypto.randomUUID(),text,mode:ui.mode.value,permission:ui.permission.value,
+    const item={id:uid(),text,mode:ui.mode.value,permission:ui.permission.value,
       refs:[...thread.references],model:controls.selection().selectedModel};
     if(running){
       queue.add(item,preferences.chatSendBehavior==='interrupt');input.value='';store.saveInput(thread,'');sync();return;
@@ -258,7 +241,7 @@ export async function agentHome(ctx) {
         if((content.cards ?? []).some(card=>card.status!=='pending')) {
           throw new Error('这条回复有已处理的确认操作，请另发一条消息。');
         }
-        return {text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),
+        return {text:'',status:'running',replyTo:user.requestId,turnId:uid(),
           mediaKind:mediaRequestKind(user.content.text),model:controls.selection().selectedModel};
       });
       const refs=sources.get(user.requestId) ?? user.content.refs;
@@ -282,9 +265,10 @@ export async function agentHome(ctx) {
   });
   reset.addEventListener('click',()=>{
     if(busy)return;
+    if(!assistant){ctx.go('chat/new');return;}
     thread=store.select(newAgentThread());status.textContent='';loadThread();input.focus();
   });
-  historyPanel.addEventListener('change',()=>void selectThread(historyPanel.value));
+  historyPanel?.addEventListener('change',()=>void selectThread(historyPanel.value));
   async function selectThread(choice){
     if(!choice || busy)return;
     busy=true;sync();

@@ -1,20 +1,26 @@
+import { uid } from './studio-crypto.js';
 import { addReplyTools,modes } from './live-agent-session-ui.js';
-import { agentStepKey } from './live-agent-loop.js';
-import { createAgentTools } from './live-agent-actions.js';
+import { agentStepKey } from './live-agent-loop.js?v=agent-flow-20261209';
+import { createAgentTools } from './live-agent-actions.js?v=agent-flow-20261209';
 import { mediaImageArgs, openMediaVideo } from './live-agent-media.js';
 import { mountMediaPicker } from './live-agent-media-picker.js';
-import { mountAgentToolCard } from './live-agent-tool-ui.js';
+import { mountAgentToolCard } from './live-agent-tool-ui.js?v=agent-flow-20261209';
 import { assetPreview } from './live-asset-preview.js';
 import { h } from './live-ui.js';
 import { studioIcon } from './studio-icons.js';
 import { renderAgentMarkdown, safeAgentRoute } from './live-agent-markdown.js';
-import { createThinking } from './live-agent-thinking.js';
+import { createThinking } from './live-agent-thinking.js?v=agent-flow-20261209';
 
 function relatedLink(item) {
   const route=safeAgentRoute(item.route);
   if (!route) return '';
   return '<a href="#'+h(route)+'"><span><b>'+h(item.title)+'</b>'+
     (item.detail?'<small>'+h(item.detail)+'</small>':'')+'</span><i aria-hidden="true">↗</i></a>';
+}
+
+export function agentCanResume(content) {
+  return (content.status==='running' && Boolean(content.turnId || content.taskId)) ||
+    (content.status==='stopped' && Boolean(content.creditPending && (content.taskId || content.turnId)));
 }
 
 export function paintAgentResult(node,content) {
@@ -40,7 +46,21 @@ export function paintAgentResult(node,content) {
   const modelName=content.model?.model || content.model?.name;
   if(modelTag){modelTag.textContent=modelName || '';modelTag.hidden=!modelName;}
   const cost=node.querySelector('[data-agent-cost]');
-  if(cost)cost.textContent=content.credits?(content.creditPending?'本轮提交的积分额度 ':'本轮消耗 ')+content.credits+' 积分':'';
+  if(cost) {
+    const pending=content.creditPending ?? content.status==='running';
+    const settled=pending ? content.settledCredits ?? 0 : content.credits ?? 0;
+    const reserved=pending ? Math.max(0,(content.credits ?? 0)-settled) : 0;
+    cost.textContent=[settled?'已扣 '+settled+' 积分':'',reserved?'预留 '+reserved+' 积分':''].filter(Boolean).join(' · ');
+  }
+  const resumable=node.dataset?.turnActive!=='true' && agentCanResume(content);
+  const resume=node.querySelector('[data-agent-resume]');
+  if(resume){resume.hidden=!resumable;resume.textContent=content.status==='stopped'?'取回任务结果':'继续接收';}
+  if(resumable && content.taskId) {
+    const route=safeAgentRoute('tasks/'+content.taskId);
+    const results=node.querySelector('.agent-message-results');
+    if(route)results.insertAdjacentHTML('beforeend','<div class="agent-results">'+
+      relatedLink({title:'查看模型任务',route})+'</div>');
+  }
 }
 
 export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
@@ -49,6 +69,7 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
   const entry=document.createElement('article');
   entry.className='agent-message '+(user?'from-user':'from-agent');
   entry.dataset.requestId=message.requestId;
+  if(live)entry.dataset.turnActive='true';
   entry.innerHTML='<strong class="agent-author">'+(user?h(ctx.chatPreferences?.userNickname || '你'):message.role==='tool'?'操作结果':'<svg class="agent-author-orb" aria-hidden="true"></svg>'+h(ctx.chatPreferences?.assistantNickname || '工作台助手'))+(user && content.mode && content.mode!=='act'?' · '+h(modes[content.mode]):'')+'</strong>'+
     '<div class="agent-thinking-slot"></div><div class="agent-message-body"></div><div class="agent-message-results"></div>'+
     '<div class="agent-message-cards"></div>';
@@ -76,8 +97,9 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
     entry.append(references);
   }
   let thinking=null;
-  if (!user && (live || content.thinking)) thinking=createThinking(entry.querySelector('.agent-thinking-slot'),
-    { ...(live?{}:{saved:content.thinking}),signal:ctx.signal,detail:ctx.chatPreferences?.chatDetail });
+  const saved=content.status==='running'?{...content.thinking,phase:'paused',message:''}:content.thinking;
+  if (!user && (live || saved)) thinking=createThinking(entry.querySelector('.agent-thinking-slot'),
+    { ...(live?{}:{saved}),signal:ctx.signal,detail:ctx.chatPreferences?.chatDetail });
   if (message.role==='assistant') {
     const actions=document.createElement('div');
     actions.className='agent-message-actions';
@@ -89,7 +111,6 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
     actions.querySelector('[data-agent-copy]').addEventListener('click',()=>callbacks.copy?.(message));
     actions.querySelector('[data-agent-regenerate]').addEventListener('click',()=>callbacks.regenerate?.(message));
     const resume=actions.querySelector('[data-agent-resume]');
-    resume.hidden=live || content.status!=='running' || !(content.taskId || content.turnId);
     resume.addEventListener('click',()=>callbacks.resume?.(message));
   }
   if(message.role==='tool' && ctx.chatPreferences?.chatShowChanges && content.pictures?.length){
@@ -100,18 +121,15 @@ export function agentMessage(ctx,message,{live=false,callbacks={}}={}) {
     entry.append(files);
   }
   paintAgentResult(entry,content);
-  if (!live && content.status==='running' && content.taskId) {
-    const route=safeAgentRoute('tasks/'+content.taskId);
-    const results=entry.querySelector('.agent-message-results');
-    if(route)results.insertAdjacentHTML('beforeend','<div class="agent-results">'+
-      relatedLink({title:'打开上次提交的模型任务',detail:'会话页面已断开',route})+'</div>');
-  }
   return {message,element:entry,thinking,body:entry.querySelector('.agent-message-body'),
     cards:entry.querySelector('.agent-message-cards'),orb:entry.querySelector('.agent-author-orb')};
 }
 
 export function createAgentCardRenderer(ctx, {currentThread, store, patchEntry, shown, renderMessage, refreshActions, usePicture, reportError}) {
   function mountCards(target,message,display,autoOpen=false) {
+    const pending=()=>Boolean((message.content.mediaGuide && !message.content.mediaGuide.selected) ||
+      message.content.cards?.some(card=>card.status==='pending'));
+    display.thinking?.setConfirmationPending?.(pending());
     const tools=createAgentTools(ctx,target);
     const guide=message.content.mediaGuide;
     if(guide) {
@@ -152,10 +170,13 @@ export function createAgentCardRenderer(ctx, {currentThread, store, patchEntry, 
       const slot=display.cards.appendChild(document.createElement('div'));
       mountAgentToolCard(slot,{
         ctx,tools,card,
-        change:next=>patchEntry(target,message,content=>{
+        change:async next=>{
+          await patchEntry(target,message,content=>{
           if(!content.cards?.some(value=>value.id===next.id))throw new Error('这张确认卡片已失效，请重新提出操作。');
-          return {...content,cards:content.cards.map(value=>value.id===next.id?next:value)};
-        }),
+            return {...content,cards:content.cards.map(value=>value.id===next.id?next:value)};
+          });
+          display.thinking?.setConfirmationPending?.(pending());
+        },
         async onResult(outcome,operation) {
           const key=await agentStepKey('tool-result/'+operation.id,operation.outcome?.undo ? 'saved' : operation.status);
           if(target.messages.some(entry=>entry.requestId===key))return;
@@ -173,7 +194,7 @@ export function createAgentCardRenderer(ctx, {currentThread, store, patchEntry, 
   async function createDraftCard(target,picture) {
     try {
       const tools=createAgentTools(ctx,target);
-      const outcome=await tools.perform({id:crypto.randomUUID(),name:'create_listing_draft',
+      const outcome=await tools.perform({id:uid(),name:'create_listing_draft',
         arguments:JSON.stringify({title:picture.name.replace(/\.[^.]+$/,'').slice(0,200),image:picture.ref})});
       const message=await store.append(target,'assistant',{text:'可编辑标题并确认保存为商品草稿。',cards:[outcome.card]});
       if(ctx.active() && currentThread()===target){renderMessage(target,message);refreshActions();}
@@ -196,7 +217,7 @@ export function refreshAgentActions(thread,shown,{idleOrb,running,busy,preferenc
     if(next)next.hidden=busy || id!==assistant?.requestId || assistant.content.status!=='complete' || assistant.content.mode==='plan' || preferences.chatFollowups===false;
     const button=display.element.querySelector('[data-agent-regenerate]');
     if(button)button.hidden=busy || id!==assistant?.requestId ||
-      (assistant.content.status==='running' && (assistant.content.turnId || assistant.content.taskId)) ||
+      agentCanResume(assistant.content) ||
       (assistant.content.cards ?? []).some(card=>card.status!=='pending') ||
       !assistant.content.replyTo;
   }

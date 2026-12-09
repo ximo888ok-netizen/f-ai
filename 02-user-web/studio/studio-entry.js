@@ -1,4 +1,4 @@
-import { loginScene } from './studio-login-scene.js';
+import { loginScene } from './studio-login-scene.js?v=entry-20261209';
 import { input, select } from './live-ui.js';
 
 function control(label, name, attrs, hint = '') {
@@ -11,13 +11,24 @@ function loginFields(local) {
   return control('用户名或手机号', 'identifier', 'autocomplete="username" maxlength="128" aria-describedby="entry-identifier-hint" ' +
     literalText + (local ? ' value="本机测试账号"' : ''), '<small id="entry-identifier-hint" role="status"></small>') +
   '<div class="entry-field"><label for="entry-password">密码</label><div class="entry-password-wrap">' +
-  input('password','id="entry-password" type="password" required autocomplete="current-password" maxlength="128" ' + (local ? 'inputmode="numeric"' : 'minlength="10"')) +
+  input('password','id="entry-password" type="password" required autocomplete="current-password" maxlength="128" ' + (local ? 'inputmode="numeric"' : 'minlength="1"')) +
   '<button type="button" data-entry-password aria-label="显示密码">显示</button></div></div>' +
   (local ? '' : '<div class="entry-field"><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
   '<input id="entry-captcha" name="captchaAnswer" required inputmode="numeric" autocomplete="off" maxlength="16" placeholder="输入图中字符">' +
   '<button type="button" class="entry-captcha" data-refresh-captcha aria-label="刷新图形验证码" title="刷新图形验证码">' +
   '<img data-captcha-image alt="" hidden><span data-captcha-placeholder>加载中…</span><span aria-hidden="true">↻</span></button></div>' +
   '<small data-captcha-status role="status"></small></div>');
+}
+
+function inviteRegisterFields() {
+  return control('用户名', 'username', 'autocomplete="username" maxlength="32" minlength="3" placeholder="3–32 位字母、数字或汉字" ' + literalText) +
+    control('设置密码', 'password', 'type="password" autocomplete="new-password" minlength="6" maxlength="128" placeholder="至少 6 位密码"') +
+    control('内测邀请码', 'inviteCode', 'autocomplete="off" maxlength="40" minlength="4" placeholder="如 FAI-XXXX-XXXX" ' + literalText) +
+    '<div class="entry-field"><label for="entry-captcha">图形验证码</label><div class="entry-code-row">' +
+    '<input id="entry-captcha" name="captchaAnswer" required inputmode="numeric" autocomplete="off" maxlength="16" placeholder="输入图中字符">' +
+    '<button type="button" class="entry-captcha" data-refresh-captcha aria-label="刷新图形验证码" title="刷新图形验证码">' +
+    '<img data-captcha-image alt="" hidden><span data-captcha-placeholder>加载中…</span><span aria-hidden="true">↻</span></button></div>' +
+    '<small data-captcha-status role="status"></small></div>';
 }
 
 function detailsFields(mode, merchant) {
@@ -48,31 +59,33 @@ function switchButton(mode, label) {
   return '<button type="button" data-auth-view="' + mode + '">' + label + '</button>';
 }
 
-export function studioEntry(mode, merchant, desktopTestLogin = false) {
+export function studioEntry(mode, merchant, desktopTestLogin = false, simpleArtwork = false) {
   const login = mode === 'login';
-  const title = login ? '欢迎回来' : mode === 'register' ? '创建账号' : '绑定旧账号';
-  const info = login ? (merchant ? '登录商家工作空间' : '登录你的工作台空间') :
-    mode === 'upgrade' ? '使用原账号邮箱和密码，绑定新的登录方式。' : '';
+  const title = login ? '欢迎回来' : mode === 'register' ? '内测邀请码注册' : '绑定旧账号';
+  const info = login ? (merchant ? '请使用企业所有者或管理员账号登录' : '登录你的云端工作台空间') :
+    mode === 'register' ? '输入内测邀请码即可免短信注册，赠送积分及开通插件按邀请码配置发放' :
+    '使用原账号邮箱和密码，绑定新的登录方式。';
   const fields = login ? loginFields(desktopTestLogin) :
+    mode === 'register' ? inviteRegisterFields() :
     '<fieldset data-details><legend class="entry-sr">账号信息</legend>' + detailsFields(mode, merchant) + '</fieldset>' +
     '<fieldset data-verification hidden disabled><legend class="entry-sr">验证手机号和邮箱</legend>' +
     verificationField('sms', '短信', 'phoneCode') + verificationField('email', '邮箱', 'emailCode') + '</fieldset>';
   const recovery = '<details class="entry-recovery"><summary>忘记密码？</summary>' +
     '<p>请通过平时使用的客服渠道申请重置密码。企业成员也可以联系工作区管理员协助。联系时请准备注册账号，无需提供密码或验证码。</p></details>';
-  const footer = login ? switchButton('upgrade', '绑定旧账号') + (desktopTestLogin ? '' : recovery) +
+  const footer = login ? (simpleArtwork ? '' : switchButton('upgrade', '绑定旧账号')) + (desktopTestLogin ? '' : recovery) +
     '<p class="entry-session-note">关闭浏览器后需要重新登录。</p>' : switchButton('login', '返回登录');
-  const artwork = login ? loginScene(merchant) : '<section class="entry-art" aria-label="' + (merchant ? '商家管理后台' : '生产工作台') + '">' +
+  const artwork = login ? loginScene(merchant,simpleArtwork) : '<section class="entry-art" aria-label="' + (merchant ? '商家管理后台' : '生产工作台') + '">' +
     '<div class="entry-caption"><div class="entry-brand">寰球 AI</div><p>' + (merchant ? '商家管理后台' : '电商生产工作台') + '</p></div>' +
     '<img src="/studio/assets/optic-wave.webp" alt="" fetchpriority="high" width="720" height="720">' +
     '<p class="entry-art-note">' + (merchant ? '成员与权限 · 企业项目 · 操作记录' : '商品素材 · 图像与视频 · 电商文案') + '</p></section>';
   const modes = '<div class="entry-login-modes" aria-label="账号入口"><span aria-current="page">密码登录</span>' +
-    switchButton('register','创建账号') + '</div>';
+    (merchant ? '' : switchButton('register','创建账号')) + '</div>';
   return '<div class="studio-entry' + (login ? ' entry-split' : '') + '">' + artwork +
     '<section class="live-auth" aria-labelledby="entry-title"><div class="entry-form"><h1 id="entry-title">' + title + '</h1>' +
-    (info ? '<p class="entry-intro">' + info + '</p>' : '') + (login ? modes : steps()) +
+    (info ? '<p class="entry-intro">' + info + '</p>' : '') + (login ? modes : (mode === 'register' ? '' : steps())) +
     '<form class="live-form" data-form="' + (merchant ? 'login' : 'auth') + '" data-auth-mode="' + mode + '" data-auth-step="details">' +
     fields + '<p class="entry-feedback" data-auth-error role="alert"></p><div class="entry-actions">' +
-    (login ? '' : '<button type="button" class="entry-back" data-auth-back hidden>上一步</button>') +
-    '<button class="primary" type="submit">' + (login ? '登录' : '下一步') + '</button></div></form>' +
+    (login || mode === 'register' ? '' : '<button type="button" class="entry-back" data-auth-back hidden>上一步</button>') +
+    '<button class="primary" type="submit">' + (login ? '登录' : mode === 'register' ? '邀请码注册并进入' : '下一步') + '</button></div></form>' +
     '<div class="entry-alternate">' + footer + '</div></div></section></div>';
 }

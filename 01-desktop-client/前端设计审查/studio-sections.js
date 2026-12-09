@@ -1,7 +1,18 @@
+export const shopManagementRoute = 'desk/customer-service/shops';
+
+export function workspaceInvitationToken(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : '';
+}
+
+const shopManagementAliases = new Set([
+  'shops', 'customer/shops', 'customer/platforms', 'desk/customer-service/platforms',
+  'desk/operations/shops', 'commerce/shops',
+]);
+
 export const deskSections = {
   image: { label: '图片生成' },
   'customer-service': { label: 'AI客服' },
-  operations: { label: 'AI运营', links: [['查看店铺', 'shops'], ['商品档案', 'products']] },
+  operations: { label: 'AI运营', links: [['商品档案', 'products']] },
   video: { label: '视频生成' },
   copywriting: { label: '电商文案' },
 };
@@ -9,7 +20,7 @@ export const deskSections = {
 export function productionSection(route, args) {
   if (route === 'desk') return Object.hasOwn(deskSections, args[0]) ? args[0] : 'image';
   if (route === 'create' && Object.hasOwn(deskSections, args[0])) return args[0];
-  if (['shops', 'products', 'roi', 'drafts', 'commerce'].includes(route)) return 'operations';
+  if (['products', 'roi', 'drafts', 'commerce'].includes(route)) return 'operations';
   if (route === 'customer') return 'customer-service';
   if (['copy-review', 'copy-drafts'].includes(route)) return 'copywriting';
   if (['psd', 'image-plans'].includes(route) || (route === 'media' && args[0] === 'images')) return 'image';
@@ -32,6 +43,7 @@ export const mediaSkillTypes = {image:'图片', video:'视频'};
 export const mediaSkillRoute = (kind,id) => 'capabilities/skills/' + kind + (id ? '/' + encodeURIComponent(id) : '');
 export function workbenchRoute(fragment) {
   const target = Object.hasOwn(workspaceAliases, fragment) ? workspaceAliases[fragment] : fragment;
+  if (shopManagementAliases.has(target)) return shopManagementRoute;
   if (!target) return 'chat/new';
   if (target === 'desk') return 'desk/image';
   const [entry, ...tail] = target.split('/');

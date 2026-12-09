@@ -2,15 +2,20 @@
 <html lang="zh-CN" data-material="white" data-compact-theme><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>寰球工作台</title><link rel="icon" href="data:,"><script src="/studio/themes.js"></script><script src="/studio/studio-config.js"></script>
-<link rel="stylesheet" href="/studio/studio-workbench-styles.css">
+<link rel="stylesheet" href="/studio/studio-workbench-styles.css?v=chat-start-20261209">
 <link rel="stylesheet" href="/studio/dot-matrix-switch.css">
 <link rel="stylesheet" href="/studio/knowledge-center.css">
 <link rel="stylesheet" href="/studio/library-directory.css">
 <link id="native-glass-design" rel="stylesheet" href="./native-glass-design.css">
 <script defer src="/studio/glass.js"></script><script defer src="/studio/theme-motion.js"></script><script defer src="/studio/dot-matrix-switch.js"></script>
+<style>
+/* Older cached conversation modules can still insert the retired toolbar controls. */
+#chatStage .agent-thread-tools > a[href="#chat/assistant"],
+#chatStage .agent-thread-tools > a[href="#chat/assistant"] + button.plain { display: none !important; }
+</style>
 <script type="module" src="/studio/live.js"></script>
 <link rel="stylesheet" href="/studio/studio-design-tokens.css">
-<link rel="stylesheet" href="/studio/studio-admin.css">
+<link rel="stylesheet" href="/studio/studio-admin.css?v=brand-20261209">
 <link rel="stylesheet" href="/studio/studio-optics.css">
 <link rel="stylesheet" href="/studio/studio-ui-foundation.css">
 <link rel="stylesheet" href="/studio/studio-pro.css">
@@ -19,10 +24,10 @@
 <link rel="stylesheet" href="/studio/studio-shell-feedback.css">
 <link rel="stylesheet" href="/studio/studio-business-surfaces.css">
 <link rel="stylesheet" href="/studio/studio-menus.css">
-<link rel="stylesheet" href="/studio/studio-light-home.css">
+<link rel="stylesheet" href="/studio/studio-light-home.css?v=desk-layout-20261209">
 <link rel="stylesheet" href="/studio/studio-mist.css">
-<link rel="stylesheet" href="/studio/live-workbuddy-polish.css">
-<link rel="stylesheet" href="/studio/live-agent-dock.css">
+<link rel="stylesheet" href="/studio/cloud-beta-gate.css?v=brand-20261209">
+<script defer src="/studio/cloud-beta-gate.js?v=brand-20261209"></script>
 </head><body><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none">
     <defs>
       <linearGradient id="studio-ribbon" x1="19" y1="84" x2="99" y2="33" gradientUnits="userSpaceOnUse">
@@ -60,25 +65,45 @@
   </svg>
 <div class="aurora-field" aria-hidden="true"><canvas id="liquidGlassBg"></canvas></div>
 <svg class="optical-defs" aria-hidden="true" focusable="false"><defs id="glassFilters"></defs></svg>
+<a class="skip" href="#main">跳到工作区</a>
 <div class="app-shell">
 
     <header class="titlebar">
       <div class="titlebar-left">
-        <button class="icon-btn mobile-menu-btn" aria-label="展开或收起导航栏" id="studioMenu" aria-controls="appSidebar" title="切换侧边栏">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><path d="M9 4v16"></path></svg>
+        <button class="icon-btn mobile-menu-btn" aria-label="展开导航栏" id="studioMenu" aria-controls="appSidebar">
+          <svg width="17" height="17" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
         </button>
-        <button id="guestSettings" class="menu-settings smallbtn" type="button" popovertarget="account-menu" hidden>系统偏好</button>
+        <a class="brand-mark" title="工作台" href="#home">
+          <div class="brand-orb">
+            <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
+          </div>
+          <span>寰球 AI</span>
+        </a>
+        <span id="guestSettings" hidden aria-hidden="true" style="display:none"></span>
         <nav class="menubar" aria-label="快捷菜单">
-          <button type="button" class="menu-item" data-menubar-menu="edit" aria-haspopup="menu" aria-expanded="false">编辑(E)</button>
-          <button type="button" class="menu-item" data-menubar-menu="window" aria-haspopup="menu" aria-expanded="false">窗口(W)</button>
-          <button type="button" class="menu-item" data-menubar-menu="help" aria-haspopup="menu" aria-expanded="false">帮助(H)</button>
-          <button type="button" class="menu-item" data-about="">关于(A)</button>
+          <button class="menu-item" data-about="">关于(A)</button>
         </nav>
       </div>
 
 
       <div class="titlebar-right">
-        <button type="button" class="titlebar-find-pill" data-find-navigation aria-label="查找功能" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><span>查找功能</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+        <button type="button" class="smallbtn titlebar-search" data-find-navigation data-shell-search aria-haspopup="dialog" aria-label="查找功能" title="查找功能 (Ctrl+K)" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg><span>查找功能</span></button>
+        <div class="theme-strip head-themes" role="group" aria-label="玻璃主题">
+          <button type="button" class="theme-choice" data-scheme="dark" aria-pressed="false" title="黑曜玻璃" data-glass-preset="black">
+            <i class="material-dot black" aria-hidden="true"></i><span>黑</span>
+          </button>
+          <button type="button" class="theme-choice" data-scheme="gray" aria-pressed="false" title="雾灰玻璃" data-glass-preset="gray">
+            <i class="material-dot gray" aria-hidden="true"></i><span>灰</span>
+          </button>
+          <button type="button" class="theme-choice active" data-scheme="white" aria-pressed="true" title="银白玻璃" data-glass-preset="white">
+            <i class="material-dot white" aria-hidden="true"></i><span>白</span>
+          </button>
+        </div>
+
+        <a class="icon-btn" title="站内消息中心" href="#inbox" data-shell-inbox="" hidden="">
+          <svg width="16" height="16" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          <span class="badge-dot" id="notifyBadge" hidden=""></span>
+        </a>
         <div class="desktop-window-controls" data-window-controls aria-label="窗口操作" hidden>
           <button type="button" data-window-command="minimize" aria-label="最小化" title="最小化">
             <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 7h8"/></svg>
@@ -99,14 +124,6 @@
 
 
       <aside class="sidebar" id="appSidebar" hidden="">
-        <div class="sidebar-brand">
-          <div class="brand-mark">
-            <div class="brand-orb">
-              <svg class="mobius-svg-root" viewBox="0 0 120 120" aria-hidden="true"><use href="#studio-orb-mark"/></svg>
-            </div>
-            <span>寰球 AI</span>
-          </div>
-        </div>
         <div class="sidebar-modes" id="nav">
 
           <div class="sidebar-scroll active" id="sidebarMainMode">
@@ -132,17 +149,23 @@
                 <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8z"></path></svg>
                 <span data-studio-label="capabilities">能力中心</span>
               </a>
-              <button type="button" class="nav-item more-tools-trigger" data-nav="more-tools" aria-haspopup="menu" aria-expanded="false">
-                <svg viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"></rect><circle cx="17" cy="7" r="3.4"></circle></svg>
-                <span>更多工具</span>
-              </button>
             </nav>
 
-            <div class="nav-section-label" hidden>
-              <a href="#tasks" data-studio-label="tasks">任务记录</a>
+            <details class="workbench-more">
+              <summary>更多页面</summary>
+              <nav id="workbenchNav" class="section-menu" aria-label="更多工作区页面"></nav>
+            </details>
+            <section data-conversation-rail aria-label="最近会话" hidden>
+              <details class="conversation-rail-group" open>
+                <summary class="nav-section-label">最近</summary>
+                <div class="nav-list" data-conversation-list></div>
+              </details>
+            </section>
+            <div class="nav-section-label">
+              <a href="#tasks" data-nav="tasks" data-studio-label="tasks">任务记录</a>
               <span class="tabular" data-recent-count=""></span>
             </div>
-            <div class="nav-list wb-rail-root" data-rail-items=""></div>
+            <div class="nav-list" data-rail-items=""></div>
           </div>
 
 
@@ -164,13 +187,8 @@
             </div>
             <svg width="13" height="13" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0"><path d="M6 15l6-6 6 6"></path></svg>
           </button>
-          <button type="button" class="sidebar-inbox-btn" id="sidebarInboxBtn" data-sidebar-inbox aria-label="消息中心" title="消息中心" hidden>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            <span class="sidebar-inbox-badge" data-inbox-badge hidden></span>
-          </button>
         </div>
       </aside>
-      <div class="sidebar-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="拖拽调节侧边栏宽度" tabindex="0" hidden></div>
 
 
       <main class="main-stage">
@@ -372,53 +390,26 @@
             </div>
           </div></template>
 <dialog class="ui-dialog" id="studio-about" aria-labelledby="studio-about-title"><header class="ui-dialog-header"><h2 id="studio-about-title">关于寰球 AI</h2></header><div class="ui-dialog-body"><p>工作台连接当前工作区的商品、素材、任务与插件。</p></div><form method="dialog" class="ui-dialog-footer"><button class="primary">关闭</button></form></dialog>
-<dialog class="ui-dialog" id="desktop-login" aria-label="用户登录">
-  <div class="ui-dialog-header"><strong>用户登录</strong><button type="button" class="ui-icon-button" data-dismiss-login aria-label="关闭登录">×</button></div>
-  <div class="ui-dialog-body" data-login-content></div>
-</dialog>
 <dialog class="ui-dialog" id="studio-session-expired" aria-labelledby="studio-session-expired-title"><header class="ui-dialog-header"><h2 id="studio-session-expired-title">登录已过期</h2></header><div class="ui-dialog-body"><p></p></div><form method="dialog" class="ui-dialog-footer"><button class="primary">重新登录</button></form></dialog>
 <div id="live" class="studio-notification-stack"></div>
 <noscript>请启用 JavaScript 后打开工作台。</noscript>
 <script type="module" src="/studio/liquid-glass.js?v=composer-glow-2"></script><script type="module" src="/studio/studio-wallpaper.js"></script>
-<aside id="account-menu" class="wb-account-card" popover aria-label="账号与系统偏好">
-  <section class="wb-acc-head" data-account-only hidden>
-    <div class="wb-acc-identity">
-      <div class="wb-acc-avatar" data-account-avatar>U</div>
-      <div class="wb-acc-meta">
-        <h3 data-account-name></h3>
-        <p data-account-scope></p>
-      </div>
-      <a class="wb-acc-profile-link" href="#settings/profile" data-open-settings="profile">个人主页</a>
-    </div>
+<aside id="account-menu" class="settings-drawer" popover aria-label="账号与系统偏好">
+  <header><h2>系统偏好</h2><button type="button" class="ui-icon-button" popovertarget="account-menu" popovertargetaction="hide" aria-label="关闭系统偏好">×</button></header>
+  <section data-account-only hidden><h3 data-account-name></h3><p data-account-scope></p>
     <div id="crumb" hidden></div>
-    <div class="wb-acc-quota">
-      <div class="wb-acc-stat">
-        <span class="wb-acc-stat-label">套餐</span>
-        <strong class="wb-acc-stat-val" data-account-plan>…</strong>
-      </div>
-      <div class="wb-acc-stat">
-        <span class="wb-acc-stat-label">积分余额</span>
-        <strong class="wb-acc-stat-val tabular" data-account-balance>…</strong>
-      </div>
-      <a class="wb-acc-quota-link" href="#settings/credits" data-open-settings="credits"><span>套餐与积分</span><span aria-hidden="true">›</span></a>
-      <p class="wb-acc-quota-error" data-account-quota-error role="status" hidden></p>
-    </div>
+    <a href="/merchant" data-merchant-entry hidden>商家后台</a>
+    <a href="#account">积分与额度 <span data-account-balance></span></a>
+    <a href="#team">成员邀请</a>
   </section>
-  <section class="wb-acc-group" data-account-only hidden>
-    <details data-account-fuel><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>积分加油站</span></summary><div data-fuel-body role="status"></div></details>
-    <a href="#team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 8v6M16 11h6"/></svg><span>邀请成员</span></a>
-    <details data-account-growth><summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 17l5-5 4 4 7-7"/><path d="M15 9h5v5"/></svg><span>成长记录</span></summary><div data-growth-body role="status"></div></details>
+  <section data-account-only hidden><h3>记录与偏好</h3>
+    <a href="#settings">工作区偏好</a><a href="#resources/memory/personal">个人记忆</a><a href="#settings/feedback">意见反馈</a>
+    <a href="#manager" data-manager-tools hidden>工具管理</a>
   </section>
-  <section class="wb-acc-group">
-    <a href="#settings" data-open-settings="general" data-account-only hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg><span>设置</span><kbd class="wb-acc-hint">Ctrl+,</kbd></a>
-    <a href="#settings/appearance" data-open-settings="appearance" data-account-only hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1.5 0 2.5-1 2.5-2.2 0-.6-.2-1.1-.6-1.5-.4-.4-.6-.9-.6-1.5 0-1.2 1-2.2 2.2-2.2H18a3 3 0 0 0 3-3A8.6 8.6 0 0 0 12 3z"/></svg><span>外观</span></a>
-    <a href="#resources/memory/personal" data-open-settings="memory" data-account-only hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.3 2.3h4.8c.1-.9.6-1.7 1.3-2.3A6 6 0 0 0 12 3z"/></svg><span>记忆与进化</span></a>
-    <a href="#settings/feedback" data-open-settings="help" data-account-only hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg><span>意见反馈</span></a>
-    <a href="#manager" data-manager-tools hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.7-3.7a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg><span>工具管理</span></a>
-    <button type="button" class="plain" data-about><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg><span>检查更新</span><span class="wb-acc-hint">v0.3.5</span></button>
+  <section><h3>外观与帮助</h3>
+    <a href="#settings/appearance" data-account-only hidden>界面风格</a>
+    <button type="button" class="plain" data-about>关于平台</button>
   </section>
-  <section class="wb-acc-group wb-acc-logout" data-account-only hidden>
-    <button type="button" class="plain" data-account-logout><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>退出登录</span></button>
-  </section>
+  <section data-account-only hidden><h3>账号操作</h3><button type="button" class="plain" data-account-logout>退出登录</button></section>
 </aside>
 </body></html>

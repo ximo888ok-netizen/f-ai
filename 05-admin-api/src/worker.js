@@ -7,7 +7,9 @@ import { checkImageInputs, needsImageReview } from './image-preflight.js';
 import { catalog } from './catalog.js';
 import { row, rows } from './db.js';
 import { ApiError } from './http.js';
-import { ProviderError, taskProvider } from './providers.js';
+import { gatewayMediaKind, matchingProviders, ProviderError, taskProvider } from './providers.js';
+import { lockModelAliases } from './merchant-model-locks.js';
+import { acceptedProvider, checkProvider, sealJobRevision, unavailableJobRevision } from './worker-model-job.js';
 import { dispatchSchedule } from './schedules.js';
 import { capabilitySignature, finishTask, legacyChatCapabilitySignature, shopFingerprint } from './tasks.js';
 import { matchesTaskContract } from './video-options.js';
@@ -29,6 +31,22 @@ const compatibleChatContracts = new Set([
   '586bbe662b459870cb074e7b411a90d0f2ee9cdcfeabd4a2efb4c0127a4c0ddb', // Agent handoff 87f0f24
 ]);
 const maxAttempts = 3;
+
+const NON_FAILOVER_ERRORS = new Set([
+  'MEMBERSHIP_REVOKED', 'SHOP_PERMISSION_DENIED', 'SHOP_AUTH_EXPIRED', 'SHOP_BINDING_CHANGED',
+  'PLUGIN_DISABLED', 'ASSET_REMOVED', 'CONSENT_REQUIRED', 'CAPABILITY_CONFIGURATION_CHANGED',
+  'CAPABILITY_UNAVAILABLE', 'IMAGE_REFERENCE_INVALID',
+]);
+
+function nextPackageFailover(provider, current) {
+  if (!Array.isArray(provider?.packageRoutes) || provider.packageRoutes.length < 2) return null;
+  const tried = new Set([
+    ...(Array.isArray(current.input?.triedPackages) ? current.input.triedPackages : []),
+    provider.activePackageId,
+  ].filter(Boolean));
+  const nextRoute = provider.packageRoutes.find(r => !tried.has(r.packageId));
+  return nextRoute ? { nextRoute, tried: [...tried] } : null;
+}
 
 async function claim(db, providers, shortTasksOnly) {
   return db.transaction(async connection => {
@@ -66,12 +84,9 @@ async function claim(db, providers, shortTasksOnly) {
 
 async function providerPayload(db, identityDb, task, capability, shops) {
   const scope = await row(identityDb, 'SELECT m.role, m.state, w.kind FROM memberships m JOIN workspaces w ON w.id = m.workspace_id WHERE m.workspace_id = $1 AND m.account_id = $2', [task.workspace_id, task.account_id]);
-  if (!scope) throw new ProviderError('MEMBERSHIP_REVOKED');
+  if (scope?.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
   const context = { ...scope, workspaceId: task.workspace_id, accountId: task.account_id };
-  if(capability.mediaSkill){
-    if(scope.state!=='active')throw new ProviderError('MEMBERSHIP_REVOKED');
-    await requireFeature(db,context,capability.pluginId,capability.id);
-  }
+  if (capability.mediaSkill) await requireFeature(db, context, capability.pluginId, capability.id);
   await accessibleProject(db, context, task.project_id, true);
   if (!task.feature_version) {
     const setting = await row(db, 'SELECT enabled FROM plugin_settings WHERE workspace_id=$1 AND plugin_id=$2', [task.workspace_id, task.plugin_id]);
@@ -119,6 +134,44 @@ async function providerPayload(db, identityDb, task, capability, shops) {
   };
 }
 
+async function authorizeDispatch({ db, identityDb, providers }, task, capability) {
+  // Serialize against membership changes until the authorized lease write commits.
+  // The provider call runs after this transaction and any routed transaction end.
+  return identityDb.transaction(async identity => {
+    const member = await row(identity, 'SELECT role, state FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE',
+      [task.workspace_id, task.account_id]);
+    if (member?.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
+    if (capability.pluginId === 'operations' && member.role === 'member') throw new ProviderError('SHOP_PERMISSION_DENIED');
+    const alias = task.provider_id.startsWith('model:') ? task.provider_id.slice(6) : null;
+    if (alias) await identity.query('SELECT id FROM cloud_model_registry WHERE id=$1 FOR SHARE', [alias]);
+    const mark = async tx => {
+      if (alias) await lockModelAliases(tx, task.workspace_id, [alias], true);
+      const available = await modelProviders(tx, task.workspace_id, providers, { accountId: task.account_id, capability });
+      const baseProvider = taskProvider(available, task.provider_id);
+      const triedPkgs = new Set(Array.isArray(task.input?.triedPackages) ? task.input.triedPackages : []);
+      const activeRoute = Array.isArray(baseProvider?.packageRoutes)
+        ? baseProvider.packageRoutes.find(r => !triedPkgs.has(r.packageId))
+        : null;
+      const provider = activeRoute
+        ? Object.assign(Object.create(activeRoute.adapter), {
+          activePackageId: activeRoute.packageId,
+          packageRoutes: baseProvider.packageRoutes,
+        })
+        : baseProvider;
+      checkProvider(provider, task, capability);
+      if (capability.id === 'model.chat') verifyChatCapabilities(provider.info, task.input.parameters);
+      const lease = "WHERE id=$1 AND lease_id=$2 AND state='running'";
+      const key = [task.id, task.lease_id];
+      const marked = provider.signature || provider.nonRepeatable
+        ? await row(tx, 'UPDATE tasks SET provider_sent_at=now(),provider_poll_snapshot=$3 ' + lease + ' RETURNING id',
+          [...key, sealJobRevision(providers, task, provider)])
+        : await row(tx, 'SELECT id FROM tasks ' + lease + ' FOR UPDATE', key);
+      return marked ? provider : null;
+    };
+    return identityDb === db ? mark(identity) : db.transaction(mark);
+  });
+}
+
 export async function workOnce({ db, providers, shops, videoArchive, identityDb = db, shortTasksOnly = false, logger }) {
   const task = await claim(db, providers, shortTasksOnly);
   if (!task) return false;
@@ -129,30 +182,25 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
   let result;
   let failure;
   try {
-    const available = await modelProviders(db, task.workspace_id, providers, {includeDisabled:Boolean(task.provider_job_id)});
-    provider = taskProvider(available, task.provider_id);
-    if (!capability || !provider?.supports(capability)) throw new ProviderError('CAPABILITY_UNAVAILABLE');
+    if (!capability) throw new ProviderError('CAPABILITY_UNAVAILABLE');
     const savedContract = task.input.capabilitySignature;
     const legacyChat = capability.id === 'model.chat' && compatibleChatContracts.has(savedContract);
     if (savedContract && !legacyChat && !matchesTaskContract(capability.id, savedContract, capabilitySignature(capability))) {
       throw new ProviderError('CAPABILITY_CONFIGURATION_CHANGED');
     }
-    if (provider.signature && task.input.modelSignature !== provider.signature) throw new ProviderError('MODEL_CONFIGURATION_CHANGED');
-    if (capability.id === 'model.chat') verifyChatCapabilities(provider.info, task.input.parameters);
     if (task.provider_job_id) {
+      provider = await acceptedProvider(db, providers, task, capability);
       result = await provider.poll(task.provider_job_id);
     } else {
       const payload = await providerPayload(db, identityDb, task, capability, shops);
-      if (provider.signature || provider.nonRepeatable) {
-        const marked = await row(db, 'UPDATE tasks SET provider_sent_at = now() WHERE id = $1 AND lease_id = $2 RETURNING id', [task.id, task.lease_id]);
-        if (!marked) return true;
-      }
+      provider = await authorizeDispatch({ db, identityDb, providers }, task, capability);
+      if (!provider) return true;
       if (task.capability_id==='model.chat' && task.input.parameters.stream===true) {
         if (!provider.streamText) throw new ProviderError('MODEL_STREAM_UNAVAILABLE');
         result=await provider.streamText(payload,(sequence,text,kind)=>appendTaskText(db,task,sequence,text,kind));
       } else result=await provider.run(task,payload);
     }
-    if (task.provider_id === 'gateway' && result?.assetId && ['image.main-image','video.compose','video.from-image'].includes(task.capability_id)) {
+    if (task.provider_id === 'gateway' && result?.assetId && gatewayMediaKind(task.capability_id)) {
       const asset = await row(db, 'SELECT media_type FROM assets WHERE workspace_id=$1 AND account_id=$2 AND id=$3 AND NOT rights_restricted',
         [task.workspace_id, task.account_id, result.assetId]);
       if (!asset || !(capability.pluginId === 'image' ? ['image/png','image/jpeg'] : ['video/mp4']).includes(asset.media_type)) {
@@ -174,8 +222,10 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
   } catch (error) {
     result = undefined;
     if (error instanceof ApiError) failure = new ProviderError(error.code);
-    else if (error instanceof ProviderError) failure = error;
-    else failure = new ProviderError('TASK_EXECUTION_ERROR', (!provider?.signature && !provider?.nonRepeatable) || Boolean(task.provider_job_id));
+    else if (error instanceof ProviderError) {
+      const cannotPoll = task.provider_job_id && error.code === 'PROVIDER_REJECTED' && [401, 403, 404].includes(error.status);
+      failure = cannotPoll ? unavailableJobRevision() : error;
+    } else failure = new ProviderError('TASK_EXECUTION_ERROR', (!provider?.signature && !provider?.nonRepeatable) || Boolean(task.provider_job_id));
   }
   if (failure) logger?.warn?.({taskId: task.id, errorCode: failure.code}, 'Task execution failed');
   const archive = videoArchive && capability?.pluginId === 'video' && result?.type === 'video' && typeof result.url === 'string'
@@ -185,18 +235,41 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
   await db.transaction(async connection => {
     const current = await row(connection, "SELECT * FROM tasks WHERE id = $1 AND lease_id = $2 AND state = 'running' FOR UPDATE", [task.id, task.lease_id]);
     if (!current) return;
-    if (result instanceof PendingModelJob || (current.provider_job_id && failure?.retryable && current.poll_failures < maxAttempts - 1)) {
+    const waitingForRevision = current.provider_job_id && failure?.code === 'MODEL_JOB_CONFIGURATION_UNAVAILABLE';
+    if (result instanceof PendingModelJob || waitingForRevision || (current.provider_job_id && failure?.retryable && current.poll_failures < maxAttempts - 1)) {
       const jobId = current.provider_job_id ?? result.id;
       await connection.query([
         "UPDATE tasks SET provider_job_id = $2, lease_until = now() + interval '15 seconds', lease_id = NULL,",
         'poll_failures = $3, error_code = $4, updated_at = now() WHERE id = $1',
-      ].join(' '), [current.id, jobId, failure ? current.poll_failures + 1 : 0, failure?.code ?? null]);
+      ].join(' '), [current.id, jobId, failure ? current.poll_failures + Number(!waitingForRevision) : 0, failure?.code ?? null]);
       if (!current.provider_job_id) await logTask(connection, current.id, 'provider_pending', current.attempts);
-      else if (failure) await logTask(connection, current.id, 'retrying', current.attempts, failure.code);
+      else if (failure && (!waitingForRevision || current.error_code !== failure.code)) await logTask(connection, current.id, 'retrying', current.attempts, failure.code);
+    } else if (!current.provider_job_id && failure && !NON_FAILOVER_ERRORS.has(failure.code) &&
+        (!failure.retryable || current.attempts >= maxAttempts) &&
+        current.provider_id.startsWith('model:')) {
+      const failover = nextPackageFailover(provider, current);
+      if (failover) {
+        if (current.input?.parameters?.stream === true) {
+          await connection.query('DELETE FROM task_text_chunks WHERE task_id=$1', [current.id]);
+        }
+        const nextInput = {
+          ...current.input,
+          ...(failover.nextRoute.adapter.signature ? { modelSignature: failover.nextRoute.adapter.signature } : {}),
+          ...(failover.nextRoute.adapter.runTimeoutMs ? { providerRunTimeoutMs: failover.nextRoute.adapter.runTimeoutMs } : {}),
+          triedPackages: failover.tried,
+        };
+        await connection.query([
+          "UPDATE tasks SET state = 'queued', input = $2, attempts = 0, lease_id = NULL, lease_until = NULL,",
+          "provider_sent_at = NULL, provider_poll_snapshot = NULL, available_at = now(), error_code = $3, updated_at = now() WHERE id = $1",
+        ].join(' '), [current.id, nextInput, 'FAILOVER_PKG:' + failure.code]);
+        await logTask(connection, current.id, 'retrying', 0, 'FAILOVER_PKG:' + failover.nextRoute.packageId);
+      } else {
+        await finishTask(connection, current, 'failed', null, failure.code);
+      }
     } else if (!current.provider_job_id && failure?.retryable && current.attempts < maxAttempts) {
       await connection.query([
         "UPDATE tasks SET state = 'queued', lease_id = NULL, lease_until = NULL, provider_sent_at = NULL,",
-        "available_at = now() + $2::integer * interval '1 second', error_code = $3, updated_at = now() WHERE id = $1",
+        "available_at = now() + $2::integer * interval '1 second', provider_poll_snapshot = NULL, error_code = $3, updated_at = now() WHERE id = $1",
       ].join(' '), [current.id, 2 ** current.attempts, failure.code]);
       await logTask(connection, current.id, 'retrying', current.attempts, failure.code);
     } else {

@@ -1,5 +1,5 @@
 /* =========================================================
-   管理员控制台 · Liquid Glass 统一风格样式层
+   管理员控制台 · 官网统一纯白翡翠绿风格样式层
    ========================================================= */
 .admin-entry-card {
   display: flex;
@@ -587,3 +587,174 @@ dialog.admin-dialog::backdrop {
 dialog.admin-dialog { max-height: calc(100dvh - 32px); }
 dialog.admin-dialog form { display: flex; flex-direction: column; max-height: inherit; }
 @media(max-width:720px) { .adm-log-item { flex-wrap: wrap; } .adm-search { min-width: 0; } }
+
+
+/* =========================================================================
+   F/AI Studio — Official Website Brand Unification Layer (Paper & Emerald)
+   Ensures all admin, platform & merchant consoles match the official website
+   ========================================================================= */
+html[data-brand-admin="paper"],
+html[data-brand-admin="paper"][data-scheme="dark"],
+html[data-brand-admin="paper"][data-material="dark"],
+html[data-brand-admin="paper"][data-material="black"],
+html[data-brand-admin="paper"][data-material="gray"] {
+  color-scheme: light !important;
+  --paper: #ffffff;
+  --paper-2: #f7f9f4;
+  --paper-3: #f2f6ee;
+  --ink: #0e100e;
+  --ink-1: #0e100e;
+  --ink-2: #2c302c;
+  --ink-3: #6f756d;
+  --sub: #6f756d;
+  --muted: #8d9389;
+  --text-primary: #0e100e;
+  --text-secondary: #6f756d;
+  --brand: #23b981;
+  --brand-soft: #e8f8f0;
+  --accent: #23b981;
+  --accent-soft: #e8f8f0;
+  --surface-page: #f7f9f4;
+  --surface-canvas: #f7f9f4;
+  --surface-card: #ffffff;
+  --surface-elevated: #ffffff;
+  --surface-sunken: #f2f6ee;
+  --line-1: #e8eae3;
+  --line-2: #d8ddd1;
+  --elev-1: 0 4px 18px rgba(14, 16, 14, 0.03);
+  --r-card: 18px;
+}
+
+html[data-brand-admin="paper"] body {
+  background: radial-gradient(circle at 14% -8%, rgba(35, 185, 129, 0.08), transparent 40%),
+              #f7f9f4 !important;
+  color: #0e100e !important;
+}
+
+html[data-brand-admin="paper"] .aurora-field,
+html[data-brand-admin="paper"] #liquidGlassBg {
+  display: none !important;
+}
+
+html[data-brand-admin="paper"] .topbar,
+html[data-brand-admin="paper"] .titlebar,
+html[data-brand-admin="paper"] header.topbar {
+  background: rgba(255, 255, 255, 0.9) !important;
+  border-bottom: 1px solid #e8eae3 !important;
+  color: #0e100e !important;
+}
+
+html[data-brand-admin="paper"] .sidebar,
+html[data-brand-admin="paper"] aside.sidebar {
+  background: #ffffff !important;
+  border-right: 1px solid #e8eae3 !important;
+  color: #0e100e !important;
+}
+
+html[data-brand-admin="paper"] .card,
+html[data-brand-admin="paper"] .live-panel,
+html[data-brand-admin="paper"] .business-root,
+html[data-brand-admin="paper"] .admin-topbar,
+html[data-brand-admin="paper"] .admin-entry-card {
+  background: #ffffff !important;
+  border: 1px solid #e8eae3 !important;
+  color: #0e100e !important;
+  box-shadow: 0 4px 18px rgba(14, 16, 14, 0.025) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-brand-admin="paper"] button.primary,
+html[data-brand-admin="paper"] .btn-primary,
+.admin-shell button.primary {
+  background: #0e100e !important;
+  color: #ffffff !important;
+  border-color: #0e100e !important;
+  border-radius: 999px !important;
+}
+
+html[data-brand-admin="paper"] button.primary:hover,
+.admin-shell button.primary:hover {
+  background: #232823 !important;
+}
+
+html[data-brand-admin="paper"] .smallbtn,
+html[data-brand-admin="paper"] button.plain {
+  background: #ffffff !important;
+  border: 1px solid #e8eae3 !important;
+  color: #2c302c !important;
+}
+
+html[data-brand-admin="paper"] .smallbtn:hover,
+html[data-brand-admin="paper"] button.plain:hover {
+  background: #f2f6ee !important;
+  border-color: #d4dacd !important;
+}
+
+html[data-brand-admin="paper"] .nav-item.active,
+html[data-brand-admin="paper"] .navitem.active,
+html[data-brand-admin="paper"] [aria-current="page"] {
+  background: #e8f8f0 !important;
+  color: #178f63 !important;
+  border-color: rgba(35, 185, 129, 0.25) !important;
+}
+
+html[data-brand-admin="paper"] input,
+html[data-brand-admin="paper"] select,
+html[data-brand-admin="paper"] textarea {
+  background: #f7f9f4 !important;
+  border: 1px solid #e8eae3 !important;
+  color: #0e100e !important;
+}
+
+html[data-brand-admin="paper"] input:focus,
+html[data-brand-admin="paper"] select:focus,
+html[data-brand-admin="paper"] textarea:focus {
+  background: #ffffff !important;
+  border-color: #23b981 !important;
+  box-shadow: 0 0 0 3px rgba(35, 185, 129, 0.14) !important;
+}
+
+html[data-brand-admin="paper"] table th {
+  background: #f7f9f4 !important;
+  color: #6f756d !important;
+  border-bottom: 1px solid #e8eae3 !important;
+}
+
+html[data-brand-admin="paper"] table td {
+  color: #2c302c !important;
+  border-bottom: 1px solid #f0f2ec !important;
+}
+
+/* Also ensure in-studio #admin console panels follow the Paper & Emerald brand look */
+.admin-shell,
+.admin-entry-card {
+  --surface-card: #ffffff;
+  --surface-sunken: #f7f9f4;
+  --line-1: #e8eae3;
+  --text-primary: #0e100e;
+  --text-secondary: #6f756d;
+  --brand: #23b981;
+  --brand-soft: #e8f8f0;
+}
+.admin-shell .admin-topbar,
+.admin-shell .card,
+.admin-entry-card {
+  background: #ffffff !important;
+  border: 1px solid #e8eae3 !important;
+  color: #0e100e !important;
+  border-radius: 18px !important;
+  box-shadow: 0 4px 18px rgba(14, 16, 14, 0.03) !important;
+}
+.admin-shell .admin-topbar h1,
+.admin-shell .admin-topbar h2,
+.admin-shell .card h2,
+.admin-shell .card h3,
+.admin-entry-card .admin-entry-title {
+  color: #0e100e !important;
+}
+.admin-shell .live-muted,
+.admin-entry-card .admin-entry-desc,
+.admin-entry-card .admin-entry-kicker {
+  color: #6f756d !important;
+}

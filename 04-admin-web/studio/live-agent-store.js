@@ -1,3 +1,4 @@
+import { uid } from './studio-crypto.js';
 const root='/v1/agent/conversations';
 const privateThreads=new Map();
 const encoder=new TextEncoder();
@@ -5,12 +6,23 @@ const maxSavedBytes=62*1024;
 
 export function boundedAgentContent(value) {
   const content={...value};
-  if(typeof content.text==='string')content.text=content.text.slice(0,24000).toWellFormed();
-  if(content.thinking) content.thinking={...content.thinking,reasoning:content.thinking.reasoning?.slice(0,4000).toWellFormed(),
-    steps:(content.thinking.steps ?? []).slice(0,16)};
+  if(typeof content.text==='string' && content.text.length>24000)
+    content.text=content.text.slice(0,23999).toWellFormed()+'…';
+  if(content.thinking) content.thinking={...content.thinking,
+    reasoning:content.thinking.reasoning?.slice(0,6000).toWellFormed(),steps:(content.thinking.steps ?? []).slice(0,32)};
   const bytes=()=>encoder.encode(JSON.stringify(content)).byteLength;
   if(bytes()<=maxSavedBytes)return content;
-  if(content.thinking)content.thinking={...content.thinking,reasoning:''};
+  const history=content.thinking;
+  if(history?.activity?.length){
+    delete history.reasoning;
+    delete history.steps;
+  }
+  if(bytes()>maxSavedBytes && content.readResults)delete content.readResults;
+  if(bytes()>maxSavedBytes && history?.activity?.length){
+    history.activity=history.activity.map(row=>row.type==='tool' && row.detail?.length>80 ?
+      {...row,detail:row.detail.slice(0,79).toWellFormed()+'…'} : row);
+    history.excerpted=true;
+  }
   while(bytes()>maxSavedBytes && content.text?.length>1500) {
     content.text=content.text.slice(0,Math.floor(content.text.length*0.75)).toWellFormed()+'…';
   }
@@ -23,8 +35,25 @@ export function agentSelectionKey(ctx) {
   return 'fai.agent.conversation:'+ctx.account.id+':'+ctx.workspace.id;
 }
 
+export const agentConversationsChanged='fai:agent-conversations-changed';
+const channelKey=(ctx,channel)=>agentSelectionKey(ctx)+(channel==='chat'?'':':assistant');
+export async function listAgentConversationIndex(ctx,sync,channel='chat') {
+  let local=[];
+  try{local=JSON.parse(sessionStorage.getItem(channelKey(ctx,channel)+':list')) ?? [];}catch{}
+  if(!sync)return local;
+  const entries=[];
+  for(let offset=0;;offset+=100){
+    const page=await ctx.api(root+'?limit=100&offset='+offset+'&channel='+channel);
+    entries.push(...page.items);
+    if(page.items.length<100)break;
+  }
+  const ids=new Set(entries.map(item=>item.id));
+  return [...entries,...local.filter(item=>!ids.has(item.id))]
+    .sort((a,b)=>(b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+}
+
 export function newAgentThread(knowledgeBase=null) {
-  return {id:crypto.randomUUID(),persisted:false,title:'',revision:0,summary:'',summaryThrough:0,
+  return {id:uid(),persisted:false,title:'',revision:0,summary:'',summaryThrough:0,
     knowledgeBaseId:knowledgeBase?.id ?? null,knowledgeBase,messages:[],pictures:[],products:[],references:[],
     input:knowledgeBase?'查知识库 ':''};
 }
@@ -56,13 +85,32 @@ function rebuildReferences(thread) {
 }
 
 export function createAgentStore(ctx,remember,sync=true,channel='chat') {
-  const key=agentSelectionKey(ctx)+(channel==='chat'?'':':assistant');
+  const key=channelKey(ctx,channel);
+  const notify=()=>globalThis.window?.dispatchEvent(new CustomEvent(agentConversationsChanged,{detail:key}));
   const endpoint=thread=>root+'/'+encodeURIComponent(thread.id);
   let session;
   try {session=globalThis.sessionStorage;} catch {}
   const read=(name,fallback)=>{try{return JSON.parse(session?.getItem(name)) ?? fallback;}catch{return fallback;}};
   const tabKey=id=>key+':tab:'+id;
   const draftKey=id=>key+':input:'+id;
+  const progressKey=id=>key+':progress:'+id;
+  function bufferProgress(thread,message,progress) {
+    if(!remember || !session)return;
+    try {session.setItem(progressKey(thread.id),JSON.stringify({
+      requestId:message.requestId,turnId:message.content.turnId,progress:boundedAgentContent(progress),
+    }));} catch {}
+  }
+  function mergeProgress(thread) {
+    const saved=read(progressKey(thread.id),null);
+    if(!saved)return;
+    const message=thread.messages.find(item=>item.requestId===saved.requestId);
+    const pending=message?.content.status==='running' ||
+      (message?.content.status==='stopped' && message.content.creditPending && saved.progress?.status==='stopped');
+    if(pending && saved.turnId===message.content.turnId &&
+        saved.progress?.progressAt>(message.content.progressAt ?? 0)) {
+      message.content={...message.content,...saved.progress};
+    }
+  }
   const indexKey=key+':list';
   let selectedId;
   const remote=thread=>remember && sync && !thread.local;
@@ -75,8 +123,8 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
   }
   function saveTab(thread){
     if(!remember || !session)return;
-    thread.updatedAt=new Date().toISOString();
-    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),updatedAt:thread.updatedAt,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
+    const entry={id:thread.id,projectId:thread.projectId ?? null,archived:Boolean(thread.archived),pinned:Boolean(thread.pinned),
+      updatedAt:new Date().toISOString(),draftOnly:!thread.messages.length,title:thread.title || thread.messages.find(m=>m.role==='user')?.content.text?.slice(0,60) || '未命名对话'};
     session.setItem(tabKey(thread.id),JSON.stringify(thread));
     const list=read(indexKey,[]).filter(item=>item.id!==thread.id);
     if(thread.messages.length || thread.input)list.unshift(entry);
@@ -119,7 +167,7 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
       const thread=newAgentThread(old.knowledgeBase);
       // A stable local identifier also makes a partially completed import safe to repeat.
       thread.id='legacy-'+i;thread.local=true;thread.input=old.input ?? '';
-      thread.messages=old.messages.map(({role,...content},j)=>({role,content,requestId:crypto.randomUUID(),sequence:j+1,revision:0}));
+      thread.messages=old.messages.map(({role,...content},j)=>({role,content,requestId:uid(),sequence:j+1,revision:0}));
       thread.references=Array.isArray(old.references)?old.references.filter(r=>r?.kind && r.id):[];
       const pictureFor=image=>{
         if(!image?.id)return null;
@@ -135,32 +183,21 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
         const picture=pictureFor(operation.image);
         const shortcut=old.cover?{name:'resize_image',width:operation.width,height:operation.height}:{name:'create_listing_draft',title:operation.title ?? ''};
         const ready=picture && (old.cover || shortcut.title);
-        const id=operation.id ?? crypto.randomUUID();
+        const id=operation.id ?? uid();
         const args=old.cover?{image:picture?.ref,width:shortcut.width,height:shortcut.height}:{image:picture?.ref,title:shortcut.title};
         const cards=ready?[{id,callId:id,name:shortcut.name,args,image:picture,product:operation.product,status:'pending'}]:[];
         const text=ready?'请在下方卡片确认。':shortcut.name==='create_listing_draft' && !shortcut.title?'这份商品草稿叫什么名字？':'请选择一张商品主图。';
-        thread.messages.push({role:'assistant',requestId:crypto.randomUUID(),sequence:thread.messages.length+1,revision:0,
+        thread.messages.push({role:'assistant',requestId:uid(),sequence:thread.messages.length+1,revision:0,
           content:{text,cards,status:'complete',shortcut:{...shortcut,selected:Boolean(ready),choices:old.images ?? null}}});
       }
       saveTab(thread);
       if(old===current && (!session.getItem(key) || (!sync && !read(tabKey(session.getItem(key)),null))))session.setItem(key,thread.id);
     }
-    session.removeItem(legacy);session.removeItem(legacy+':history');
+    session.removeItem(legacy);session.removeItem(legacy+':history');notify();
   }
   if(channel==='chat' || !remember)migrateTab();
   if(remember)privateThreads.delete(key);
-  async function list(){
-    if(!remember)return [];
-    const local=read(indexKey,[]);
-    if(!sync)return local;
-    const entries=[];
-    for(let offset=0;;offset+=100){
-      const page=await ctx.api(root+'?limit=100&offset='+offset+'&channel='+channel);
-      entries.push(...page.items);
-      if(page.items.length<100)break;
-    }
-    return [...entries,...local.filter(item=>!entries.some(row=>row.id===item.id))];
-  }
+  const list=async()=>remember ? listAgentConversationIndex(ctx,sync,channel) : [];
   async function load(id){
     const local=read(tabKey(id),null);
     if(!remember || (!sync && !local))throw Object.assign(new Error('当前历史记录设置下无法加载这个对话。'),{status:404});
@@ -180,6 +217,7 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     }
     if(thread.channel && thread.channel!==channel)throw Object.assign(new Error('此对话属于其他入口。'),{status:404});
     thread.input=session?.getItem(draftKey(id)) ?? thread.input;
+    mergeProgress(thread);
     return select(thread);
   }
   async function initial(){
@@ -190,7 +228,7 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     }
     return select(newAgentThread());
   }
-  async function append(thread,role,content,requestId=crypto.randomUUID()){
+  async function append(thread,role,content,requestId=uid()){
     let entry;
     if(remote(thread)){
       if(!thread.persisted){
@@ -206,13 +244,19 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
     }
     const exists=thread.messages.find(m=>m.requestId===requestId);
     if(exists)return exists;
-    thread.messages.push(entry);changed(thread);return entry;
+    thread.messages.push(entry);changed(thread);
+    if(remember && role==='user')notify();
+    return entry;
   }
   async function patch(thread,entry,content){
     const body={revision:entry.revision,content:boundedAgentContent(content)};
     const updated=remote(thread)?await sendWithRetry(endpoint(thread)+'/messages/'+encodeURIComponent(entry.requestId),'PATCH',body):
       {...entry,content:body.content,revision:entry.revision+1};
-    Object.assign(entry,updated);changed(thread);return entry;
+    Object.assign(entry,updated);
+    const pending=entry.content.status==='running' || (entry.content.status==='stopped' && entry.content.creditPending);
+    if(!pending && read(progressKey(thread.id),null)?.requestId===entry.requestId)
+      session?.removeItem(progressKey(thread.id));
+    changed(thread);return entry;
   }
   async function summarize(thread){
     const current=remote(thread)?(await ctx.api(endpoint(thread))).conversation:thread;
@@ -233,16 +277,18 @@ export function createAgentStore(ctx,remember,sync=true,channel='chat') {
       Object.assign(thread,await ctx.api(endpoint(thread),{method:'PATCH',body:{revision:conversation.revision,...patch}}));
     }else Object.assign(thread,patch);
     thread.references=references;changed(thread);
+    if(remember)notify();
   }
   async function remove(thread){
     if(remote(thread) && thread.persisted)await ctx.api(endpoint(thread),{method:'DELETE'});
     if(session){
-      session.removeItem(tabKey(thread.id));session.removeItem(draftKey(thread.id));session.removeItem(agentSelectionKey(ctx)+':queue:'+thread.id);
+      session.removeItem(tabKey(thread.id));session.removeItem(draftKey(thread.id));session.removeItem(progressKey(thread.id));session.removeItem(agentSelectionKey(ctx)+':queue:'+thread.id);
       session.setItem(indexKey,JSON.stringify(read(indexKey,[]).filter(item=>item.id!==thread.id)));
     }
     if(thread.id===selectedId)privateThreads.delete(key);
+    if(remember)notify();
   }
-  return {remove,updateThread,list,load,initial,append,patch,select,summarize,saveInput,remember};
+  return {remove,updateThread,list,load,initial,append,patch,select,summarize,saveInput,bufferProgress,remember};
 }
 
 export function summarizeMessages(previous,messages) {

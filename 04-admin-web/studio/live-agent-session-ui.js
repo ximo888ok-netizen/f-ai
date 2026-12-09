@@ -54,7 +54,8 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
     get disabled(){return permTrigger.disabled;},
     set disabled(v){permTrigger.disabled=Boolean(v);if(v && permPanel.matches(':popover-open'))permPanel.hidePopover();}
   };
-  view.querySelector('.composer-enhance').insertAdjacentHTML('afterend','<button class="smallbtn agent-undo" type="button" hidden>撤销强化</button>');
+  view.querySelector('.composer-enhance').insertAdjacentHTML('afterend',
+    '<button class="smallbtn agent-undo" type="button" aria-label="撤销强化" title="撤销强化" hidden>'+studioIcon('refresh')+'</button>');
   const before=view.querySelector('.agent-undo');
   let original,enhanced,recognition;
   function clearUndo(){original=enhanced=undefined;before.hidden=true;}
@@ -83,7 +84,7 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
   view.addEventListener('keydown',e=>{if(rec && e.ctrlKey && e.key.toLowerCase()==='d'){e.preventDefault();voice.click();}});
   const tools=view.querySelector('.agent-thread-tools');
   tools.insertAdjacentHTML('beforeend','<button type="button" class="plain" data-find>查找</button>'+
-    (assistant?'<a class="plain" href="#chat">普通对话</a>':'<a class="plain" href="#chat/assistant">工作区助理</a>'));
+    (assistant?'<a class="plain" href="#chat">普通对话</a>':''));
   view.querySelector('.agent-heading').insertAdjacentHTML('afterend','<section class="agent-find" aria-label="会话内查找" hidden>'+
     '<input type="search" aria-label="搜索本次会话" placeholder="搜索本次会话"><small role="status"></small>'+
     '<button class="plain" type="button" data-prev>上一条</button><button class="plain" type="button" data-next>下一条</button>'+
@@ -110,6 +111,22 @@ export function bindConversationUI(ctx,{view,input,log,status},prefs,assistant){
       mode.value=last?.mode ?? 'act';permission.value=last?.permission ?? 'confirm';},
     sync(active,locked){button.hidden=!active;voice.disabled=locked;mode.disabled=locked;permission.disabled=locked;before.hidden=original===undefined || input.value!==enhanced;},
   };
+}
+
+export function syncAssistantWelcome(log,empty) {
+  let welcome=log.querySelector('[data-assistant-empty]');
+  if(empty && !welcome){
+    welcome=document.createElement('div');
+    welcome.className='assistant-welcome';
+    welcome.dataset.assistantEmpty='true';
+    welcome.innerHTML='<div class="ai-orb-logo" aria-hidden="true"><svg class="mobius-svg-root" viewBox="0 0 120 120"><use href="#studio-orb-mark"/></svg></div>'+
+      '<strong class="assistant-welcome-title">你好，我是工作区助理</strong><p>可直接查看可用积分、最近任务或工作区商品，也可从右上角随时切回普通对话。</p>'+
+      '<div class="assistant-welcome-prompts">'+
+      '<button type="button" class="smallbtn" data-prompt="查看我的可用积分">查看可用积分</button>'+
+      '<button type="button" class="smallbtn" data-prompt="查看最近任务">查看最近任务</button>'+
+      '<button type="button" class="smallbtn" data-prompt="查看我的商品">查看我的商品</button></div>';
+    log.append(welcome);
+  }else if(!empty && welcome)welcome.remove();
 }
 
 export function addReplyTools(ctx,actions,message,callbacks){

@@ -4,7 +4,6 @@ import { imageTypes, mainImageCapabilityId, platforms, quickRecipes, sizePresets
 import { deliverImageJob, imageTaskPending, newImageJob, readImageJob, submitImageJob } from './image-generation/jobs.js';
 import { findImages, productMatches, recentDrafts, recentTasks, renderCover, saveDraft, taskStates,requireMemoryScope,scopedToolDefinitions } from './live-agent-tools.js';
 import { mediaChoiceTool } from './live-agent-media.js';
-import { allowedAgentTool, requireAgentWrite, refreshAgentPolicy } from './live-agent-policy.js';
 
 const text = (maxLength, minLength = 1) => ({ type: 'string', minLength, maxLength });
 const integer = (minimum, maximum, defaultValue) => ({
@@ -233,16 +232,31 @@ export const agentJobLabel = ({ state, error, width, height, picture }) => error
   succeeded: picture && width && height ? '已生成 · ' + width + ' × ' + height : '已生成',
 })[state] ?? '等待提交';
 
+const unknownImageOutcome = 'PROVIDER_OUTCOME_UNKNOWN';
+function retryImageJob(job) {
+  if (job.state === 'failed') return Boolean(job.taskId && job.errorCode !== unknownImageOutcome);
+  return !job.taskId && !['succeeded', 'cancelled'].includes(job.state);
+}
+
+export function canRetryAgentImages(card) {
+  return card.name === 'generate_image' && ['retry', 'completed'].includes(card.status) &&
+    Boolean(card.jobs?.some(retryImageJob));
+}
+
 function imageOutcome(card) {
   const pictures = card.jobs.flatMap(job => job.picture ? [job.picture] : []);
   const external = card.jobs.filter(job => job.external).length;
   const generated = pictures.length + external;
-  return readResult({ status: 'completed', generated: pictures.map(pictureData), external, requested: card.jobs.length }, {
-    text: generated ? '已生成 ' + generated + ' 张' + (pictures.length ? '：' + pictures.map(picture => picture.ref + ' ' + picture.name).join('、') : '') +
+  const unconfirmed = card.jobs.some(job => !job.taskId && retryImageJob(job));
+  const status = generated === card.jobs.length ? 'completed' : generated ? 'partial' : unconfirmed ? 'unconfirmed' : 'failed';
+  const outcome = readResult({ status, generated: pictures.map(pictureData), external, requested: card.jobs.length }, {
+    text: generated ? '已生成 ' + generated + ' / ' + card.jobs.length + ' 张' +
+      (pictures.length ? '：' + pictures.map(picture => picture.ref + ' ' + picture.name).join('、') : '') +
       (external ? '。外链图 ' + external + ' 张，可在卡片中查看。' : '')
-      : '未生成可预览的图片。请查看卡片中的任务状态。',
+      : unconfirmed ? '尚未核实图片任务。可重试原提交。' : '未生成可预览的图片。请查看卡片中的任务状态。',
     pictures,
   });
+  return { status: card.jobs.some(retryImageJob) ? 'retry' : status, outcome };
 }
 
 async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
@@ -252,16 +266,27 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
     const job = { ...prior };
     let task;
     try {
-      task = job.taskId ? await readImageJob(ctx, job.taskId) : await submitImageJob(ctx, job, card.references.map(picture => picture.id), 'chat');
+      if (job.taskId) task = await readImageJob(ctx, job.taskId);
+      else if (job.retryFrom) task = await ctx.api('/v1/tasks/' + path(job.retryFrom) + '/regenerate', {
+        method: 'POST', body: { idempotencyKey: job.requestId },
+      });
+      else task = await submitImageJob(ctx, job, card.references.map(picture => picture.id), 'chat');
     } catch (error) {
       if (ctx.active?.() === false) return;
       job.error = (job.taskId ? '暂时无法读取进度。' : '提交未确认。') + describeError(error);
+      if (job.retryFrom && error.code === unknownImageOutcome) {
+        job.taskId = job.retryFrom;
+        job.state = 'failed';
+        job.errorCode = error.code;
+        job.error = '原任务结果仍待核实。' + describeError(error);
+      }
     }
     if (task) {
       if (ctx.active?.() === false) return;
       job.taskId = task.id;
       job.state = task.state === 'succeeded' ? 'preparing' : task.state;
       delete job.error;
+      job.errorCode = task.errorCode ?? null;
       if (task.state === 'succeeded') {
         if (!prior.taskId) {
           const jobs = [...card.jobs];
@@ -288,18 +313,14 @@ async function advanceImageJobs(ctx, thread, card, { save, submit = false }) {
         job.error = '生成失败 · ' + describeError({ code: task.errorCode, message: task.errorCode });
       }
     }
-    if (job.taskId !== prior.taskId || job.state !== prior.state || job.error !== prior.error) {
+    if (job.taskId !== prior.taskId || job.state !== prior.state || job.error !== prior.error || job.errorCode !== prior.errorCode) {
       const jobs = [...card.jobs];
       jobs[index] = job;
       await save({ jobs });
     }
   }
   if (card.jobs.some(job => imageTaskPending(job.state) || job.state === 'preparing')) return;
-  if (card.jobs.some(job => !job.taskId)) {
-    await save({ status: 'retry' });
-    return;
-  }
-  await save({ status: 'completed', outcome: imageOutcome(card) });
+  await save(imageOutcome(card));
 }
 
 async function completeWrite(ctx, thread, card) {
@@ -336,9 +357,8 @@ async function saveWrite(ctx, thread, card, save) {
 
 export function createAgentTools(ctx, thread) {
   return {
-    definitions: scopedToolDefinitions(ctx,agentTools.filter(tool=>allowedAgentTool(ctx.chatPreferences,tool.name))),
+    definitions: scopedToolDefinitions(ctx,agentTools),
     async perform(call, operationId) {
-      if(!allowedAgentTool(ctx.chatPreferences,call.name))throw new Error('智能体设置已禁止这项工具操作。');
       const args = parseAgentTool(call);
       if (call.name === mediaChoiceTool.name) return { kind: 'choice', directions: args, model: '{"status":"awaiting_selection"}' };
       if (!writeNames.has(call.name)) return readTool(ctx, thread, call.name, args);
@@ -346,15 +366,17 @@ export function createAgentTools(ctx, thread) {
       return { kind: 'write', card, model: JSON.stringify({ status: 'awaiting_confirmation' }) };
     },
     async confirm(card, { save, prompt, modelId, title, target }) {
-      if (!['pending', 'retry'].includes(card.status)) return;
-      await requireAgentWrite(ctx);
-      if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       if (card.name === 'generate_image') {
-        const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId) : {};
-        await save({ status: 'running', ...initial });
+        const initial = card.status === 'pending' ? prepareImageJobs(card, prompt, modelId)
+          : canRetryAgentImages(card) ? { jobs: card.jobs.map(job => job.taskId && retryImageJob(job)
+            ? { ...newImageJob(job.recipe), retryFrom: job.taskId } : job) } : null;
+        if (!initial) return;
+        await save({ ...initial, status: 'running', outcome: null, reported: false });
         await advanceImageJobs(ctx, thread, card, { save, submit: true });
         return;
       }
+      if (!['pending', 'retry'].includes(card.status)) return;
+      if (card.name==='remember')requireMemoryScope(ctx,card.args.scope);
       const changes = { status: 'running', error: null };
       if(card.name==='remember')changes.memoryRequestId=card.id;
       if (card.name === 'create_listing_draft' && card.status === 'pending') {
@@ -368,7 +390,6 @@ export function createAgentTools(ctx, thread) {
     async archive(card,index,save) {
       const job=card.jobs?.[index];
       if(!job?.external || !job.taskId)return;
-      await requireAgentWrite(ctx);
       const jobs=card.jobs.map((item,i)=>i===index?{...item,state:'preparing'}:item);
       await save({jobs,status:'running',reported:false,outcome:null});
       await advanceImageJobs(ctx,thread,card,{save});
@@ -377,11 +398,6 @@ export function createAgentTools(ctx, thread) {
       if (card.name === 'generate_image' && card.status === 'running') await advanceImageJobs(ctx, thread, card, { save });
     },
     async resume(card, save) {
-      await refreshAgentPolicy(ctx);
-      if(ctx.chatPreferences.agentDecision==='read'){
-        await save({status:'retry',error:'安全中心已启用只读模式，请核对操作结果后再试。'});
-        return;
-      }
       if(card.status==='running' && card.name==='remember' && !card.memoryRequestId){
         await save({status:'failed',error:'这是升级前提交的记忆，请到记忆设置核对保存结果。'});return;
       }
@@ -389,7 +405,6 @@ export function createAgentTools(ctx, thread) {
     },
     async undo(card, save) {
       if (card.status !== 'completed' || !card.outcome?.undo) return;
-      await requireAgentWrite(ctx);
       try { await ctx.api('/v1/memory/' + path(card.outcome.undo.id), { method: 'DELETE' }); }
       catch (error) { if (error.code !== 'NOT_FOUND') throw error; }
       await save({ status: 'undone', outcome: readResult({ status: 'undone' }, { text: '已撤销这条记忆。' }), reported: false });

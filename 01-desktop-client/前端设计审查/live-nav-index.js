@@ -86,7 +86,7 @@ export async function loadWorkspaceSearch(ctx) {
     return href ? [{ label:model.name || model.model || model.id, keywords:[model.model, model.id].filter(Boolean), group:'工具', href }] : [];
   });
   const recent = tasks.status === 'fulfilled' ? [...new Set(tasks.value.items.map(task => task.capabilityId))] : [];
-  const settingsEntries = settings.status === 'fulfilled' && settings.value?.runtimeModelSettings
+  const settingsEntries = ctx.isSuperAdmin && settings.status === 'fulfilled' && settings.value?.runtimeModelSettings
     ? [pageEntry('#settings/models', '模型设置')] : [];
   return {
     entries:[...tools, ...guidanceEntries, ...modelEntries, ...settingsEntries],

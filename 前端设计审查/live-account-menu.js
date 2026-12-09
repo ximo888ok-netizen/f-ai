@@ -1,4 +1,5 @@
 import { bindSettingsDrawer } from './studio-menus.js';
+import { studioConfig } from './studio-session.js';
 import { describeError } from './studio-errors.js';
 import { shortcutEnabled } from './live-settings-shortcuts.js';
 import { h, item, list, notice } from './live-ui.js';
@@ -8,8 +9,10 @@ export function bindAccountMenu(onError) {
   const panel = document.querySelector('#account-menu');
   const name = panel.querySelector('[data-account-name]');
   const scope = panel.querySelector('[data-account-scope]');
+  const merchant = panel.querySelector('[data-merchant-entry]');
+  if (merchant) merchant.href = studioConfig().merchantUrl || '/merchant';
   const close = bindSettingsDrawer(panel);
-  const guest = document.querySelector('#guestSettings');
+  document.querySelector('#guestSettings')?.remove();
   const logout = panel.querySelector('[data-account-logout]');
   let current;
   scope.insertAdjacentHTML('afterend','<a href="#settings/profile">个人主页</a>');
@@ -79,9 +82,9 @@ export function bindAccountMenu(onError) {
     current = ctx;
     for(const details of panel.querySelectorAll('details')){details.open=false;details.querySelector('[role=status]')?.replaceChildren();}
     close();
-    guest.hidden = Boolean(ctx.account);
     for (const section of panel.querySelectorAll('[data-account-only]')) section.hidden = !ctx.account;
     panel.querySelector('[data-manager-tools]').hidden = !ctx.manager;
+    if (merchant) merchant.hidden = !(ctx.account && ctx.enterprise && ctx.manager);
     trigger.hidden = !ctx.account;
     trigger.dataset.initial = Array.from(ctx.account?.displayName ?? '')[0] ?? '';
     name.textContent = ctx.account?.displayName ?? '';

@@ -7,6 +7,11 @@ import { validateVideoOptions, videoInputModes } from './video-options.js';
 
 export { ProviderError };
 
+const gatewayMediaKinds = Object.freeze({
+  'image.main-image': 'image', 'video.compose': 'video', 'video.from-image': 'video', 'video.reference': 'video',
+});
+export const gatewayMediaKind = capabilityId => gatewayMediaKinds[capabilityId];
+
 export function createProviders({ url, token, capabilities = [] } = {}) {
   const providers = new Map([['local', {
     supports: capability => capability.id === 'copywriting.detect-terms',
@@ -28,7 +33,7 @@ export function createProviders({ url, token, capabilities = [] } = {}) {
       const data = await requestUpstream(endpoint, { headers: { authorization: 'Bearer ' + token, 'idempotency-key': task.id }, body: payload, repeatable: true });
       const result = data?.result;
       if (!result || typeof result !== 'object' || Array.isArray(result) || !Object.keys(result).length) throw new ProviderError('INVALID_PROVIDER_RESULT');
-      const kind = { 'image.main-image':'image', 'video.compose':'video', 'video.from-image':'video' }[payload.capabilityId];
+      const kind = gatewayMediaKind(payload.capabilityId);
       if (!kind) return result;
       if (result.type && result.type !== kind) throw new ProviderError('INVALID_PROVIDER_RESULT');
       if (kind === 'image' && result.dataBase64) return GeneratedFile.image(result.dataBase64, result.mediaType);

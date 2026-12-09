@@ -1,25 +1,22 @@
+import { uid } from './studio-crypto.js';
 import { confirmDialog } from './live-ui.js';
 import { describeError } from './studio-errors.js';
-import { mountAgentComposer, bindAgentControls } from './live-agent-controls.js';
+import { mountAgentComposer, bindAgentControls } from './live-agent-controls.js?v=chat-start-20261209';
 import { addReference,storedReference } from './live-agent-sources.js';
 import { referencedChat } from './live-agent-model.js';
 import { uploadMedia } from './live-files.js';
-import { taskFolder } from './live-project-folders.js';
-import { createAgentStore, newAgentThread } from './live-agent-store.js';
+import { createAgentStore, newAgentThread } from './live-agent-store.js?v=desk-layout-20261209';
 import { pendingShortcut } from './live-agent-dialogue.js';
 import { registerAgentImage } from './live-agent-actions.js';
-import { agentStepKey } from './live-agent-loop.js';
-import { executeAgentTurn, keepNearEnd } from './live-agent-execution.js';
+import { agentStepKey } from './live-agent-loop.js?v=agent-flow-20261209';
+import { executeAgentTurn, keepNearEnd } from './live-agent-execution.js?v=desk-layout-20261209';
 import { createAgentQueue } from './live-agent-queue.js';
-import { bindConversationUI } from './live-agent-session-ui.js';
-import { mountConversationDock } from './live-agent-conversation-dock.js';
-import { bindAgentHistory,prepareAgentThread } from './live-agent-history.js';
-import { agentMessage, createAgentCardRenderer,refreshAgentActions } from './live-agent-render.js';
-import { standby } from './live-agent-thinking.js';
+import { bindConversationUI, syncAssistantWelcome } from './live-agent-session-ui.js?v=chat-start-20261209';
+import { bindAgentHistory,prepareAgentThread } from './live-agent-history.js?v=chat-entry-20261209';
+import { agentCanResume, agentMessage, createAgentCardRenderer,refreshAgentActions } from './live-agent-render.js?v=agent-flow-20261209';
+import { standby } from './live-agent-thinking.js?v=agent-flow-20261209';
 import { mediaRequestKind } from './live-agent-media.js';
 import { readAgentFile } from './live-agent-file.js';
-import { refreshAgentPolicy } from './live-agent-policy.js';
-import { checkAgentFile, checkAgentText } from './agent-file-policy.js';
 import { callAgentMediaSkill } from './live-agent-media-picker.js';
 
 export async function agentHome(ctx) {
@@ -34,7 +31,6 @@ export async function agentHome(ctx) {
   const composer=mountAgentComposer(ctx,remember,assistant);
   const {view, log, form, input, send, stop, status, reset, historyPanel, syncControls}=composer;
   const ui=bindConversationUI(ctx,composer,preferences,assistant);
-  const dock=assistant?null:mountConversationDock(ctx,composer,()=>thread);
   const report=error=>{if(ctx.active())status.textContent=describeError(error);};
   const syncHistory=bindAgentHistory(ctx,view,{store,thread:()=>thread,entries:()=>entries,
     select:selectThread,refresh:refreshHistory,busy:()=>busy,remember,assistant,
@@ -48,11 +44,6 @@ export async function agentHome(ctx) {
     onUpload:upload,onText:attachFile,onImage:image=>addImage(image,'素材库'),onAdd:addReferenceEntry,onEnhance:enhance,onMediaSkill:callSkill,
     onRemove(index){thread.references.splice(index,1);sync();input.focus();},
   });
-  document.addEventListener('studio-preferences-saved',({detail})=>{
-    if(detail.accountId!==ctx.account.id || detail.workspaceId!==ctx.workspace.id)return;
-    Object.assign(preferences,detail.patch);
-    sync();refreshActions();
-  },{signal:ctx.signal});
 
   const mountCards = createAgentCardRenderer(ctx, {
     currentThread: () => thread, store, patchEntry, shown, renderMessage, refreshActions,
@@ -60,28 +51,10 @@ export async function agentHome(ctx) {
     reportError(error) { status.textContent = describeError(error); },
   });
 
-  function syncAssistantWelcome() {
-    if(!assistant)return;
-    const empty=thread.messages.length===0 && !running;
-    let welcome=log.querySelector('[data-assistant-empty]');
-    if(empty && !welcome){
-      welcome=document.createElement('div');
-      welcome.className='assistant-welcome';
-      welcome.dataset.assistantEmpty='true';
-      welcome.innerHTML='<div class="ai-orb-logo" aria-hidden="true"><svg class="mobius-svg-root" viewBox="0 0 120 120"><use href="#studio-orb-mark"/></svg></div>'+
-        '<strong class="assistant-welcome-title">你好，我是工作区助理</strong><p>可直接查看可用积分、最近任务或工作区商品，也可从右上角随时切回普通对话。</p>'+
-        '<div class="assistant-welcome-prompts">'+
-        '<button type="button" class="smallbtn" data-prompt="查看我的可用积分">查看可用积分</button>'+
-        '<button type="button" class="smallbtn" data-prompt="查看最近任务">查看最近任务</button>'+
-        '<button type="button" class="smallbtn" data-prompt="查看我的商品">查看我的商品</button></div>';
-      log.append(welcome);
-    }else if(!empty && welcome)welcome.remove();
-  }
-
   function sync() {
     syncControls(thread,entries,busy,running,controls);
-    syncAssistantWelcome();
-    ui.sync(Boolean(thread.messages.length),busy && !running);dock?.sync(Boolean(thread.messages.length));syncHistory();
+    if(assistant)syncAssistantWelcome(log,thread.messages.length===0 && !running);
+    ui.sync(Boolean(thread.messages.length),busy && !running);syncHistory();
   }
   function stopTurn(){running?.controller.abort(new DOMException('Stopped','AbortError'));sync();}
   function editQueued(item){
@@ -92,6 +65,7 @@ export async function agentHome(ctx) {
   }
 
   async function refreshHistory() {
+    if(!historyPanel){sync();return;}
     const token=++historyEpoch;
     const next=await store.list();
     if(!ctx.active() || historyEpoch!==token)return;
@@ -99,7 +73,6 @@ export async function agentHome(ctx) {
     historyPanel.replaceChildren(new Option('最近对话',''),
       ...entries.filter(item=>!item.archived).map(item=>new Option(item.title || '未命名对话',item.id)));
     sync();
-    document.dispatchEvent(new CustomEvent('studio-conversations-changed',{detail:{entries,activeId:thread.id,assistant}}));
   }
 
   function patchEntry(target,message,update) {
@@ -132,18 +105,12 @@ export async function agentHome(ctx) {
 
   function refreshActions(){refreshAgentActions(thread,shown,{idleOrb,running,busy,preferences});}
   function loadThread() {
-    const selected=thread;
-    ctx.taskInputFolder=null;
-    taskFolder(ctx,Date.parse(selected.createdAt)).then(folder=>{
-      if(ctx.active() && thread===selected)ctx.taskInputFolder=folder;
-    }).catch(report);
     for(const entry of shown.values())entry.thinking?.destroy();
     shown.clear();log.replaceChildren();
     input.value=thread.input ?? '';
-    controls.reset();ui.reset(thread);dock?.reset();queue.open();
+    controls.reset();ui.reset(thread);queue.open();
     for(const message of thread.messages)renderMessage(thread,message);
     refreshActions();sync();log.scrollTop=log.scrollHeight;
-    document.dispatchEvent(new CustomEvent('studio-active-conversation',{detail:{activeId:thread.id,assistant}}));
     if(thread.messages.findLast(m=>m.role==='assistant')?.content.status==='complete')queueMicrotask(()=>void queue.drain());
   }
 
@@ -165,7 +132,6 @@ export async function agentHome(ctx) {
     if(busy)return;
     busy=true;status.textContent='正在读取引用文件…';sync();
     try {
-      await refreshAgentPolicy(ctx);
       const ref=await readAgentFile(ctx,file);
       if(ctx.active())addReferenceEntry(ref);
     } catch(error){if(ctx.active())status.textContent=describeError(error);}
@@ -177,19 +143,10 @@ export async function agentHome(ctx) {
     if(!/\.(png|jpe?g)$/i.test(file.name)){status.textContent='请选择 PNG 或 JPEG 图片。';return;}
     busy=true;status.textContent='正在上传参考图片…';sync();
     try {
-      await refreshAgentPolicy(ctx);
-      checkAgentFile(ctx.chatPreferences,file.name);
       const data=new FormData();
       data.set('file',file);data.set('source','本地上传');data.set('purpose','对话参考图');
       const image=await uploadMedia(ctx,data);
-      let backup='';
-      if(ctx.chatPreferences.agentAutoBackup && ctx.chatPreferences.agentDecision!=='read'){
-        try{
-          await ctx.api('/v1/cloud-assets/'+encodeURIComponent(image.id),{method:'PUT',body:{confirmed:true,agentBackup:true}});
-          backup='已备份到工作区网盘。';
-        }catch(error){backup='网盘备份未完成：'+describeError(error);}
-      }
-      if(ctx.active()){addImage(image,'用户上传');status.textContent='参考图已加入对话。'+backup;
+      if(ctx.active()){addImage(image,'用户上传');status.textContent='参考图已加入对话。';
         if(pendingShortcut(thread)){busy=false;await submit('使用已上传的主图');}
       }
     } catch(error){if(ctx.active())status.textContent=describeError(error);}
@@ -199,17 +156,15 @@ export async function agentHome(ctx) {
   async function enhance(modelId) {
     const draft=input.value;
     if(busy || !draft.trim() || modelId===undefined)return;
-    busy=true;sync();status.textContent='正在强化提示词…';
+    busy=true;controls.enhancing(true);sync();status.textContent='';
     try {
-      await refreshAgentPolicy(ctx);
       const temporary={references:thread.references.filter(ref=>ref.kind!=='image')};
       const edited=await referencedChat(ctx,temporary,modelId,{draft});
       if(ctx.active() && draft===input.value) {
         input.value=edited;ui.undo(draft,edited);store.saveInput(thread,edited);
-        status.textContent='提示词已强化，可以继续编辑。';
       }
     } catch(error){if(ctx.active())status.textContent='强化未完成。'+describeError(error);}
-    finally {if(ctx.active()){busy=false;sync();input.focus();}}
+    finally {controls.enhancing(false);if(ctx.active()){busy=false;sync();input.focus();}}
   }
 
   const execute=(target,user,entry,resume)=>executeAgentTurn(ctx,{
@@ -219,7 +174,7 @@ export async function agentHome(ctx) {
   },target,user,entry,resume);
 
   async function recover(entry) {
-    if(busy || !(entry.content.turnId || entry.content.taskId))return;
+    if(busy || !agentCanResume(entry.content))return;
     const target=thread;
     const user=target.messages.find(message=>message.requestId===entry.content.replyTo) ??
       target.messages.findLast(message=>message.role==='user' && message.sequence<entry.sequence);
@@ -231,7 +186,7 @@ export async function agentHome(ctx) {
 
   async function submit(raw,plan=false) {
     const text=raw.trim();if(!text || (busy && !running))return;
-    const item={id:crypto.randomUUID(),text,mode:ui.mode.value,permission:ui.permission.value,
+    const item={id:uid(),text,mode:ui.mode.value,permission:ui.permission.value,
       refs:[...thread.references],model:controls.selection().selectedModel};
     if(running){
       queue.add(item,preferences.chatSendBehavior==='interrupt');input.value='';store.saveInput(thread,'');sync();return;
@@ -245,12 +200,6 @@ export async function agentHome(ctx) {
     ctx.preserveInput?.(input,input.value || value);
     busy=true;status.textContent='';sync();
     try {
-      await refreshAgentPolicy(ctx);
-      if(preferences.agentDecision==='read')item.permission='read';
-      for(const ref of item.refs){
-        if(['text','image','document','resource'].includes(ref.kind))checkAgentFile(preferences,ref.picture?.name ?? ref.name);
-        if(ref.kind==='text')checkAgentText(preferences,ref.content);
-      }
       const prior=target.messages.findLast(m=>m.role==='assistant' && m.content.shortcut?.selected);
       if(item.mode==='act' && item.permission!=='read' && prior && ['更换主图','选择主图','取消','使用已上传的主图','新建商品草稿','做方形主图'].includes(value) && prior.content.cards?.some(c=>c.status==='pending')){
         await patchEntry(target,prior,content=>({...content,cards:content.cards.map(c=>c.status==='pending'?{...c,status:'cancelled'}:c)}));
@@ -292,7 +241,7 @@ export async function agentHome(ctx) {
         if((content.cards ?? []).some(card=>card.status!=='pending')) {
           throw new Error('这条回复有已处理的确认操作，请另发一条消息。');
         }
-        return {text:'',status:'running',replyTo:user.requestId,turnId:crypto.randomUUID(),
+        return {text:'',status:'running',replyTo:user.requestId,turnId:uid(),
           mediaKind:mediaRequestKind(user.content.text),model:controls.selection().selectedModel};
       });
       const refs=sources.get(user.requestId) ?? user.content.refs;
@@ -316,12 +265,10 @@ export async function agentHome(ctx) {
   });
   reset.addEventListener('click',()=>{
     if(busy)return;
+    if(!assistant){ctx.go('chat/new');return;}
     thread=store.select(newAgentThread());status.textContent='';loadThread();input.focus();
   });
-  historyPanel.addEventListener('change',()=>void selectThread(historyPanel.value));
-  document.addEventListener('studio-select-conversation',event=>{
-    if(!assistant && event.detail?.id && ctx.active())void selectThread(event.detail.id);
-  },{signal:ctx.signal});
+  historyPanel?.addEventListener('change',()=>void selectThread(historyPanel.value));
   async function selectThread(choice){
     if(!choice || busy)return;
     busy=true;sync();
@@ -336,19 +283,8 @@ export async function agentHome(ctx) {
     finally{if(ctx.active()){busy=false;sync();refreshActions();}}
   }
   loadThread();
-  const pendingPrompt = (() => { try { const v = sessionStorage.getItem('fai:pending-prompt'); sessionStorage.removeItem('fai:pending-prompt'); return v || ''; } catch { return ''; } })();
-  if (pendingPrompt) {
-    input.value = pendingPrompt;
-    store.saveInput(thread, input.value);
-    sync();
-    input.focus();
-  }
-  async function callSkill(kind,preferred){
+  function callSkill(kind,preferred){
     if(busy || !ctx.active())return;
-    try{
-      await refreshAgentPolicy(ctx);
-      if(ctx.chatPreferences.agentDecision==='read' || ui.permission.value==='read')throw new Error('只读模式下无法调用制作技能。');
-    }catch(error){report(error);return;}
     const target=thread;
     return callAgentMediaSkill(ctx,view,target,kind,preferred,{store,shown,renderMessage,sync,refreshHistory,status,
       active:()=>ctx.active() && target===thread});
