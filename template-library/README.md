@@ -9,7 +9,14 @@
 - `03_电商项目文档/`：电商视觉/运营调研报告、UI 指标表、热销表、技能包及竞品截图。
 - `模板库_生成台/`：精简后的 `recipes.json` 与原型预览页 `index.html`。
 - `index.html`：目录总览入口。
+- `restore-media.sh`：一键从 GitHub Release（`template-library-v1`）还原全部约 `3.3 GB` 图片与视频素材的脚本。
 
-## Git 版本策略说明
+## 完整媒体文件还原方式
 
-由于 `01_图片模板/*/images/`、`02_视频模板/*/images/` 与 `02_视频模板/*/videos/` 合计约 **3.3 GB**（近 1 万个媒体二进制文件），已在仓库根目录 `.gitignore` 中忽略；所有结构化配方（`templates.json` / `templates.csv` / `recipes.json`）、分镜时间轴、原型页与调研文档均已纳入 Git 跟踪。
+所有结构化配方（`templates.json` / `templates.csv` / `recipes.json`）、分镜时间轴、原型页与调研文档均直接存储在 Git 分支中；`images/` 与 `videos/` 大体积媒体文件（约 `3.3 GB`，分 5 个包 + `SHA256SUMS.txt`）已完整上传至本仓库 GitHub Release **`template-library-v1`**。
+
+新克隆仓库后如需还原完整本地图片与视频，直接运行：
+
+```bash
+bash template-library/restore-media.sh
+```
