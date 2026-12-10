@@ -8,3 +8,8 @@ node_modules/
 /dist-separated/
 /.codex-attachments/
 /.workbuddy/
+
+# Categorized e-commerce template library media binaries (kept locally or hosted externally; JSON/CSV/docs are tracked)
+/template-library/01_图片模板/*/images/
+/template-library/02_视频模板/*/images/
+/template-library/02_视频模板/*/videos/

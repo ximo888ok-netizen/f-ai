@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>模板生成台</title>
+<style>
+:root{--bg:#0d1015;--card:#151a24;--line:#212838;--tx:#e7e9ee;--dim:#8b95a8;--acc:#4b7cff;--ok:#3ecf8e}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--tx);padding-bottom:80px}
+header{position:sticky;top:0;z-index:20;background:#111621ee;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 12px}
+h1{font-size:15px;margin:0 0 8px;font-weight:600}
+h1 small{color:var(--dim);font-weight:400;font-size:12px;margin-left:6px}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button,select,input,textarea{font:inherit;color:var(--tx);background:#0d1118;border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{cursor:pointer;background:#1a2030}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+input{flex:1;min-width:120px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;padding:10px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+.c img{width:100%;aspect-ratio:.78;object-fit:cover;display:block;background:#0b0e14}
+.c .b{padding:6px 7px}
+.c .t{font-size:11.5px;line-height:1.3;height:2.6em;overflow:hidden}
+.c .m{font-size:10px;color:var(--dim);margin-top:3px;display:flex;gap:4px;flex-wrap:wrap}
+.pill{background:#23304a;color:#9db6e8;border-radius:4px;padding:0 4px}
+.pill.v{background:#2b3f2c;color:#9fd6a2}
+#more{display:block;margin:6px auto 20px}
+/* 编辑面板 */
+.sheet{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;overflow-y:auto;padding:0 0 100px}
+.sheet.on{display:block}
+.sh-head{position:sticky;top:0;background:#111621f2;backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 12px;display:flex;gap:8px;align-items:center}
+.sh-head .ttl{flex:1;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrap{padding:12px}
+.ref{width:100%;border-radius:10px;border:1px solid var(--line);display:block;background:#0b0e14}
+.lbl{font-size:11.5px;color:var(--dim);margin:14px 0 6px;display:flex;justify-content:space-between}
+textarea{width:100%;min-height:92px;resize:vertical;line-height:1.5}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border-radius:20px;padding:5px 11px;font-size:12px;background:#1a2030;border:1px solid var(--line)}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.sw{width:30px;height:30px;border-radius:8px;border:2px solid #2a3242;cursor:pointer}
+.slot{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.slot span{font-size:12px;color:var(--dim);min-width:52px}
+.slot input{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+pre{margin:0;font-size:11px;line-height:1.5;white-space:pre-wrap;word-break:break-all;color:#c9d4e6;max-height:210px;overflow:auto}
+.foot{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;gap:8px;padding:10px 12px;background:#111621f5;border-top:1px solid var(--line)}
+.foot button{flex:1;padding:12px}
+.foot .go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.hint{font-size:11.5px;color:var(--dim);margin-top:8px;line-height:1.6}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#1f2b45;color:#dbe6ff;padding:9px 14px;border-radius:10px;font-size:12.5px;opacity:0;transition:.25s;pointer-events:none;z-index:60}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>模板生成台 <small id="cnt"></small></h1>
+  <div class="bar">
+    <button class="on" data-k="all">全部</button>
+    <button data-k="img">图片</button>
+    <button data-k="vid">视频</button>
+    <input id="q" placeholder="搜标题 / 品类 / 场景，如 美妆 海报">
+  </div>
+</header>
+<div class="grid" id="grid"></div>
+<button id="more">加载更多</button>
+
+<div class="sheet" id="sheet">
+  <div class="sh-head">
+    <button id="close">←</button>
+    <div class="ttl" id="sttl"></div>
+    <button id="fav">☆</button>
+  </div>
+  <div class="wrap">
+    <img class="ref" id="sref" alt="">
+    <div class="lbl"><span>模板参数</span><span id="smeta"></span></div>
+    <div class="row" id="spal"></div>
+
+    <div class="lbl"><span>填槽位（留空＝不让模型编，用模板默认）</span><span id="sslot"></span></div>
+    <div id="slots"></div>
+
+    <div class="lbl"><span>提示词（可直接改）</span><span>点槽位会插到末尾</span></div>
+    <textarea id="prompt"></textarea>
+
+    <div class="lbl"><span>比例</span><span id="sratioOri"></span></div>
+    <div class="row" id="ratios"></div>
+
+    <div class="lbl"><span>模型</span><span>按用途自动推荐，可改</span></div>
+    <div class="row" id="models"></div>
+
+    <div class="lbl"><span>负向提示词</span><span>折叠</span></div>
+    <textarea id="neg" style="min-height:56px"></textarea>
+
+    <div class="card">
+      <div class="lbl" style="margin:0 0 6px"><span>生成任务卡（复制发我即可执行）</span><span id="copystate"></span></div>
+      <pre id="job"></pre>
+    </div>
+    <div class="hint" id="hint"></div>
+  </div>
+  <div class="foot">
+    <button id="copy">复制任务卡</button>
+    <button class="go" id="go">生成</button>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const MODELS = [
+  {id:'ark_image', name:'Seedream 5.0 Pro', tag:'中文文案/海报最强'},
+  {id:'aliyun_image', name:'万相 2.7', tag:'风格化/国潮'},
+  {id:'hunyuan_image', name:'Hunyuan Alpha', tag:'出图快'},
+];
+let ALL=[], view=[], k='all', q='', page=0, PS=60, cur=null;
+const $=s=>document.querySelector(s);
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1400)};
+
+fetch('recipes.json').then(r=>r.json()).then(d=>{
+  ALL=d; $('#cnt').textContent=d.length.toLocaleString()+' 个模板';
+  apply();
+}).catch(e=>{ $('#cnt').textContent='recipes.json 加载失败，请走 http://127.0.0.1:8899/ 打开'; });
+
+function apply(){
+  const qq=q.trim().toLowerCase();
+  view=ALL.filter(r=>{
+    if(k==='img' && r.类型!=='图片' && r.类型!=='PPT 页面') return false;
+    if(k==='vid' && r.类型!=='视频素材') return false;
+    if(!qq) return true;
+    return (r.标题+' '+r.品类+' '+r.场景+' '+r.主题).toLowerCase().includes(qq);
+  });
+  page=0; $('#grid').innerHTML=''; render();
+}
+function render(){
+  const slice=view.slice(page*PS,(page+1)*PS);
+  const html=slice.map((r,i)=>{
+    const idx=page*PS+i;
+    return `<div class="c" data-i="${idx}">
+      <img loading="lazy" src="../${r.参考图||''}" alt="">
+      <div class="b"><div class="t">${esc(r.标题)||'(无标题)'}</div>
+      <div class="m"><span class="pill">${r.比例||''}</span>${r.类型==='视频素材'?'<span class="pill v">视频</span>':''}<span class="pill">${r.场景}</span></div></div></div>`;
+  }).join('');
+  $('#grid').insertAdjacentHTML('beforeend',html);
+  $('#more').style.display = (page+1)*PS<view.length ? 'block':'none';
+  $('#cnt').textContent = view.length.toLocaleString()+' / '+ALL.length.toLocaleString();
+}
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+$('#grid').onclick=e=>{const c=e.target.closest('.c'); if(c) open(+c.dataset.i)};
+$('#more').onclick=()=>{page++;render()};
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-k]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); k=b.dataset.k; apply();});
+$('#q').oninput=e=>{q=e.target.value; clearTimeout(window._t); window._t=setTimeout(apply,220)};
+$('#close').onclick=()=>{$('#sheet').classList.remove('on')};
+
+function open(i){
+  const r=view[i]; cur=r;
+  $('#sttl').textContent=r.标题||r.uid;
+  $('#sref').src='../'+(r.参考图||'');
+  $('#smeta').textContent=[r.尺寸,r.比例,r.场景,r.分镜].filter(Boolean).join(' · ');
+  // 色板
+  const pal=(r.色板||'').split(' ').filter(Boolean);
+  $('#spal').innerHTML=pal.map(c=>`<div class="sw" style="background:${c}" data-c="${c}" title="${c}"></div>`).join('')+
+    `<button id="addpal" style="font-size:11px">+ 加色</button>`;
+  // 槽位
+  const slots=(r.槽位||'').split(' ').filter(Boolean);
+  $('#sslot').textContent=slots.length+' 个';
+  $('#slots').innerHTML=slots.map(s=>`<div class="slot"><span>${s}</span><input data-s="${s}" placeholder="${s==='主体'?'如：白色磨砂保温杯 / 手拿面霜的女生':s==='主标题文案'?'如：双11 全场5折':'可留空'}"></div>`).join('');
+  $('#prompt').value=r.提示词;
+  $('#neg').value=r.负向提示词;
+  // 比例
+  $('#sratioOri').textContent='原图 '+(r.比例||'—');
+  $('#ratios').innerHTML=['1:1','3:4','9:16','16:9','原比例'].map((x,i)=>
+    `<button class="chip ${i===4?'on':''}" data-r="${x}">${x}</button>`).join('');
+  // 模型
+  $('#models').innerHTML=MODELS.map(m=>{
+    const on=(r.推荐模型||'').includes(m.id)?'on':'';
+    return `<button class="chip ${on}" data-m="${m.id}">${m.name}<span style="color:#8b95a8"> · ${m.tag}</span></button>`}).join('');
+  bindSheet();
+  buildJob();
+  $('#sheet').classList.add('on');
+  $('#sheet').scrollTop=0;
+}
+
+function bindSheet(){
+  $('#spal').onclick=e=>{
+    const sw=e.target.closest('.sw');
+    if(sw){ const c=prompt('改成什么色？（hex，如 #f0e6d2）',sw.dataset.c); if(c&&/^#?[0-9a-f]{3,8}$/i.test(c.replace('#','')))
+      { const hx=c.startsWith('#')?c:'#'+c; $('#prompt').value=$('#prompt').value.replace(sw.dataset.c,hx); sw.style.background=hx; sw.dataset.c=hx; buildJob(); } }
+  };
+  $('#ratios').onclick=e=>{const b=e.target.closest('[data-r]'); if(!b)return;
+    document.querySelectorAll('#ratios .chip').forEach(x=>x.classList.remove('on')); b.classList.add('on'); buildJob();};
+  $('#models').onclick=e=>{const b=e.target.closest('[data-m]'); if(!b)return;
+    document.querySelectorAll('#models .chip').forEach(x=>x.classList.remove('on')); b.classList.add('on'); buildJob();};
+  $('#slots').oninput=()=>buildJob();
+  $('#prompt').oninput=()=>buildJob();
+  $('#neg').oninput=()=>buildJob();
+  $('#copy').onclick=async()=>{try{await navigator.clipboard.writeText($('#job').textContent);toast('已复制，发给我就能出图')}catch(e){toast('长按上面的任务卡手动复制')}};
+  $('#go').onclick=async()=>{await $('#copy').onclick();toast('任务卡已复制 → 粘贴发我');};
+  $('#fav').onclick=()=>{
+    const l=JSON.parse(localStorage.getItem('fav')||'[]');
+    const i=l.indexOf(cur.uid); i<0?l.push(cur.uid):l.splice(i,1);
+    localStorage.setItem('fav',JSON.stringify(l));
+    $('#fav').textContent=i<0?'★':'☆'; toast(i<0?'已收藏':'已取消');
+  };
+}
+
+function val(){
+  const slots=[...document.querySelectorAll('#slots input')];
+  const o={}; slots.forEach(i=>{ if(i.value.trim()) o[i.dataset.s]=i.value.trim(); });
+  const ratio=(document.querySelector('#ratios .chip.on')||{}).dataset?.r||'原比例';
+  const model=(document.querySelector('#models .chip.on')||{}).dataset?.m||'ark_image';
+  let p=$('#prompt').value.trim();
+  // 槽位有值就替换占位符
+  Object.entries(o).forEach(([k,v])=>{ p=p.replaceAll('{'+k+'}',v); });
+  p=p.replace(/\{[^}]+\}/g,'');
+  const neg=$('#neg').value.trim();
+  const R={ '1:1':'1:1','3:4':'3:4','9:16':'9:16','16:9':'16:9','原比例':(cur.比例&&Math.abs(+cur.比例-1)<0.12?'1:1':(cur.比例&&+cur.比例<1?'3:4':'16:9')) }[ratio];
+  return {uid:cur.uid, model, ratio:R, prompt:p, neg, slots:o};
+}
+function buildJob(){
+  const v=val();
+  const card=`〔生成图像 ${v.ratio} 1〕\n${v.prompt}\n负向：${v.neg}\n模型：${v.model}　模板：${v.uid}`;
+  $('#job').textContent=card;
+  $('#hint').innerHTML=`当前环境可用模型：Seedream 5.0 Pro / 万相 2.7 / Hunyuan Alpha（图像）。视频模板走「首帧图 + 分镜表」两段式，视频模型槽位待接入。`;
+}
+</script>
+</body>
+</html>
