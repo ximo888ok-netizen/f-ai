@@ -41,6 +41,20 @@ const workbenchPage = 'ai.html';
 const merchantPage = '商家管理后台.html';
 const platformPage = 'platform.html';
 types.set('platform.css', 'text/css; charset=utf-8');
+// Serve only the named UI modules used by this build.
+for (const file of [
+  'agent-file-policy.js','capability-workbenches.js','live-agent-companions.js','live-agent-conversation-dock.js',
+  'live-agent-export.js','live-agent-panel-browser.js','live-agent-panel-project.js','live-agent-panel-terminal.js',
+  'live-agent-panel.js','live-agent-policy.js','live-agent-search.js','live-desktop-notifications.js',
+  'live-inbox-modal.js','live-inspirations-data.js','live-inspirations.js','live-menubar.js',
+  'live-more-tools-meta.js','live-more-tools.js','live-project-menu.js','live-rail-conversations.js',
+  'live-rail-menu.js','live-settings-account.js','live-settings-controls.js','live-settings-general.js',
+  'live-settings-memory.js','live-settings-modal.js','live-settings-runtime.js','live-sidebar-resize.js',
+  'mobile-companion.js','studio-general-device.js','studio-local-memory.js',
+]) types.set(file,'text/javascript; charset=utf-8');
+for (const file of ['industry-forms.js','industry-generation.js','industry-pack-editor.js','industry-workbench.js']) {
+  types.set(file,'text/javascript; charset=utf-8');
+}
 for (const script of ['platform-console.js','platform-views.js','platform-customers.js','platform-activity.js','platform-accounts.js']) {
   types.set(script, 'text/javascript; charset=utf-8');
 }

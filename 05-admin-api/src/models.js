@@ -238,7 +238,7 @@ export function defaultKindForTask(capability) {
   return capability.id === 'model.chat' || capability.pluginId === 'copywriting' ? 'text' : null;
 }
 
-async function visibleModelChoices(db, providers, context) {
+export async function visibleModelChoices(db, providers, context, targetCapability) {
     const [available, settings] = await Promise.all([
       modelProviders(db, context.workspaceId, providers, { accountId: context.accountId }), memberFeatureSettings(db, context),
     ]);
@@ -251,7 +251,7 @@ async function visibleModelChoices(db, providers, context) {
         return capability && featureAllowed(settings.get(capability.pluginId), id);
       });
       if (capabilities.length) {
-        const defaultCap = catalog.get(capabilities[0]);
+        const defaultCap = catalog.get(capabilities.includes(targetCapability) ? targetCapability : capabilities[0]);
         const creditCost = Number.isInteger(info.creditCost) ? info.creditCost : (defaultCap?.cost ?? null);
         const displayName = info.name || info.model;
         items.push({

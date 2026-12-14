@@ -31,7 +31,7 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
   if (id==='new') return productVideoPage(ctx,undefined,{navigation,fresh:true});
   if (!id) {
     const [entries,products]=await Promise.all([ctx.all(root),ctx.all(productBoards).catch(error=>{
-      if(error.status===403 || ['PLUGIN_DISABLED','FEATURE_NOT_AVAILABLE'].includes(error.code))return null;
+      if([403,404,501].includes(error.status) || ['PLUGIN_DISABLED','FEATURE_NOT_AVAILABLE'].includes(error.code))return null;
       throw error;
     })]);
     const local=localProductDrafts(ctx);
@@ -53,17 +53,21 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
   const audio=fileList.filter(file=>file.mediaType==='audio/mpeg');
   const {ratio,template,shots,audioAssetId}=entry.configuration;
   const target=root+'/'+path(entry.id);
+  let industry;
+  try {industry=await (await import('./industry-generation.js')).setupBoardIndustry(ctx,entry,images);}
+  catch(error){if(![404,501].includes(error.status))throw error;}
+  if(!ctx.active())return;
   const editor=images.length?form('storyboard-save',
     field('分镜名称',input('title','required maxlength="120" value="'+h(entry.title)+'"')) +
     field('画幅',select('ratio',mediaRatios,ratio)) +
-    field('模板',select('template',templates,template)) +
+    (industry?.html ?? field('模板',select('template',templates,template))) +
     assetField('背景音轨','audioAssetId',audio,audioAssetId) +
     '<div class="live-fields" data-edit-rows>'+shots.map(shot=>shotFields(images,shot)).join('')+'</div>' +
     '<button type="button" class="plain" data-row-command="add">添加镜头</button>','保存分镜') :
     notice('请先上传 PNG 或 JPEG 图片。');
   const saved=entry.revision?panel('已保存版本',
     notice('版本 '+entry.revision+' · '+date(entry.updatedAt)) +
-    action('查看提示词','storyboard-prompts')+
+    (entry.traceId?link('查看生成依据','industry/trace/'+path(entry.traceId)):'')+action('查看提示词','storyboard-prompts')+
     (status.available?action('合成并下载 MP4','storyboard-export'):notice('当前部署未启用视频合成。')) +
     action('删除分镜','storyboard-delete')+'<div data-story-prompts aria-live="polite"></div>'):'';
   ctx.html(title(entry.title || '新建视频分镜') + navigation +
@@ -71,6 +75,7 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
     grid(panel('分镜编辑',editor),saved));
   if (!ctx.active()) return;
   const formNode=document.querySelector('[data-form=storyboard-save]');
+  industry?.bind(formNode);
   if (formNode) editRows(formNode,()=>shotFields(images),12,{update:(row,index)=>{
     row.querySelector('legend').textContent='镜头 '+(index+1);
   }});
@@ -78,7 +83,7 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
     const shots=[...node.querySelectorAll('[data-edit-row]')].map(readShot);
     const updated=await ctx.api(target,{method:'PUT',body:{
       revision:entry.revision,title:data.get('title').trim(),ratio:data.get('ratio'),template:data.get('template'),
-      audioAssetId:data.get('audioAssetId') || null,shots,
+      audioAssetId:data.get('audioAssetId') || null,shots, ...(industry?.read(data)??{}),
     }});
     toast('分镜已保存');
     ctx.go(route+'/'+updated.id);
@@ -86,7 +91,7 @@ export async function storyboards(ctx,id,navigation,deskRoute) {
   ctx.click('storyboard-prompts',async ()=>{
     const response=await ctx.api(target+'/prompts');
     if (ctx.active()) document.querySelector('[data-story-prompts]').innerHTML=list(response.items,
-      shot=>item('镜头 '+(shot.position+1),shot.durationMs/1000+' 秒',result(shot.prompt)));
+      shot=>item('镜头 '+(shot.position+1),shot.durationMs/1000+' 秒',result(shot.composedPrompt??shot.prompt)));
   });
   ctx.click('storyboard-export',async ()=>{
     toast('正在合成已保存的分镜');

@@ -10,8 +10,9 @@ const nameSchema = object({name:text(100)});
 const conflict = message => new ApiError(409,'KNOWLEDGE_CATEGORY_CONFLICT',message);
 
 export async function lockKnowledgeBase(db, workspace, base) {
-  const item = await row(db,'SELECT id FROM knowledge_bases WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspace,base]);
+  const item = await row(db,'SELECT id,review_required FROM knowledge_bases WHERE workspace_id=$1 AND id=$2 FOR UPDATE',[workspace,base]);
   if (!item) throw notFound('Knowledge base');
+  return item;
 }
 
 export async function ensureKnowledgeCategory(db, workspace, base, name) {
@@ -68,7 +69,8 @@ export function registerKnowledgeCategories(app, db, accessibleBase) {
           throw conflict('A category with that name already exists in this base');
         }
         await tx.query('UPDATE knowledge_categories SET name=$4 WHERE workspace_id=$1 AND base_id=$2 AND id=$3',[...key,name]);
-        await tx.query('UPDATE documents SET category=$4 WHERE workspace_id=$1 AND base_id=$2 AND category=$3',[...categoryKey,name]);
+        await tx.query('INSERT INTO knowledge_versions(workspace_id,document_id,revision,snapshot) SELECT workspace_id,id,revision,to_jsonb(d) FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND category=$3',categoryKey);
+        await tx.query('UPDATE documents SET category=$4,revision=revision+1,updated_at=now() WHERE workspace_id=$1 AND base_id=$2 AND category=$3',[...categoryKey,name]);
         return {id:current.id,name};
       });
       if (patch) return value;

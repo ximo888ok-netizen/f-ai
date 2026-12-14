@@ -331,5 +331,8 @@ export function startWorker(dependencies, logger) {
   const stopSms = !dependencies.tasksOnly && dependencies.sms
     ? pollDatabase(dependencies, logger, db => dispatchSms({...dependencies,db}), 1000)
     : undefined;
-  return async () => { await Promise.all([stopTasks(),stopVoice?.(),stopSms?.()]); };
+  const stopTraceRetention = !dependencies.tasksOnly
+    ? pollDatabase(dependencies, logger, db => db.query("DELETE FROM generation_knowledge_traces WHERE created_at < now() - interval '180 days'"), 86400000)
+    : undefined;
+  return async () => { await Promise.all([stopTasks(),stopVoice?.(),stopSms?.(),stopTraceRetention?.()]); };
 }

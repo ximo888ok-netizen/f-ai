@@ -1,0 +1,25 @@
+[Unit]
+Description=F-AI encrypted knowledge snapshot and archive check
+After=postgresql.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /usr/local/sbin/fai-kb-snapshot backup
+User=root
+Group=root
+UMask=0077
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+ReadWritePaths=/var/backups/fai-kb-private
+CapabilityBoundingSet=CAP_SETGID CAP_SETUID
+Nice=15
+CPUQuota=35%
+MemoryMax=220M
+LimitCORE=0
+TimeoutStartSec=480

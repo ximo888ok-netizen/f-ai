@@ -47,6 +47,8 @@ export async function migrate(db) {
       }
       await connection.query('INSERT INTO migrations (name) VALUES ($1)', [file]);
     }
+    const { seedBuiltinPacks } = await import('./industry-pack-data.js');
+    await seedBuiltinPacks(connection);
   });
 }
 

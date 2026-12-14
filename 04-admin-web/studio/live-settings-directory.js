@@ -64,6 +64,8 @@ export function settingsFrame(key,content,{isSuperAdmin=false}={}) {
     (descriptions[key]?'<p>'+h(descriptions[key])+'</p>':'')+'</div>'+body+'</section></div>';
 }
 
+export const settingsScope = () => document.querySelector('#wbSettingsDialog[open]') ?? document;
+
 export function bindDirectory() {
   const rail=document.querySelector('.settings-rail'), input=rail.querySelector('[data-settings-search]');
   const toggle=rail.querySelector('.settings-directory-toggle'), nav=rail.querySelector('nav');

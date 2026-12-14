@@ -1,3 +1,6 @@
+import { registerIndustryPacks } from './industry-packs.js';
+import { registerKnowledgeProfiles } from './knowledge-profiles.js';
+import { registerGeneration } from './generation.js';
 import metadata from '../package.json' with { type: 'json' };
 import { catalog } from './catalog.js';
 import { registerMerchantConnections } from './merchant-connections.js';
@@ -184,7 +187,8 @@ export async function buildApp({
       failure = new ApiError(500, 'INTERNAL_ERROR', 'The server could not complete this request');
     }
     if (failure.statusCode === 401) reply.header('www-authenticate', 'Bearer');
-    return reply.code(failure.statusCode).send({ error: { code: failure.code, message: failure.message, requestId: request.id } });
+    return reply.code(failure.statusCode).send({ error: { code: failure.code, message: failure.message, requestId: request.id,
+      ...(failure.errors ? {errors:failure.errors} : {}) } });
   });
 
   app.setNotFoundHandler((request, reply) => reply.code(404).send({
@@ -222,6 +226,7 @@ export async function buildApp({
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
   registerAuth(app, db, authVerification, trialEnabled, platformOperatorIds);
   registerWorkspace(app, workspaceDb);
+  registerIndustryPacks(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
   await registerCloudBeta(app, { db, workspaceDb, providers, platformOperatorIds, stateDir });
   app.decorate('verifyFeature', (context, plugin) => {
@@ -263,6 +268,8 @@ export async function buildApp({
 
   if (isUserApi) {
     registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
+    registerKnowledgeProfiles(app, workspaceDb);
+    registerGeneration(app, workspaceDb);
     registerStudioProducts(app, workspaceDb);
     registerStudioPsd(app, workspaceDb, videoDelivery);
     registerVideoDelivery(app, workspaceDb, videoDelivery);
@@ -305,7 +312,7 @@ export async function buildApp({
     registerSmsChannel(app, workspaceDb, sms);
     registerSupport(app, workspaceDb, Boolean(modelVault));
     registerAgentConversations(app, workspaceDb);
-    registerAgentFileExtract(app);
+    registerAgentFileExtract(app, workspaceDb);
     registerCustomerService(app, workspaceDb, customerAnswer, integrations);
     registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers, csRuntime });
     registerCsOrderRoutes(app, workspaceDb, { vault: csVault, ...(csRuntimeOptions.orders ?? {}) });

@@ -1,3 +1,5 @@
+import { builtinData, ecommercePackId } from './industry-pack-data.js';
+import { validatePackDefinition } from './industry-pack-schema.js';
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { ApiError, array, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
@@ -25,15 +27,42 @@ export async function accessibleProject(db, context, projectId, active = false, 
   return result;
 }
 
+async function listProjects(db, context, query) {
+  const {projects,packs} = await row(db,`WITH visible AS (
+    SELECT p.id,p.name,p.archived_at AS "archivedAt",p.created_at AS "createdAt",p.updated_at AS "updatedAt",
+      p.industry_pack_id AS "projectPackId",w.industry_pack_id AS "workspacePackId"
+    FROM projects p JOIN workspaces w ON w.id=p.workspace_id WHERE p.workspace_id=$1
+      AND ($3::boolean OR EXISTS (SELECT 1 FROM project_members m WHERE m.workspace_id=p.workspace_id AND m.project_id=p.id AND m.account_id=$2))
+      AND ($4='all' OR ($4='archived')=(p.archived_at IS NOT NULL))
+    ORDER BY p.created_at DESC,p.id LIMIT $5 OFFSET $6
+  ), candidates AS (
+    SELECT id,name,definition FROM industry_packs WHERE archived_at IS NULL AND (workspace_id=$1 OR workspace_id IS NULL)
+      AND id IN (SELECT "projectPackId" FROM visible UNION SELECT "workspacePackId" FROM visible UNION SELECT $7::uuid)
+  ) SELECT COALESCE((SELECT json_agg(v ORDER BY v."createdAt" DESC,v.id) FROM visible v),'[]') AS projects,
+    COALESCE((SELECT json_agg(c) FROM candidates c),'[]') AS packs`,
+  [context.workspaceId,context.accountId,canManage(context),query.state ?? 'active',...paginate(query),ecommercePackId]);
+
+  const valid = new Map();
+  for (const pack of packs) {
+    try {
+      validatePackDefinition(pack.definition,builtinData().catalog);
+      valid.set(pack.id,pack);
+    } catch (error) {
+      if (error.code!=='PACK_INVALID') throw error;
+    }
+  }
+  return projects.map(({projectPackId,workspacePackId,createdAt,updatedAt,archivedAt,...project})=>{
+    const effective = valid.get(projectPackId) ?? valid.get(workspacePackId) ?? valid.get(ecommercePackId);
+    if (!effective) throw new ApiError(503,'INDUSTRY_UNAVAILABLE','内置行业包不可用');
+    return {...project,createdAt:new Date(createdAt),updatedAt:new Date(updatedAt),archivedAt:archivedAt && new Date(archivedAt),
+      effectiveIndustryPackId:effective.id,effectiveIndustryName:effective.name};
+  });
+}
+
 export function registerProjects(app, db, withMemberEligibility) {
   route(app, 'GET', '/v1/projects', {
     tags, summary: 'List visible projects', querystring: object({ ...page.properties, state: choice('active', 'archived', 'all') }, []),
-  }, async request => ({
-    items: await rows(db, `SELECT ${fields} FROM projects p WHERE workspace_id=$1
-      AND ($3::boolean OR EXISTS (SELECT 1 FROM project_members m WHERE m.workspace_id=p.workspace_id AND m.project_id=p.id AND m.account_id=$2))
-      AND ($4='all' OR ($4='archived')=(archived_at IS NOT NULL)) ORDER BY created_at DESC,id LIMIT $5 OFFSET $6`,
-    [request.context.workspaceId, request.context.accountId, canManage(request.context), request.query.state ?? 'active', ...paginate(request.query)]),
-  }));
+  }, async ({context,query}) => ({items:await listProjects(db,context,query)}));
 
   route(app, 'POST', '/v1/projects', {
     manager: true, tags, body: object({ name: text(120) }), summary: 'Create a project',

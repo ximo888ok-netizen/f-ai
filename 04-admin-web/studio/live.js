@@ -41,6 +41,7 @@ const productPage = name => async ctx => {
   if (ctx.active()) await productPages[name](ctx);
 };
 const pages = {
+  industry: ['行业工作台', async ctx => (await import('./industry-workbench.js')).industryWorkbench(ctx)],
   home: [workbenchLabels.home, loadPage(() => import('./studio-workflows.js'), 'commerceHome')],
   chat: [workbenchLabels.chat, loadPage(() => import('./live-agent-home.js?v=desk-layout-20261209'), 'agentHome')],
   capabilities: [workbenchLabels.capabilities, loadPage(() => import('./live-capability-center.js'), 'capabilityCenter')],
@@ -75,6 +76,15 @@ const pages = {
   admin: ['管理员控制台', loadPage(() => import('./studio-admin.js'), 'adminPage')],
 };
 const updateHeader = bindWorkbenchHeader(workspaceNavigation(pages), switchWorkspaceFromHeader, showError);
+let cloudKnowledge = null;
+function connectKnowledge(){
+  cloudKnowledge?.controller.abort();
+  cloudKnowledge=null;
+  if(!workspace||!identity)return;
+  const current={controller:new AbortController(),at:Date.now()};
+  cloudKnowledge=current;
+  current.summary=request('/v1/knowledge/summary',{signal:AbortSignal.any([current.controller.signal,AbortSignal.timeout(6000)])}).catch(()=>null);
+}
 let identity = null;
 let workspace = null;
 let currentRender;
@@ -140,6 +150,7 @@ function setIdentity(data, selected) {
   if (identity?.account.id !== data?.account.id || workspace?.id !== next?.id) forgetAdminCredentials();
   identity = data;
   workspace = next;
+  connectKnowledge();
   connectAppearance(workspace?.id, identity?.account.id);
   if (workspace) {
     sessionStorage.setItem(workspaceKey, workspace.id);
@@ -174,6 +185,16 @@ function viewContext(controller, routeArgs, section) {
   const active = () => !controller.signal.aborted;
   const api = scopedStudioApi(request, controller.signal, selected?.id, session?.account.id ?? null);
   const ctx = {
+    knowledgeSummary: async ()=>{
+      const warmed=cloudKnowledge;
+      if(warmed && warmed.summary && Date.now()-warmed.at<3000){
+        const once=warmed.summary;
+        warmed.summary=null;
+        const summary=await once;
+        if(summary && warmed===cloudKnowledge && active())return summary;
+      }
+      return api('/v1/knowledge/summary');
+    },
     args: routeArgs, section, workspaces: session?.workspaces ?? [], workspace: selected, account: session?.account, active, signal: controller.signal,
     navigation: Object.fromEntries(Object.entries(pages).filter(([id]) => !['admin','image-plans'].includes(id)).map(([id,[label]])=>[label,id])),
     isSuperAdmin: session?.isSuperAdmin === true,

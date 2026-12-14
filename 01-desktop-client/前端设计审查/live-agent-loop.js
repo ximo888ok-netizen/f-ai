@@ -121,9 +121,37 @@ async function waitForTask(ctx,submission,stream,signal,onEvent) {
   return current;
 }
 
+async function lookupReply(ctx,thread,query,signal) {
+  signal.throwIfAborted();
+  const result = await localAgentReply(ctx,thread,query,true);
+  signal.throwIfAborted();
+  if (!result) throw new Error('未识别工作区查询，请重新选择操作。');
+  return {...result,credits:0};
+}
+
 export async function runTurn(ctx,thread,{turnId,user,model,tools,mediaKind,mode='act',permission='confirm',signal=ctx.signal,onEvent=()=>{},onTask=async()=>{},readResults={},onRead=async()=>{},resume=false,retrieveOnly=false,legacyTaskId}) {
   const act=mode==='act', restricted=!act || permission==='read';
   if(restricted)mediaKind=null;
+  const hasReferences=Boolean(user.content.refs?.some(ref=>!['expert','team','skill'].includes(ref.kind)) ||
+    user.content.pictures?.length || /图[1-9]\d*/u.test(user.content.text) ||
+    thread.messages?.some(message=>message.sequence<user.sequence && message.content.quotedWebSelection));
+  const plain=user.content.text.trim();
+  const wantsKnowledge=/^(?:请|帮我)?(?:查|搜|搜索|检索|查询)(?:一下)?知识库[：:\s]*.+/u.test(plain);
+  const question=plain.length<=160 && !hasReferences && !/创作|生成|改写|绘制|写一|设计|做图|整理成|修改|删除|取消|不要|发布|上架|联网/.test(plain)
+    && /[?？吗呢么]$|多久|多长|几天|多少|怎么|如何|能否|是否|可不可以|什么|哪些/.test(plain);
+  const bound=thread.knowledgeBaseId||thread.knowledgeBase?.id;
+  const query = !mediaKind && ((wantsKnowledge?plain:
+    (question && (bound || /发货|退货|退换|能退|可以退|发票|专票|煮多久|质保|运费|包邮|保质期|保修|存放|订单编号/.test(plain))?'查知识库 '+plain:null)));
+  if (query && !legacyTaskId && !retrieveOnly) {
+    // A resumed pre-upgrade message may already have a billable provider task.
+    // Only retrieve it. Never submit a replacement for a read-only shortcut.
+    const earlier = resume && (await ctx.api('/v1/tasks?idempotencyKey='+await agentStepKey(turnId,0)+'&limit=1',{signal})).items[0];
+    if (!earlier) {
+      if (!act) return {text:'请切换到执行模式后再查询工作区数据。本轮未扣积分。',credits:0};
+      return lookupReply(ctx,thread,query,signal);
+    }
+    retrieveOnly=true;
+  }
   if(restricted && !model && !legacyTaskId && !resume)throw new Error('当前模式需要文字模型，请联系管理员配置后重试。本轮未扣积分。');
   const brief=user.content.text;
   const preset=(note,credits=0)=>mediaReply(mediaKind,brief,null,credits,note);

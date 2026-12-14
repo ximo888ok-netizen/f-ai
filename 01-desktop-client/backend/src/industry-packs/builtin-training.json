@@ -1,0 +1,304 @@
+{
+  "schemaVersion": 1,
+  "packKey": "builtin-training",
+  "name": "培训与知识付费",
+  "description": "课程封面、公开课海报、知识卡片与教学短片。",
+  "locale": "zh-CN",
+  "titleKey": "courseName",
+  "categories": [
+    {
+      "id": "cover",
+      "name": "课程封面",
+      "sort": 10
+    },
+    {
+      "id": "poster",
+      "name": "招生与活动",
+      "sort": 20
+    },
+    {
+      "id": "card",
+      "name": "知识卡片",
+      "sort": 30
+    },
+    {
+      "id": "motion",
+      "name": "教学短片",
+      "sort": 40
+    }
+  ],
+  "templates": [
+    {
+      "templateId": "training-reader",
+      "category": "cover",
+      "route": "layout",
+      "order": 1
+    },
+    {
+      "templateId": "training-studio",
+      "category": "cover",
+      "route": "image-ai",
+      "order": 2
+    },
+    {
+      "templateId": "training-seminar",
+      "category": "cover",
+      "route": "layout",
+      "order": 3
+    },
+    {
+      "templateId": "training-series",
+      "category": "cover",
+      "route": "layout",
+      "order": 4
+    },
+    {
+      "templateId": "training-invitation",
+      "category": "poster",
+      "route": "layout",
+      "order": 5
+    },
+    {
+      "templateId": "training-speaker",
+      "category": "poster",
+      "route": "image-ai",
+      "order": 6
+    },
+    {
+      "templateId": "training-schedule",
+      "category": "poster",
+      "route": "layout",
+      "order": 7
+    },
+    {
+      "templateId": "training-clinic",
+      "category": "poster",
+      "route": "image-ai",
+      "order": 8
+    },
+    {
+      "templateId": "training-concept",
+      "category": "card",
+      "route": "layout",
+      "order": 9
+    },
+    {
+      "templateId": "training-compare",
+      "category": "card",
+      "route": "layout",
+      "order": 10
+    },
+    {
+      "templateId": "training-recap",
+      "category": "card",
+      "route": "layout",
+      "order": 11
+    },
+    {
+      "templateId": "training-method",
+      "category": "card",
+      "route": "image-ai",
+      "order": 12
+    },
+    {
+      "templateId": "training-intro",
+      "category": "motion",
+      "route": "video",
+      "order": 13
+    },
+    {
+      "templateId": "training-demo",
+      "category": "motion",
+      "route": "video",
+      "order": 14
+    },
+    {
+      "templateId": "training-review",
+      "category": "motion",
+      "route": "video",
+      "order": 15
+    }
+  ],
+  "slots": {
+    "texts": [
+      {
+        "key": "courseName",
+        "label": "课程名称",
+        "type": "text",
+        "max": 60,
+        "required": true
+      },
+      {
+        "key": "instructor",
+        "label": "讲师姓名",
+        "type": "text",
+        "max": 30,
+        "required": false
+      },
+      {
+        "key": "highlight",
+        "label": "一句话亮点",
+        "type": "text",
+        "max": 80,
+        "required": false
+      },
+      {
+        "key": "duration",
+        "label": "课时",
+        "type": "text",
+        "max": 30,
+        "required": false
+      }
+    ],
+    "assets": [
+      {
+        "key": "instructorPhoto",
+        "label": "讲师形象照",
+        "role": "person",
+        "min": 0,
+        "max": 1,
+        "required": false
+      },
+      {
+        "key": "material",
+        "label": "讲义或课件截图",
+        "role": "material",
+        "min": 0,
+        "max": 3,
+        "required": false
+      }
+    ]
+  },
+  "photoRoles": [
+    {
+      "role": "person",
+      "label": "讲师形象照"
+    },
+    {
+      "role": "material",
+      "label": "讲义或课件截图"
+    }
+  ],
+  "knowledge": {
+    "fields": [
+      {
+        "key": "audience",
+        "label": "适合人群",
+        "type": "list",
+        "maxLength": 60,
+        "max": 5
+      },
+      {
+        "key": "outline",
+        "label": "课程大纲",
+        "type": "textarea",
+        "maxLength": 1000,
+        "required": true
+      },
+      {
+        "key": "outcomes",
+        "label": "学习目标",
+        "type": "list",
+        "maxLength": 80,
+        "max": 6
+      },
+      {
+        "key": "instructorBio",
+        "label": "讲师简介",
+        "type": "textarea",
+        "maxLength": 400
+      }
+    ],
+    "docSnippetLimit": 2
+  },
+  "prompt": {
+    "system": "围绕课程主题创作清晰的教学或招生视觉，区分学习目标、讲师信息和课时安排。使用讲师素材时忠实保留肖像。",
+    "constraints": [
+      "只使用给定的课程安排和讲师经历。",
+      "不承诺就业、收入、考试通过率。",
+      "人物肖像须有授权。"
+    ],
+    "negative": "虚构资质、伪造证书、误导性效果承诺",
+    "maxChars": 2000
+  },
+  "video": {
+    "templates": [
+      {
+        "id": "training-intro",
+        "name": "课程导览短片",
+        "prompt": "从课程问题切入，呈现讲义的关键一页，最后回到本课任务。",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "用一张干净的课题卡引出本课问题。"
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "靠近讲义中与主题有关的内容。"
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "停在本课任务卡上，让观众读完。"
+          }
+        ]
+      },
+      {
+        "id": "training-demo",
+        "name": "实操演示短片",
+        "prompt": "用连续机位交代准备、操作与检查，每一镜只展示一个动作。",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "从工具和练习材料全景开始。"
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "手部近景演示已给出的操作。"
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "用固定机位展示检查与回看。"
+          }
+        ]
+      },
+      {
+        "id": "training-review",
+        "name": "课后回顾短片",
+        "prompt": "从一份练习出发，放大批注，再展示下一次尝试的问题。",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "全景展示练习成果。"
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "放大已有批注和关键位置。"
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "拉回下一步练习的问题。"
+          }
+        ]
+      }
+    ]
+  },
+  "compliance": {
+    "bannedWords": [
+      "包过",
+      "保过",
+      "稳赚",
+      "百分百就业",
+      "国家认证"
+    ],
+    "requireConsent": true
+  }
+}

@@ -62,13 +62,16 @@ connectionInfo.properties.credentialsUpdatedAt = { ...nullable(date), descriptio
 for (const key of ['protocol','capabilities','videoOptions']) connectionInfo.properties[key] = modelInfo.properties[key];
 const project = shape({ id: uuid, name: string, archivedAt: nullable(date), createdAt: date });
 project.properties.updatedAt = date;
-const base = shape({ id: uuid, name: string, createdAt: date });
+const listedProject = shape({...project.properties,effectiveIndustryPackId:uuid,effectiveIndustryName:string});
+const base = shape({ id: uuid, name: string, purpose: enumOf('customer','creation','general'), createdAt: date });
+base.properties.reviewRequired=bool;
+base.properties.warnings = items(string);
 export const customerScope = { anyOf: [
   { ...shape({ productId: uuid }), additionalProperties: false },
   { ...shape({ general: { const: true } }), additionalProperties: false },
   { type: 'null' },
 ] };
-const document = shape({ id: uuid, name: string, category: string, customerScope, createdAt: date });
+const document = shape({ id: uuid, name: string, category: string, customerScope, createdAt: date, revision:count, publication:string, expiresAt:nullable(date), updatedAt:date, updatedBy:nullable(uuid), reviewedBy:nullable(uuid) });
 const asset = shape({
   id: uuid, name: string, mediaType: string, source: string, purpose: string,
   consentReference: nullable(string), consentExpiresAt: nullable(date), sizeBytes: count, createdAt: date,
@@ -132,6 +135,8 @@ const schedule = shape({
 });
 const quickReply = shape({ id: uuid, title: string, scenario: string, content: string, revision: count, updatedAt: date });
 const failure = shape({ error: shape({ code: string, message: string, requestId: string }) });
+failure.properties.error.properties.errors = items(shape({path:string,message:string}));
+task.properties.traceId = nullable(uuid);
 
 export const contracts = new Map([
   ['/v1/auth/register', { POST: { 201: session } }],
@@ -154,7 +159,7 @@ export const contracts = new Map([
   ['/v1/credits/test-funding', { POST: { 200: wallet } }],
   ['/v1/credits/allocate', { POST: { 200: wallet } }],
   ['/v1/credits/ledger', { GET: { 200: collection(shape({ id: string, reference: string, operation: string, amount: count, createdAt: date })) } }],
-  ['/v1/projects', { GET: { 200: collection(project) }, POST: { 201: project } }],
+  ['/v1/projects', { GET: { 200: collection(listedProject) }, POST: { 201: project } }],
   ['/v1/projects/:id', { GET: { 200: project }, PATCH: { 200: project } }],
   ['/v1/projects/:id/members', { GET: { 200: collection(shape({ id: uuid, displayName: string, role: memberRoles, state: memberState })) } }],
   ['/v1/projects/:id/members/:memberId', { PUT: { 204: none }, DELETE: { 204: none } }],
@@ -163,7 +168,7 @@ export const contracts = new Map([
   ['/v1/knowledge/bases/:id/grants/:memberId', { PUT: { 204: none }, DELETE: { 204: none } }],
   ['/v1/knowledge/bases/:id/documents', { GET: { 200: collection(document) }, POST: { 201: document } }],
   ['/v1/knowledge/bases/:id/documents/:documentId', { GET: { 200: shape({ ...document.properties, content: string }) }, PATCH: { 200: document }, DELETE: { 204: none } }],
-  ['/v1/knowledge/search', { POST: { 200: collection(shape({ baseId: uuid, baseName: string, documentId: uuid, name: string, category: string, ordinal: count, snippet: string })) } }],
+  ['/v1/knowledge/search', { POST: { 200: shape({items:items(shape({baseId:uuid,baseName:string,documentId:uuid,name:string,category:string,ordinal:count,snippet:string,score:count,revision:count,matchedBy:string})),conflict:bool,method:string}) } }],
   ['/v1/assets', { GET: { 200: collection(asset) }, POST: { 201: asset } }],
   ['/v1/assets/generated', { GET: { 200: collection(shape({assetId:nullable(uuid),taskId:nullable(uuid),
     kind:enumOf(['image','video']),name:nullable(string),title:string,source:string,createdAt:date,url:nullable(string)})) } }],
