@@ -1,3 +1,4 @@
+import { composeMarketStep, marketIndustry } from './generation.js';
 import { shopGrantExpired, connectionEnabled, modelProviders, requireConnection } from './merchant-connections.js';
 import { featureAllowed, memberFeatureSettings, requireFeature, updateFeature } from './merchant-features.js';
 
@@ -27,6 +28,7 @@ const tags = ['Tasks'];
 const idParams = object({ id: uuid });
 export const keySchema = { ...text(100, 8), pattern: '^(?!schedule:)[A-Za-z0-9_.:-]+$' };
 const taskFields = [
+  'input->>\'traceId\' AS "traceId"',
   'id', 'capability_id AS "capabilityId"', 'plugin_id AS "pluginId"', 'project_id AS "projectId"',
   'parent_id AS "parentId"', 'feature_version AS "featureVersion"', "CASE WHEN provider_id LIKE 'model:%' THEN substr(provider_id, 7) END AS \"modelId\"", 'state', 'cost', 'attempts', 'result', 'error_code AS "errorCode"',
   'created_at AS "createdAt"', 'updated_at AS "updatedAt"',
@@ -110,15 +112,18 @@ async function submit(db, providers, shops, context, input, parentId = null) {
   return db.transaction(connection => submitInTransaction(connection, providers, shops, context, input, parentId));
 }
 
-export async function submitInTransaction(connection, providers, shops, context, input, parentId = null, { requireImageAsset = false } = {}) {
+export async function submitInTransaction(connection, providers, shops, context, input, parentId = null, { requireImageAsset = false,traceId = null } = {}) {
   const { workspaceId, accountId } = context;
-  const { capabilityId: id, projectId, mode, parameters, idempotencyKey, confirmationId, imageQuality } = input;
+  const { capabilityId: id, projectId, mode, idempotencyKey, confirmationId, imageQuality } = input;
+  let parameters=input.parameters;
   const capability = catalog.get(id);
   const storedInput = { mode, parameters };
   if (requireImageAsset) storedInput.requireImageAsset = true;
+  if (traceId ?? input.traceId) storedInput.traceId = traceId ?? input.traceId;
   if (input.modelId !== undefined) storedInput.modelId = input.modelId;
   if (imageQuality !== undefined) storedInput.imageQuality = imageQuality;
-  const hash = digest(stableJson({ id, projectId: projectId ?? null, storedInput, parentId, confirmationId: confirmationId ?? null }));
+  const hash = digest(stableJson({ id, projectId: projectId ?? null, storedInput, parentId, confirmationId: confirmationId ?? null,
+    ...(input.industry ? {industry:input.industry} : {}) }));
   // The workspace plugin lock prevents submit/disable races. A per-wallet lock also
   // serializes requests that reuse an idempotency key across different plugins.
   await row(connection, 'SELECT balance FROM wallets WHERE workspace_id = $1 AND account_id = $2 FOR UPDATE', [workspaceId, accountId]);
@@ -130,6 +135,13 @@ export async function submitInTransaction(connection, providers, shops, context,
   }
 
   const featureVersion = await requireFeature(connection, context, capability.pluginId, id, true);
+  if (input.industry) {
+    if (!['image.main-image','video.from-image'].includes(id)) throw invalid('Industry market steps require an image or frame-to-video capability');
+    const result = await composeMarketStep(connection,context,input.industry,parameters,projectId,id);
+    parameters={...parameters,prompt:result.prompt,...(result.assetIds?.length ? {assetIds:result.assetIds} : {})};
+    storedInput.parameters=parameters;
+    storedInput.traceId=result.traceId;
+  }
   const assetIds=parameters.assetIds ?? parameters.listing?.assetIds ?? [];
   const reviewImages=needsImageReview(capability);
   // Return actionable source errors even on a deployment without an image model.
@@ -259,7 +271,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
     body: {
       ...object({
         capabilityId, modelId: modelIdSchema, mode: choice('chat', 'workflow'), parameters: freeObject, idempotencyKey: keySchema,
-        projectId: uuid, confirmationId: uuid, parentId: uuid, imageQuality: choice('low', 'medium', 'high'),
+        projectId: uuid, confirmationId: uuid, parentId: uuid, imageQuality: choice('low', 'medium', 'high'), industry: marketIndustry,
       }, ['capabilityId', 'mode', 'parameters', 'idempotencyKey']),
       allOf: capabilityRules,
     },

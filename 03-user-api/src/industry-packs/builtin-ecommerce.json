@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "packKey": "builtin-ecommerce",
+  "name": "电商",
+  "description": "商品主图、规格细节、店铺物料与展示短片。",
+  "locale": "zh-CN",
+  "titleKey": "title",
+  "categories": [
+    {
+      "id": "fresh",
+      "name": "商品卖点图",
+      "sort": 10
+    },
+    {
+      "id": "shop",
+      "name": "店铺物料",
+      "sort": 20
+    },
+    {
+      "id": "motion",
+      "name": "宣传视频",
+      "sort": 30
+    },
+    {
+      "id": "drinks",
+      "name": "餐饮茶酒饮品",
+      "sort": 40
+    },
+    {
+      "id": "beauty",
+      "name": "美妆护肤",
+      "sort": 50
+    },
+    {
+      "id": "digital",
+      "name": "手机数码",
+      "sort": 60
+    },
+    {
+      "id": "home",
+      "name": "家居好物",
+      "sort": 70
+    },
+    {
+      "id": "fashion",
+      "name": "服饰箱包",
+      "sort": 80
+    },
+    {
+      "id": "backdrops",
+      "name": "场景底图",
+      "sort": 90
+    },
+    {
+      "id": "video",
+      "name": "双路线视频",
+      "sort": 100
+    }
+  ],
+  "templates": [
+    {
+      "templateId": "curated-cucumber",
+      "category": "fresh",
+      "route": "layout",
+      "order": 1
+    },
+    {
+      "templateId": "curated-strawberry",
+      "category": "fresh",
+      "route": "layout",
+      "order": 2
+    },
+    {
+      "templateId": "curated-phone",
+      "category": "fresh",
+      "route": "layout",
+      "order": 3
+    },
+    {
+      "templateId": "curated-crab",
+      "category": "fresh",
+      "route": "layout",
+      "order": 4
+    },
+    {
+      "templateId": "curated-livestream",
+      "category": "shop",
+      "route": "layout",
+      "order": 5
+    },
+    {
+      "templateId": "pasta-banner",
+      "category": "shop",
+      "route": "layout",
+      "order": 6
+    },
+    {
+      "templateId": "pasta-prices",
+      "category": "shop",
+      "route": "layout",
+      "order": 7
+    },
+    {
+      "templateId": "pasta-coupon",
+      "category": "shop",
+      "route": "layout",
+      "order": 8
+    },
+    {
+      "templateId": "pasta-detail",
+      "category": "shop",
+      "route": "layout",
+      "order": 9
+    },
+    {
+      "templateId": "curated-prep",
+      "category": "motion",
+      "route": "video",
+      "order": 10
+    },
+    {
+      "templateId": "curated-breakfast",
+      "category": "motion",
+      "route": "video",
+      "order": 11
+    },
+    {
+      "templateId": "curated-feature",
+      "category": "motion",
+      "route": "video",
+      "order": 12
+    },
+    {
+      "templateId": "citrus-soda",
+      "category": "drinks",
+      "route": "image-ai",
+      "order": 13
+    },
+    {
+      "templateId": "serum-light",
+      "category": "beauty",
+      "route": "image-ai",
+      "order": 14
+    },
+    {
+      "templateId": "headphone-dark",
+      "category": "digital",
+      "route": "image-ai",
+      "order": 15
+    },
+    {
+      "templateId": "ceramic-sun",
+      "category": "home",
+      "route": "image-ai",
+      "order": 16
+    },
+    {
+      "templateId": "coffee-table",
+      "category": "drinks",
+      "route": "image-ai",
+      "order": 17
+    },
+    {
+      "templateId": "leather-lilac",
+      "category": "fashion",
+      "route": "image-ai",
+      "order": 18
+    },
+    {
+      "templateId": "headphone-blue",
+      "category": "digital",
+      "route": "image-ai",
+      "order": 19
+    },
+    {
+      "templateId": "vase-window",
+      "category": "home",
+      "route": "image-ai",
+      "order": 20
+    },
+    {
+      "templateId": "bottle-white",
+      "category": "drinks",
+      "route": "image-ai",
+      "order": 21
+    },
+    {
+      "templateId": "serum-neutral",
+      "category": "beauty",
+      "route": "image-ai",
+      "order": 22
+    },
+    {
+      "templateId": "tabletop-backdrop",
+      "category": "backdrops",
+      "route": "image-ai",
+      "order": 23
+    },
+    {
+      "templateId": "drink-4shot",
+      "category": "video",
+      "route": "video",
+      "order": 24
+    },
+    {
+      "templateId": "beauty-3shot",
+      "category": "video",
+      "route": "video",
+      "order": 25
+    },
+    {
+      "templateId": "home-2shot",
+      "category": "video",
+      "route": "video",
+      "order": 26
+    },
+    {
+      "templateId": "digital-5shot",
+      "category": "video",
+      "route": "video",
+      "order": 27
+    },
+    {
+      "templateId": "leather-6shot",
+      "category": "video",
+      "route": "video",
+      "order": 28
+    },
+    {
+      "templateId": "commerce-material-guide",
+      "category": "shop",
+      "route": "layout",
+      "order": 29
+    },
+    {
+      "templateId": "commerce-care-card",
+      "category": "shop",
+      "route": "layout",
+      "order": 30
+    },
+    {
+      "templateId": "commerce-size-index",
+      "category": "shop",
+      "route": "layout",
+      "order": 31
+    }
+  ],
+  "slots": {
+    "texts": [
+      {
+        "key": "title",
+        "label": "商品名称",
+        "type": "text",
+        "max": 120,
+        "required": true
+      },
+      {
+        "key": "subtitle",
+        "label": "副标题",
+        "type": "text",
+        "max": 160,
+        "required": false
+      },
+      {
+        "key": "sellingPoint",
+        "label": "核心卖点",
+        "type": "text",
+        "max": 240,
+        "required": false
+      },
+      {
+        "key": "promo",
+        "label": "促销语",
+        "type": "text",
+        "max": 100,
+        "required": false
+      }
+    ],
+    "assets": [
+      {
+        "key": "product",
+        "label": "商品原图",
+        "role": "hero",
+        "min": 1,
+        "max": 6,
+        "required": true
+      }
+    ]
+  },
+  "photoRoles": [
+    {
+      "role": "hero",
+      "label": "商品主图"
+    },
+    {
+      "role": "detail",
+      "label": "商品细节"
+    },
+    {
+      "role": "pack",
+      "label": "商品包装"
+    }
+  ],
+  "knowledge": {
+    "fields": [
+      {
+        "key": "brand",
+        "label": "品牌",
+        "type": "text",
+        "maxLength": 80
+      },
+      {
+        "key": "sellingPoints",
+        "label": "商品卖点",
+        "type": "list",
+        "maxLength": 80,
+        "max": 8,
+        "required": true
+      },
+      {
+        "key": "specs",
+        "label": "规格参数",
+        "type": "textarea",
+        "maxLength": 800
+      },
+      {
+        "key": "brandColor",
+        "label": "品牌色",
+        "type": "color",
+        "maxLength": 7
+      }
+    ],
+    "docSnippetLimit": 3
+  },
+  "prompt": {
+    "system": "根据已提供的商品资料创作独立的电商视觉，保持商品外观、包装及比例。",
+    "constraints": [
+      "只使用已提供的事实。",
+      "不编造规格、认证、售价或承诺。"
+    ],
+    "negative": "变形的包装、虚构的标志、额外水印",
+    "maxChars": 2000
+  },
+  "video": {
+    "templates": [
+      {
+        "id": "product-showcase",
+        "name": "商品展示",
+        "prompt": "Show the product and preserve its color and proportions."
+      },
+      {
+        "id": "feature-details",
+        "name": "功能细节",
+        "prompt": "Draw attention to a visible product feature without changing the product."
+      },
+      {
+        "id": "steps",
+        "name": "使用步骤",
+        "prompt": "Show the current step and make its sequence clear."
+      }
+    ]
+  },
+  "compliance": {
+    "bannedWords": [],
+    "requireConsent": false
+  }
+}

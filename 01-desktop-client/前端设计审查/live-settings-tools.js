@@ -1,3 +1,6 @@
+import { preferenceLabels } from './studio-nav-labels.js';
+import { bindImmediatePreferences } from './live-settings-controls.js';
+import { bindTextEditors } from './live-settings-memory.js';
 import { action, field, h, input, item, link, panel, select } from './live-ui.js';
 import { describeError } from './studio-errors.js';
 import { settingsScope } from './live-settings-directory.js';
@@ -113,4 +116,52 @@ export function bindProfile(ctx){
     const result=await ctx.api('/v1/auth/me',{method:'PATCH',tenant:false,body:{displayName:value}});
     if(ctx.active()){ctx.account.displayName=result.displayName;ctx.reload();}
   });
+}
+
+function preferenceForm(name,sections){
+  return '<form class="live-form settings-preferences" data-form="'+name+'">'+sections+
+    '<div class="settings-save"><button class="primary" type="submit">保存</button></div></form>';
+}
+const sizeLabels=['小','较小','标准','较大','大','特大'];
+
+export function preferencesForm(p){
+  return preferenceForm('settings',group('通知',
+    checkbox('taskNotifications',preferenceLabels.taskNotifications,p.taskNotifications!==false,'在消息中心接收任务完成、失败和取消的通知。')+
+    checkbox('memberNotifications',preferenceLabels.memberNotifications,p.memberNotifications!==false)+
+    checkbox('rightsNotifications','接收权利通知',p.rightsNotifications!==false))+
+    group('对话记录',
+      checkbox('rememberConversations','记住当前对话',p.rememberConversations!==false,'在这个标签页保留对话和输入草稿。')+
+      checkbox('syncAgentConversations','同步至账号历史',p.syncAgentConversations===true,'同步后的新对话可在同一账号的工作区内查看。')+
+      '<div class="settings-group-action">'+link('管理账号对话记录','settings/agent-history')+'</div>')+
+    group('阅读',settingRow('chatFontSize','对话字号',select('chatFontSize',sizeLabels.map((name,i)=>[String(i+1),name]),String(p.chatFontSize??3)),'仅调整对话消息中的文字大小。')));
+}
+
+export function bindPreferenceForms(ctx) {
+  bindTextEditors(ctx);
+  bindImmediatePreferences(ctx,['chatWelcome','chatShowChanges','chatSendBehavior','chatDetail',
+    'userNickname','assistantNickname','replyStyle','chatStarters','chatFollowups']);
+  for(const formNode of settingsScope().querySelectorAll('.settings-preferences[data-form]')){
+    const mark=()=>{formNode.dataset.dirty='true';};
+    formNode.addEventListener('input',mark);formNode.addEventListener('change',mark);
+  }
+  const save=async values=>{
+    await ctx.api('/v1/settings',{method:'PATCH',body:values});
+    if(values.rememberConversations===false) {
+      const suffix=ctx.account.id+':'+ctx.workspace.id;
+      const home='fai.agent.home.v1:'+suffix,prefix='fai.agent.conversation:'+suffix;
+      try {for(const key of Object.keys(sessionStorage))if(key===home||key===home+':history'||key===prefix||key.startsWith(prefix+':'))sessionStorage.removeItem(key);}catch{}
+    }
+    if(ctx.active()){ctx.notify('偏好已保存。');ctx.reload();}
+  };
+  ctx.submit('settings',data=>{
+    const values=Object.fromEntries([...Object.keys(preferenceLabels),'rightsNotifications'].map(k=>[k,data.has(k)]));
+    if(!values.rememberConversations)values.syncAgentConversations=false;
+    values.chatFontSize=Number(data.get('chatFontSize'));return save(values);
+  });
+  ctx.submit('personalization',d=>save({userNickname:d.get('userNickname').trim(),assistantNickname:d.get('assistantNickname').trim(),
+    replyStyle:d.get('replyStyle'),standingInstructions:d.get('standingInstructions').trim(),chatStarters:d.has('chatStarters'),chatFollowups:d.has('chatFollowups')}));
+  ctx.submit('conversation',d=>save({chatWelcome:d.has('chatWelcome'),chatShowChanges:d.has('chatShowChanges'),
+    chatSendBehavior:d.get('chatSendBehavior'),chatDetail:d.get('chatDetail')}));
+  ctx.submit('memory-preferences',d=>save({cloudMemory:d.has('cloudMemory'),rememberConversations:d.has('rememberConversations'),
+    chatSkillShortcuts:d.has('chatSkillShortcuts'),...(!d.has('rememberConversations')?{syncAgentConversations:false}:{})}));
 }

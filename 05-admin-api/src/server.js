@@ -1,3 +1,4 @@
+import {startIndexing} from './knowledge-vector.js';
 
 import { loadEnvFile } from 'node:process';
 import { readFileSync } from 'node:fs';
@@ -56,10 +57,11 @@ const workers = workerGroups.flatMap(group => [
     ...group, tasksOnly: true, shortTasksOnly: settings.workerConcurrency > 1 && slot === 0,
   }, app.log)),
 ]);
+const stopKnowledge=startIndexing(workerGroups,app.log);
 async function shutdown() {
   process.removeListener('SIGINT', shutdown);
   process.removeListener('SIGTERM', shutdown);
-  await Promise.all([app.close(), ...workers.map(stop=>stop())]);
+  await Promise.all([app.close(),stopKnowledge(), ...workers.map(stop=>stop())]);
   await Promise.all([db.close(), ...[...dedicatedDatabases.values()].map(pool=>pool.close())]);
 }
 process.once('SIGINT', shutdown);

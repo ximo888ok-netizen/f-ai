@@ -31,7 +31,13 @@ export async function bindInbox(ctx,{shops,conversations,replies,initial,onDraft
   const el=s=>root.querySelector(s), stream=el('[data-chat-stream]'), errors=el('[data-chat-error]');
   const scope=el('[name=inboxShop]'),dialog=document.querySelector('[data-inbox-dialog]');
   let all=conversations, filter='all', selected=null, epoch=0, current=null, turns=[], lastComposer='', busy=false;
-  const drafts=new Map(), senderKeys=new Map();
+  // A reply can arrive after the user switched chats or started a new draft.
+  const drafts=new Map(), senderKeys=new Map(), pendingSends=new Map();
+  function saveDraft(key,value) {
+    drafts.set(key,value);
+    const inFlight=pendingSends.get(key);
+    if(inFlight)inFlight.edited=true;
+  }
   const shopFor=id=>shops.find(s=>s.id===id);
   const matches=row=>(!scope.value || (scope.value==='local'?!row.shopId:row.shopId===scope.value)) && (filter==='all'||row.state===filter);
   const initialRow=all.find(s=>s.id===initial);
@@ -75,24 +81,40 @@ export async function bindInbox(ctx,{shops,conversations,replies,initial,onDraft
       (sender==='customer' && current.state==='assistant'?'<details><summary>检索选项</summary>'+field('知识检索关键词',input('search','maxlength="160"'))+'</details>':'')+
       '<footer>'+action('拟写回复草稿','compose-draft')+'<button type="submit" class="primary">'+(canReply?'发送人工回复':'发送客户消息')+'</button></footer></form>';
     const f=host.querySelector('form'),id=selected;
-    f.elements.content.oninput=()=>drafts.set(draftKey,f.elements.content.value);
-    if(f.elements.quick) f.elements.quick.onchange=()=>{const reply=replies.find(r=>r.id===f.elements.quick.value);if(reply){f.elements.content.value=reply.content;drafts.set(draftKey,reply.content);}};
+    const button=f.querySelector('[type=submit]');
+    button.disabled=pendingSends.has(draftKey);
+    f.elements.content.oninput=()=>saveDraft(draftKey,f.elements.content.value);
+    if(f.elements.quick) f.elements.quick.onchange=()=>{const reply=replies.find(r=>r.id===f.elements.quick.value);if(reply){f.elements.content.value=reply.content;saveDraft(draftKey,reply.content);}};
     f.querySelector('[data-compose-draft]').onclick=()=>onDraft(turns.findLast(m=>m.sender==='customer')?.content || '', id);
     f.onsubmit=async e=>{
       e.preventDefault();
-      const submit=f.querySelector('[type=submit]');
-      if(submit.disabled)return;
+      if(button.disabled || !ctx.active() || id!==selected || lastComposer!==signature ||
+          !f.isConnected || pendingSends.has(draftKey))return;
       const value=f.elements.content.value.trim();
       if(!value)return;
-      submit.disabled=true;
+      button.disabled=true;
+      const request={edited:false};
+      pendingSends.set(draftKey,request);
+      const currentForm=()=>ctx.active()&&selected===id&&lastComposer===signature
+        ? host.querySelector('[data-chat-send]') : null;
       const body={sender,content:value,...(f.elements.search?.value.trim()?{search:f.elements.search.value.trim()}:{})};
       if(!senderKeys.has(draftKey)) senderKeys.set(draftKey,retryKey());
       try{
-        await ctx.api(endpoint+'/'+id+'/messages',{method:'POST',body:{...body,clientId:senderKeys.get(draftKey)(body)}});
-        senderKeys.delete(draftKey);drafts.delete(draftKey);
-        if(ctx.active()&&selected===id){f.elements.content.value='';await refresh(false);}
-      }catch(err){if(ctx.active())updateStatus(describeError(err));}
-      finally{submit.disabled=false;}
+        const sent=await ctx.api(endpoint+'/'+id+'/messages',{method:'POST',body:{...body,clientId:senderKeys.get(draftKey)(body)}});
+        if(currentForm() && sender==='customer' && sent.state==='assistant' && !sent.assistant)ctx.notify('没有找到可靠的知识依据，建议补充商品规格或转人工。','error');
+        senderKeys.delete(draftKey);
+        if(!request.edited){
+          drafts.delete(draftKey);
+          const composer=currentForm();
+          if(composer && composer.elements.content.value.trim()===value)composer.elements.content.value='';
+        }
+        if(ctx.active()&&selected===id)await refresh(false);
+      }catch(err){if(currentForm())updateStatus(describeError(err));}
+      finally{
+        pendingSends.delete(draftKey);
+        const composer=currentForm();
+        if(composer)composer.querySelector('[type=submit]').disabled=false;
+      }
     };
   }
   async function refresh(reset) {
@@ -148,8 +170,10 @@ export async function bindInbox(ctx,{shops,conversations,replies,initial,onDraft
     if(busy || !ctx.active() || document.hidden || !root.getClientRects().length)return;
     busy=true;
     try{
+      const atStart=epoch;
       const updated=await ctx.all(endpoint);
-      if(!ctx.active())return;
+      // Never let an older list replace a newer selection, handoff or send.
+      if(!ctx.active() || epoch!==atStart)return;
       all=updated;const visible=queue();if(selected && !visible.some(r=>r.id===selected))await filtered();else if(selected)await refresh(false);else if(visible.length)await choose(visible[0].id);
     }catch(err){if(ctx.active())updateStatus(describeError(err));}finally{busy=false;}
   },6000);

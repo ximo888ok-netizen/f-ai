@@ -91,9 +91,9 @@ export async function localAgentReply(ctx,thread,text,readOnly=false) {
     }
     case 'knowledge': {
       if(plan.value.length>160)return {text:'检索词最多 160 字。'};
-      const {items}=await ctx.api('/v1/knowledge/search',{method:'POST',body:{query:plan.value,
+      const {items,conflict}=await ctx.api('/v1/knowledge/search',{method:'POST',body:{query:plan.value,
         ...(thread.knowledgeBaseId?{baseIds:[thread.knowledgeBaseId]}:{})}});
-      return {text:items.length?'找到以下知识库资料。':'已授权的知识库里没有找到匹配的文档。',
+      return {text:conflict?'云端资料中的规则存在冲突，请核对原文或请管理员确认。':items.length===1&&items[0].matchedBy!=='content'?'找到相关文档，请核对原文与对应规格。':items.length===1?'根据《'+items[0].name+'》的原文，'+items[0].snippet.slice(0,450):items.length?'有多份可参考资料，请核对适用商品和规格。':'当前授权范围没有有效依据，请补充商品规格或联系管理员。',
         items:items.slice(0,5).map(row=>({title:row.name,detail:row.snippet,
           route:'resources/'+encodeURIComponent(row.baseId)+'/'+encodeURIComponent(row.documentId)}))};
     }

@@ -173,8 +173,9 @@ async function readTool(ctx, thread, name, args) {
   }
   if (name === 'search_knowledge') {
     const base = thread.knowledgeBaseId ?? thread.knowledgeBase?.id;
-    const { items } = await ctx.api('/v1/knowledge/search', { method: 'POST', body: { query: args.query, ...(base ? { baseIds: [base] } : {}) } });
-    return readResult({ items: items.slice(0, 5).map(row => ({
+    const { items,conflict } = await ctx.api('/v1/knowledge/search', { method: 'POST', body: { query: args.query, ...(base ? { baseIds: [base] } : {}) } });
+    if(conflict)return readResult({items:[],warning:'知识来源冲突，须人工复核，禁止引用。'},{items:[]});
+    return readResult({ items: items.filter(r=>r.matchedBy==='content').slice(0, 5).map(row => ({
       name: safeText(row.name, 120), base: safeText(row.baseName, 120), snippet: safeText(row.snippet, 750),
     })) }, { items: items.slice(0, 5).map(row => routeItem(row.name, row.baseName + ' · ' + row.snippet.slice(0, 350),
       'resources/' + path(row.baseId) + '/' + path(row.documentId))) });
