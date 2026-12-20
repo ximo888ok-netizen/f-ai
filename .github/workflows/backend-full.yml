@@ -25,7 +25,7 @@ jobs:
       fail-fast: false
       matrix:
         database: [PGlite, PostgreSQL]
-        group: [core, commerce-platform, catalog-media, navigation-copy]
+        group: [core, commerce-platform, catalog-media, navigation-copy, agent-creation, enterprise, merchant, runtime]
     defaults:
       run:
         shell: bash
@@ -152,11 +152,19 @@ jobs:
               ui-commerce-*|ui-platform-*) group=commerce-platform ;;
               ui-catalog-*|ui-media-*) group=catalog-media ;;
               ui-navigation-*|ui-copy-*) group=navigation-copy ;;
+              # Keep upstream fixtures, the real browser media assertion and all
+              # artifact producers together. Every suite belongs to one job per DB.
+              harness-plugins.*|integration-runtime.*|media-skills.*|product-storyboard-renderer.*|product-video-workbench-browser.*|studio-browser.*) group=core ;;
+              agent-*|creation-*|generation-*|auth-*) group=agent-creation ;;
+              cs-*|ops-*|enterprise-*|knowledge-*|remaining-workflows.*|product-*|video-*) group=enterprise ;;
+              admin-*|merchant-*|platform-*|ui-merchant-*|separated-*) group=merchant ;;
+              studio-*|workbench-*|visual-*|ui-*|sdk-*|skill-*) group=runtime ;;
               *) group=core ;;
             esac
             if [[ "$group" == "$TEST_GROUP" ]]; then selected+=("$suite"); fi
           done
           (( ${#selected[@]} > 0 ))
+          printf 'Selected %s suites for %s\n' "${#selected[@]}" "$TEST_GROUP"
           report="$RUNNER_TEMP/backend.tap"
           if [[ -n "${FAI_QA_PG_ADMIN_URL:-}" ]]; then
             : > "$report"
