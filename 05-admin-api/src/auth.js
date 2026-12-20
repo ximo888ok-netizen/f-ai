@@ -4,13 +4,38 @@ import { promisify } from 'node:util';
 import { canonicalEmail, canonicalPhone, canonicalUsername } from './auth-identifiers.js';
 import { consumeCaptcha, registerAuthVerification, verifyContactCodes } from './auth-verification.js';
 import { row, rows } from './db.js';
-import { checkMobileSession, enrollMobile, registerMobileAccess } from './mobile-access.js';
 import { recordMemberEvent } from './workspace-database.js';
 import { ApiError, choice, invalid, notFound, object, route, text, uuid } from './http.js';
 
 const derive = promisify(scrypt);
 const emailSchema = { ...text(254, 3), format: 'email' };
 const passwordSchema = text(128, 10);
+const loginPasswordSchema = text(128, 1);
+const loginFailures = new Map();
+function checkLoginLockout(key) {
+  const rec = loginFailures.get(key);
+  if (!rec) return;
+  if (Date.now() > rec.until) {
+    loginFailures.delete(key);
+    return;
+  }
+  if (rec.count >= 10) {
+    throw new ApiError(429, 'LOGIN_LOCKED', '密码连续错误次数过多，请 5 分钟后再试');
+  }
+}
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const rec = loginFailures.get(key);
+  if (!rec || now > rec.until) {
+    loginFailures.set(key, { count: 1, until: now + 5 * 60 * 1000 });
+  } else {
+    rec.count += 1;
+    rec.until = now + 5 * 60 * 1000;
+  }
+}
+function clearLoginFailure(key) {
+  loginFailures.delete(key);
+}
 const codeSchema = { type: 'string', pattern: '^[0-9]{6}$' };
 const contactFields = {
   username: text(128), phone: text(32), email: emailSchema, password: passwordSchema,
@@ -21,7 +46,7 @@ const authLimit = { rateLimit: { max: 15, timeWindow: '1 minute' } };
 const studioSessionHeader = 'x-fai-studio-session';
 const studioCookie = 'fai_studio_session';
 
-function studioRequest(request) {
+export function studioRequest(request) {
   if (request.headers[studioSessionHeader] !== 'cookie') return false;
   const site = request.headers['sec-fetch-site'];
   const origin = request.headers.origin;
@@ -29,10 +54,11 @@ function studioRequest(request) {
     (!origin || origin === request.protocol + '://' + request.host);
 }
 
-function requireStudioTransport(request) {
+export function requireStudioTransport(request) {
   const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(request.host) &&
     /^(?:127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(request.raw.socket.remoteAddress ?? '');
-  if (!studioRequest(request) || (request.protocol !== 'https' && !loopback)) {
+  const allowHttpSameOrigin = process.env.FAI_ALLOW_HTTP_STUDIO_COOKIE === 'true';
+  if (!studioRequest(request) || (request.protocol !== 'https' && !loopback && !allowHttpSameOrigin)) {
     throw new ApiError(403, 'STUDIO_SESSION_ORIGIN', 'Studio cookie sessions require a same-origin HTTPS connection');
   }
 }
@@ -41,17 +67,18 @@ function cookieHeader(request, token, maxAge) {
     (maxAge === undefined ? '' : '; Max-Age=' + maxAge) +
     (request.protocol === 'https' ? '; Secure' : '');
 }
-function sessionResponse(request, reply, session) {
+export function sessionResponse(request, reply, session) {
   if (!studioRequest(request)) return session;
   const { token, ...identity } = session;
-  reply.header('set-cookie', cookieHeader(request, token));
+  const lifetime = request.body?.remember === true ? Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)) : undefined;
+  reply.header('set-cookie', cookieHeader(request, token, lifetime));
   return { ...identity, token: null };
 }
 
 
 export const digest = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
-const invalidCredentials = () => new ApiError(401, 'UNAUTHENTICATED', 'Invalid account credentials');
+const invalidCredentials = () => new ApiError(401, 'UNAUTHENTICATED', '账号或密码不正确');
 
 function validatedIdentity(body) {
   return { ...body, username: canonicalUsername(body.username), email: canonicalEmail(body.email), phone: canonicalPhone(body.phone) };
@@ -66,13 +93,13 @@ function identityConflict(error) {
   throw error;
 }
 
-async function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
   const hash = await derive(password, salt, 64);
   return salt + ':' + hash.toString('hex');
 }
 
-async function checkPassword(password, stored) {
+export async function checkPassword(password, stored) {
   const [salt, hash] = (stored ?? ('0'.repeat(32) + ':' + '0'.repeat(128))).split(':');
   const expected = Buffer.from(hash, 'hex');
   const actual = await derive(password, salt, expected.length);
@@ -83,15 +110,14 @@ export async function getWorkspaces(db, accountId) {
   return rows(db, 'SELECT w.id, w.name, w.kind, m.role FROM workspaces w JOIN memberships m ON m.workspace_id = w.id WHERE m.account_id = $1 AND m.state=\'active\' ORDER BY m.created_at, w.id', [accountId]);
 }
 
-async function createSession(db, account, mobile = false, available = false) {
+export async function createSession(db, account) {
   await db.query(`DELETE FROM sessions WHERE token_hash IN (
     SELECT token_hash FROM sessions WHERE expires_at <= now()
     ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
   )`);
-  const token = (mobile ? 'mobile_' : '') + secret();
+  const token = secret();
   const expiresAt = new Date(Date.now() + 24 * 3600 * 1000);
-  if (mobile) await db.transaction(tx => enrollMobile(tx,account.id,digest(token),expiresAt,available));
-  else await db.query('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)', [digest(token), account.id, expiresAt]);
+  await db.query('INSERT INTO sessions (token_hash, account_id, expires_at) VALUES ($1, $2, $3)', [digest(token), account.id, expiresAt]);
   return {
     token,
     expiresAt,
@@ -114,7 +140,7 @@ async function insertWorkspaceAccount(connection, { username, phone, email, pass
 
 export const desktopTrialAccountId = '56f2b7e6-ac62-41d8-843c-31c30a65160e';
 
-export function registerAuth(app, db, verification, desktopTrial = false, mobileAvailable = true) {
+export function registerAuth(app, db, verification, desktopTrial = false, platformOperatorIds = new Set()) {
   if (desktopTrial) {
     app.post('/v1/auth/desktop-trial', {
       config: authLimit,
@@ -146,20 +172,18 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
   registerAuthVerification(app, db, verification);
   app.decorateRequest('account', null);
   app.decorateRequest('sessionHash', null);
-  app.decorateRequest('mobileSession', false);
   app.decorateRequest('context', null);
   app.decorate('authenticate', async request => {
     const authorization = request.headers.authorization ?? '';
-    const bearer = /^Bearer ((?:mobile_)?[A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
+    const bearer = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
     const cookie = !authorization && studioRequest(request)
       ? /(?:^|;\s*)fai_studio_session=([A-Za-z0-9_-]{43})(?=;|$)/.exec(request.headers.cookie ?? '')?.[1]
       : null;
     if (!bearer && !cookie) throw new ApiError(401, 'UNAUTHENTICATED', 'A valid session is required');
     if (cookie) requireStudioTransport(request);
     const hash = digest(bearer ?? cookie);
-    const account = await row(db, 'SELECT a.id, a.email, a.display_name, a.account_type, a.mobile_access, s.mobile FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > now()', [hash]);
+    const account = await row(db, 'SELECT a.id, a.email, a.display_name, a.account_type FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = $1 AND s.expires_at > now()', [hash]);
     if (!account) throw new ApiError(401, 'UNAUTHENTICATED', 'A valid session is required');
-    if (account.mobile) checkMobileSession(request,mobileAvailable && account.mobile_access);
     const expectedAccount = request.headers['x-fai-studio-account'];
     const bootstrap = request.routeOptions.url === '/v1/auth/me' && expectedAccount === undefined;
     if (cookie && !bootstrap && expectedAccount !== account.id) {
@@ -167,7 +191,6 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
     }
     request.account = { id: account.id, email: account.email, displayName: account.display_name, type: account.account_type };
     request.sessionHash = hash;
-    request.mobileSession = account.mobile;
   });
   app.decorate('authenticateWorkspace', async request => {
     await app.authenticate(request);
@@ -178,7 +201,6 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
     request.context = { workspaceId, accountId: request.account.id, ...membership };
   });
 
-  registerMobileAccess(app, db, mobileAvailable);
   route(app, 'POST', '/v1/auth/register', {
     auth: false, tags, config: authLimit, summary: 'Register an account and create its initial workspace',
     body: object({ ...contactFields, type: choice('personal', 'enterprise', 'agent'), displayName: text(100), workspaceName: text(100) },
@@ -216,30 +238,38 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
 
   route(app, 'POST', '/v1/auth/login', {
     auth: false, tags, config: authLimit, summary: 'Create a session',
-    body: object({ identifier: text(128), password: passwordSchema, captchaId: uuid, captchaAnswer: text(16), mobile:{type:'boolean'} },
-      ['identifier','password','captchaId','captchaAnswer']),
+    body: object({ identifier: text(128), password: loginPasswordSchema, captchaId: uuid, captchaAnswer: text(16), remember: { type: 'boolean' } }, ['identifier', 'password', 'captchaId', 'captchaAnswer']),
   }, async (request, reply) => {
     if (request.headers[studioSessionHeader]) requireStudioTransport(request);
     const { identifier, password, captchaId, captchaAnswer } = request.body;
     await consumeCaptcha(db, captchaId, captchaAnswer);
-    const input = identifier.trim();
-    const isPhone = /^\+|^[0-9]+$/.test(input);
-    const value = isPhone ? canonicalPhone(input) : canonicalUsername(input);
-    const account = await row(db, `SELECT id,email,display_name,account_type,password_hash FROM accounts
-      WHERE ${isPhone ? 'phone' : 'username'}=$1`, [value]);
-    if (!(await checkPassword(password, account?.password_hash)) || !account) throw invalidCredentials();
-    if (request.body.mobile) {
-      if (request.headers[studioSessionHeader]) throw invalid('Mobile sessions use a separate bearer credential');
-      return createSession(db, account, true, mobileAvailable);
+    const input = identifier.normalize('NFKC').trim();
+    const lowerInput = input.toLowerCase();
+    const lockKey = (request.ip || 'unknown') + ':' + lowerInput;
+    checkLoginLockout(lockKey);
+
+    let account = null;
+    if (/^(1[3-9][0-9]{9}|\+[1-9][0-9]{7,14})$/.test(input)) {
+      account = await row(db, 'SELECT id,username,email,display_name,account_type,password_hash FROM accounts WHERE phone=$1', [canonicalPhone(input)]);
     }
-    return sessionResponse(request, reply, await createSession(db, account));
+    if (!account) {
+      account = await row(db, 'SELECT id,username,email,display_name,account_type,password_hash FROM accounts WHERE username=$1', [lowerInput]);
+    }
+    if (!(await checkPassword(password, account?.password_hash)) || !account) {
+      recordLoginFailure(lockKey);
+      throw invalidCredentials();
+    }
+    clearLoginFailure(lockKey);
+    const session = await createSession(db, account);
+    return sessionResponse(request, reply, { ...session, isSuperAdmin: platformOperatorIds.has(account.id.toLowerCase()) });
   });
 
   route(app, 'GET', '/v1/auth/me', { tenant: false, tags, summary: 'Get account and available workspaces' },
     async request => {
       const workspaces = await getWorkspaces(db, request.account.id);
       const saved = await row(db, 'SELECT preferred_workspace_id AS id FROM accounts WHERE id = $1', [request.account.id]);
-      return { account: request.account, workspaces,
+      const isSuperAdmin = platformOperatorIds.has(request.account.id.toLowerCase());
+      return { account: request.account, workspaces, isSuperAdmin,
         preferredWorkspaceId: workspaces.find(workspace => workspace.id === saved?.id)?.id ?? null };
     });
 
@@ -259,8 +289,8 @@ export function registerAuth(app, db, verification, desktopTrial = false, mobile
   });
 
   route(app,'GET','/v1/auth/sessions',{tenant:false,tags,summary:'List active sign-ins for your account',
-    response:{200:object({items:{type:'array',items:object({current:{type:'boolean'},mobile:{type:'boolean'},expiresAt:{type:'string',format:'date-time'}})}})}},
-    async req=>({items:await rows(db,'SELECT token_hash=$2 AS current,mobile,expires_at AS "expiresAt" FROM sessions WHERE account_id=$1 AND expires_at>now() ORDER BY expires_at DESC',[req.account.id,req.sessionHash])}));
+    response:{200:object({items:{type:'array',items:object({current:{type:'boolean'},expiresAt:{type:'string',format:'date-time'}})}})}},
+    async req=>({items:await rows(db,'SELECT token_hash=$2 AS current,expires_at AS "expiresAt" FROM sessions WHERE account_id=$1 AND expires_at>now() ORDER BY expires_at DESC',[req.account.id,req.sessionHash])}));
 
   route(app, 'PUT', '/v1/auth/workspace', { tenant: false, tags, summary: 'Set the preferred Studio workspace',
     body: object({ workspaceId: uuid }) }, async (request, reply) => {

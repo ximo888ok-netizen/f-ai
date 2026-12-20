@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows } from '../db.js';
 import { notFound } from '../http.js';
+import { scheduleAnchor } from './ops-scheduler.js';
 
 const SCHEDULE_COLS = [
   'id', 'workspace_id AS "workspaceId"', 'shop_id AS "shopId"', 'mode',
   'daily_time AS "dailyTime"', 'report_type AS "reportType"', 'template', 'enabled',
+  'time_zone AS "timezone"', 'CASE WHEN enabled THEN COALESCE(retry_at,next_run_at) END AS "nextRunAt"',
   'last_run_at AS "lastRunAt"', 'last_summary AS "lastSummary"', 'updated_at AS "updatedAt"',
 ].join(', ');
 
@@ -57,19 +59,28 @@ export async function listReviewSchedules(db, workspaceId, { shopId = null } = {
   return rows(db, `SELECT ${SCHEDULE_COLS} FROM ops_review_schedules WHERE ${cond.join(' AND ')} ORDER BY updated_at DESC`, params);
 }
 
-export async function upsertReviewSchedule(db, workspaceId, { shopId, mode, dailyTime = '09:00', reportType = '8', template = '', enabled = true }) {
+export async function upsertReviewSchedule(db, workspaceId, {
+  shopId, mode, dailyTime = '09:00', timezone = 'Asia/Shanghai', reportType = '8', template = '', enabled = true,
+}, accountId) {
+  const anchor = await scheduleAnchor(db, dailyTime, timezone);
   return row(
     db,
-    `INSERT INTO ops_review_schedules (id, workspace_id, shop_id, mode, daily_time, report_type, template, enabled)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    `INSERT INTO ops_review_schedules (id, workspace_id, shop_id, mode, daily_time, report_type, template, enabled,
+       account_id, time_zone, next_run_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT (shop_id, mode) DO UPDATE SET
+       account_id = EXCLUDED.account_id,
+       time_zone = EXCLUDED.time_zone,
+       next_run_at = EXCLUDED.next_run_at,
+       retry_at = NULL,
        daily_time = EXCLUDED.daily_time,
        report_type = EXCLUDED.report_type,
        template = EXCLUDED.template,
        enabled = EXCLUDED.enabled,
        updated_at = now()
+     WHERE ops_review_schedules.workspace_id = EXCLUDED.workspace_id
      RETURNING ${SCHEDULE_COLS}`,
-    [randomUUID(), workspaceId, shopId, mode, dailyTime, reportType, template, Boolean(enabled)],
+    [randomUUID(), workspaceId, shopId, mode, dailyTime, reportType, template, Boolean(enabled), accountId, timezone, anchor],
   );
 }
 

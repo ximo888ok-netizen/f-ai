@@ -173,7 +173,7 @@ export function textResult(modelId, { text = '', reasoning = '', toolCalls = [],
   }
   if(responseItems && (responseItems.length>64 || Buffer.byteLength(JSON.stringify(responseItems))>256*1024))throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
   validatedToolCalls(toolCalls);
-  if (!text.trim() && !toolCalls.length) throw new ProviderError('INVALID_PROVIDER_RESULT');
+  if (!text.trim() && !toolCalls.length) throw new ProviderError('MODEL_EMPTY_REPLY');
   if (reasoningBlocks?.some(block => (block.type === 'thinking' && !block.signature) ||
       (block.type === 'redacted_thinking' && !block.data))) throw new ProviderError('INVALID_PROVIDER_RESULT');
   return { type: 'text', text, modelId, ...(advanced ? { reasoning, toolCalls, ...(reasoningBlocks ? { reasoningBlocks } : {}),...(responseItems?{responseItems}:{}) } : {}) };

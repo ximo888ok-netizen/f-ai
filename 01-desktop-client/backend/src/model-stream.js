@@ -1,49 +1,12 @@
 import { ProviderError } from './model-http.js';
 import { parseToolArguments } from './model-chat.js';
+import { dataEvents, doneMarker, flushDue, invalidEvent, readBeforeFlush } from './model-stream-wire.js';
 import { anthropicText, completionReasoning, responsesText, textResult } from './model-text.js';
 
 export const maxTextChunks=4096;
-const maximumWireBytes=512*1024;
 const maximumTextBytes=64*1024;
 const maximumReasoningBytes=128*1024;
-const doneMarker = Symbol('done');
 const incomplete = () => new ProviderError('MODEL_RESPONSE_INCOMPLETE');
-const invalidEvent = () => new ProviderError('INVALID_PROVIDER_RESULT');
-
-async function* dataEvents(stream) {
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  let buffer='';
-  let data=[];
-  let size=0;
-  try {
-    for await (const bytes of stream) {
-      size+=bytes.byteLength;
-      if (size>maximumWireBytes) throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
-      buffer+=decoder.decode(bytes,{stream:true});
-      let newline;
-      while ((newline=buffer.indexOf('\n'))>=0) {
-        const line=buffer.slice(0,newline).replace(/\r$/,'');
-        buffer=buffer.slice(newline+1);
-        if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /,''));
-        if (!line && data.length) {
-          const record = data.join('\n');
-          data=[];
-          if (record === '[DONE]') yield doneMarker;
-          else {
-            let event;
-            try { event = JSON.parse(record); } catch { throw invalidEvent(); }
-            if (!event || typeof event !== 'object' || Array.isArray(event)) throw invalidEvent();
-            yield event;
-          }
-        }
-      }
-    }
-    decoder.decode();
-  } catch (error) {
-    if (error instanceof ProviderError) throw error;
-    throw new ProviderError('MODEL_STREAM_INTERRUPTED');
-  }
-}
 
 const deltaOf = (kind, text) => ({ kind, text: textDelta(text) });
 
@@ -262,6 +225,11 @@ function addToolDelta(calls, delta) {
 }
 
 export async function streamText({ id: modelId, protocol }, stream, writeChunk, options = {}) {
+  const read = readers.get(protocol);
+  if (!read) throw new ProviderError('MODEL_STREAM_UNAVAILABLE');
+  const source = typeof stream.getReader === 'function' ? stream : ReadableStream.from(stream);
+  const reader = source.getReader();
+  const events = read(dataEvents(reader), options.reasoning === 'auto');
   const output = {
     text: { value: '', size: 0, limit: maximumTextBytes },
     reasoning: { value: '', size: 0, limit: maximumReasoningBytes },
@@ -271,42 +239,60 @@ export async function streamText({ id: modelId, protocol }, stream, writeChunk, 
   let final;
   let pending = '';
   let pendingKind;
-  let lastWrite = 0;
+  let flushAt = 0;
   let sequence = 0;
+  let reading;
   async function flush() {
     if (!pending) return;
     if (++sequence > maxTextChunks) throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
     await writeChunk(sequence, pending, pendingKind);
-    lastWrite = Date.now();
     pending = '';
+    flushAt = performance.now() + 150;
   }
-  const read = readers.get(protocol);
-  if (!read) throw new ProviderError('MODEL_STREAM_UNAVAILABLE');
-  for await (const delta of read(dataEvents(stream), options.reasoning === 'auto')) {
-    if (delta.toolCall) addToolDelta(calls, delta.toolCall);
-    if (delta.final) final = delta.final;
-    if (delta.reasoningBlocks) reasoningBlocks = delta.reasoningBlocks;
-    if (!delta.text) continue;
-    if (delta.text.includes('\u0000')) throw invalidEvent();
-    const channel = output[delta.kind];
-    channel.size += Buffer.byteLength(delta.text);
-    if (channel.size > channel.limit) throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
-    channel.value += delta.text;
-    if (pendingKind !== delta.kind) await flush();
-    pendingKind = delta.kind;
-    pending += delta.text;
-    if (pending.length >= 512 || Date.now() - lastWrite >= 150) await flush();
+
+  try {
+    for (;;) {
+      // A timeout only wakes the loop. The existing read and all writes stay serial.
+      reading ??= events.next();
+      const next = pending ? await readBeforeFlush(reading, flushAt - performance.now()) : await reading;
+      if (next === flushDue) {
+        await flush();
+        continue;
+      }
+      reading = undefined;
+      if (next.done) break;
+      const delta = next.value;
+      if (delta.toolCall) addToolDelta(calls, delta.toolCall);
+      if (delta.final) final = delta.final;
+      if (delta.reasoningBlocks) reasoningBlocks = delta.reasoningBlocks;
+      if (!delta.text) continue;
+      if (delta.text.includes('\u0000')) throw invalidEvent();
+      const channel = output[delta.kind];
+      channel.size += Buffer.byteLength(delta.text);
+      if (channel.size > channel.limit) throw new ProviderError('PROVIDER_RESPONSE_TOO_LARGE');
+      channel.value += delta.text;
+      if (pendingKind !== delta.kind) await flush();
+      pendingKind = delta.kind;
+      pending += delta.text;
+      if (pending.length >= 512 || performance.now() >= flushAt) await flush();
+    }
+    const text = output.text.value;
+    let reasoning = output.reasoning.value;
+    let toolCalls = [...calls].sort(([a], [b]) => a - b).map(([, { id, name, arguments: args }]) => ({ id, name, arguments: args }));
+    if (final) {
+      if (final.text !== text) throw incomplete();
+      if (toolCalls.length && JSON.stringify(toolCalls) !== JSON.stringify(final.toolCalls)) throw invalidEvent();
+      toolCalls = final.toolCalls;
+      reasoning = final.reasoning || reasoning;
+    }
+    const result = textResult(modelId, { text, reasoning, toolCalls, reasoningBlocks, responseItems:final?.responseItems }, options);
+    await flush();
+    return result;
+  } finally {
+    // Cancel the wire before waiting for an iterator that may still be reading it.
+    void reader.cancel().catch(() => {});
+    await reading?.catch(() => {});
+    await events.return().catch(() => {});
+    reader.releaseLock();
   }
-  const text = output.text.value;
-  let reasoning = output.reasoning.value;
-  let toolCalls = [...calls].sort(([a], [b]) => a - b).map(([, { id, name, arguments: args }]) => ({ id, name, arguments: args }));
-  if (final) {
-    if (final.text !== text) throw incomplete();
-    if (toolCalls.length && JSON.stringify(toolCalls) !== JSON.stringify(final.toolCalls)) throw invalidEvent();
-    toolCalls = final.toolCalls;
-    reasoning ||= final.reasoning;
-  }
-  const result = textResult(modelId, { text, reasoning, toolCalls, reasoningBlocks, responseItems:final?.responseItems }, options);
-  await flush();
-  return result;
 }

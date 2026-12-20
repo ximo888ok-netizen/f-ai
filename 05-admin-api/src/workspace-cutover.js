@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { checkMigrations, migrationFiles, row, rows } from './db.js';
 import { syncWorkspaceIdentity } from './workspace-database.js';
+import { seedBuiltinPacks } from './industry-pack-data.js';
 
 const byWorkspace = 'workspace_id=$1';
 const related = (column, parent) => column + ' IN (SELECT id FROM ' + parent + ' WHERE workspace_id=$1)';
 const segments = [
   ['workspace_resources'], ['workspace_resource_marks'], ['workspace_skill_markets'],
-  ['wallets'], ['ledger'], ['realtime_voice_sessions'], ['projects'], ['project_members'],
-  ['knowledge_bases'], ['workspace_knowledge_bookmarks'], ['knowledge_grants'], ['knowledge_categories'], ['documents'], ['document_chunks',related('document_id','documents')],
+  ['wallets'], ['ledger'], ['realtime_voice_sessions'],
+  ['industry_packs'], ['industry_pack_revisions',related('pack_id','industry_packs')], ['industry_pack_imports'],
+  ['projects'], ['project_members'],
+  ['knowledge_bases'], ['workspace_knowledge_bookmarks'], ['knowledge_grants'], ['knowledge_categories'], ['documents'], ['knowledge_versions'], ['knowledge_statistics'], ['document_chunks',related('document_id','documents')],
+  ['knowledge_passages'],['knowledge_acceptance_cases'],['kb_profiles'], ['generation_knowledge_traces'],
   ['assets'], ['plugin_settings'], ['tasks'], ['task_events',related('task_id','tasks')], ['task_text_chunks',related('task_id','tasks')],
   ['notifications'], ['account_settings'], ['memory_items'], ['memory_changes',related('item_id','memory_items')], ['wechat_messages'], ['shop_previews'],
   ['agent_memory_requests'], ['agent_conversations'], ['agent_messages',related('conversation_id','agent_conversations')],
@@ -21,7 +25,7 @@ const segments = [
   ['workspace_copywriting_rules'], ['merchant_plugin_members'], ['merchant_connections'], ['merchant_models'], ['workspace_model_configs'],
   ['merchant_events',"workspace_id=$1 AND scope='workspace'"],
   ['image_platform_templates'], ['image_series_presets'], ['product_image_plans'], ['product_image_attempts'],
-  ['copywriting_drafts'], ['product_video_storyboards'],
+  ['copywriting_drafts'], ['product_video_storyboards'], ['product_video_batches'], ['product_video_batch_items'],
   ['agency_partners'], ['agency_rates'], ['agency_receipts'], ['agency_reversals'],
   ['sms_messages'],
   ['cs_shops'], ['cs_conversations'], ['cs_messages'],
@@ -29,8 +33,11 @@ const segments = [
   ['cs_rules'], ['cs_risk_logs'], ['cs_tickets'], ['cs_agent_memories'], ['cs_knowledge'],
   ['ops_reviews'], ['ops_invites'], ['ops_optimization_history'],
   ['ops_enroll_records'], ['ops_review_schedules'], ['ops_invite_templates'], ['ops_invite_blacklist'], ['ops_kol_darens'],
+  ['ops_daily_schedules'], ['ops_schedule_runs'], ['ops_review_findings'], ['ops_approvals'],
 ].map(([table, filter = byWorkspace]) => ({table,filter}));
-const identityTables = ['migrations','workspaces','accounts','memberships','sessions','invitations',
+// Shared cloud configuration and platform grants stay on the control plane.
+const identityTables = ['beta_invite_codes','beta_invite_redemptions','cloud_plugin_catalog','account_plugin_entitlements',
+  'account_cloud_policies','cloud_model_registry','cloud_api_packages','migrations','workspaces','accounts','memberships','sessions','invitations',
   'workspace_database_routes','workspace_identity_events','dedicated_database_identity','auth_captchas','auth_contact_codes'];
 const expectedTables = [...segments.map(({table})=>table),...identityTables].sort();
 const sequences = ['ledger','task_events','notifications','service_messages','cs_messages','cs_sync_gaps','cs_risk_logs','cs_tickets','cs_agent_memories'];
@@ -49,6 +56,20 @@ async function assertEmpty(target) {
   const state = await row(target,`SELECT EXISTS(SELECT 1 FROM accounts) OR EXISTS(SELECT 1 FROM workspaces)
     OR EXISTS(SELECT 1 FROM dedicated_database_identity) AS occupied`);
   if (state.occupied) throw new Error('The selected target database already belongs to a workspace');
+}
+
+async function copyBuiltinHistory(source,target) {
+  const packs=await rows(source,"SELECT id,revision,definition FROM industry_packs WHERE source='builtin'");
+  await seedBuiltinPacks(target,packs);
+  const versions=await rows(source,`SELECT r.* FROM industry_pack_revisions r JOIN industry_packs p ON p.id=r.pack_id
+    WHERE p.source='builtin' ORDER BY r.pack_id,r.revision`);
+  for (const version of versions) {
+    const args=[version.pack_id,version.revision,version.definition,version.created_at];
+    await target.query(`INSERT INTO industry_pack_revisions(pack_id,revision,definition,created_at) VALUES($1,$2,$3,$4)
+      ON CONFLICT DO NOTHING`,args);
+    if (!await row(target,'SELECT 1 FROM industry_pack_revisions WHERE pack_id=$1 AND revision=$2 AND definition=$3::jsonb',args.slice(0,3)))
+      throw new Error('Built-in industry pack revisions differ between databases');
+  }
 }
 
 async function count(db, segment, workspaceId) {
@@ -122,6 +143,7 @@ export async function cutoverWorkspace(control,target,workspaceId,databaseKey) {
 
       if (!marker) {
         await assertEmpty(destination);
+        await copyBuiltinHistory(source,destination);
         await syncWorkspaceIdentity(source,destination,workspaceId,false);
       }
       const totals = [];
@@ -137,6 +159,8 @@ export async function cutoverWorkspace(control,target,workspaceId,databaseKey) {
         totals.push(expected);
       }
       if (!marker) {
+        const selection = await row(source,'SELECT industry_pack_id FROM workspaces WHERE id=$1',[workspaceId]);
+        await destination.query('UPDATE workspaces SET industry_pack_id=$2 WHERE id=$1',[workspaceId,selection.industry_pack_id]);
         for (const table of sequences) {
           await destination.query(`SELECT setval(pg_get_serial_sequence($1,'id'),COALESCE(max(id),1),count(*)>0) FROM ${table}`,[table]);
         }

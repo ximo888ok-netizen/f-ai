@@ -1,3 +1,4 @@
+import { postApproved, reviewer } from '../test-support/ops-approval.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -173,6 +174,7 @@ test('All /v1/ops/* routes support reviews, ads, invites, listing AI & KB sync e
   assert.equal(reg.statusCode, 201, reg.body);
   const { token, workspaces } = reg.json();
   const headers = { authorization: `Bearer ${token}`, 'x-workspace-id': workspaces[0].id };
+  const reviewerHeaders = await reviewer(app,db,headers);
 
   const pddShop = (await app.inject({ method: 'POST', url: '/v1/cs/shops/import-cookie', headers, payload: { platform: 'pdd', cookieText: 'PASS_ID=p1' } })).json().shop;
   const qnShop = (await app.inject({ method: 'POST', url: '/v1/cs/shops/import-cookie', headers, payload: { platform: 'qianniu', cookieText: '_m_h5_tk=t_1; unb=qn1; cookie2=c2; sgcookie=s1' } })).json().shop;
@@ -188,7 +190,7 @@ test('All /v1/ops/* routes support reviews, ads, invites, listing AI & KB sync e
   assert.equal(replied.length, 1);
   const revAna = await app.inject({ method: 'POST', url: `/v1/ops/reviews/${revId}/analyze-report`, headers, payload: {} });
   assert.equal(revAna.json().analysis.shouldReport, true);
-  const revRep = await app.inject({ method: 'POST', url: `/v1/ops/reviews/${revId}/report`, headers, payload: { reportType: '8', describes: revAna.json().analysis.describes } });
+  const revRep = await postApproved(app,headers,reviewerHeaders,`/v1/ops/reviews/${revId}/report`,{ reportType: '8', describes: revAna.json().analysis.describes });
   assert.equal(revRep.json().review.isReported, true);
   assert.equal(reported.length, 1);
 
@@ -197,7 +199,7 @@ test('All /v1/ops/* routes support reviews, ads, invites, listing AI & KB sync e
   assert.equal(ads.json().overview.spendableYuan, 1200);
   const diag = await app.inject({ method: 'POST', url: '/v1/ops/ads/diagnose', headers, payload: { shopId: pddShop.id, beginDate: '2026-12-01', endDate: '2026-12-05' } });
   assert.equal(diag.json().diagnosis.healthScore, 86);
-  const bud = await app.inject({ method: 'POST', url: '/v1/ops/ads/update-budget', headers, payload: { shopId: pddShop.id, adId: 'ad-101', maxCostYuan: 250 } });
+  const bud = await postApproved(app,headers,reviewerHeaders,'/v1/ops/ads/update-budget',{ shopId: pddShop.id, adId: 'ad-101', maxCostYuan: 250 });
   assert.equal(bud.json().success, true);
   assert.equal(budgetUpdates[0].yuan, 250);
 

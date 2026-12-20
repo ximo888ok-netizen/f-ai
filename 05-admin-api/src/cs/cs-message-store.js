@@ -9,6 +9,7 @@ const CONV_COLUMNS = [
   'last_direction AS "lastDirection"', 'unread_count AS "unreadCount"',
   'handoff_active AS "handoffActive"', 'handoff_reason AS "handoffReason"',
   'handoff_at AS "handoffAt"', 'last_message_at AS "lastMessageAt"',
+  'control_revision::text AS "controlRevision"',
   'updated_at AS "updatedAt"',
 ].join(', ');
 
@@ -18,6 +19,8 @@ const MSG_COLUMNS = [
   'msg_id AS "msgId"', 'direction', 'msg_type AS "msgType"', 'content',
   'raw_content AS "rawContent"', 'media_url AS "mediaUrl"',
   'replied_by AS "repliedBy"', 'created_at AS "createdAt"',
+  'goods_ref AS "goodsRef"', 'sku_ref AS "skuRef"', 'answer_source AS "answerSource"', 'quality_label AS "qualityLabel"',
+  'reply_state AS "replyState"',
 ].join(', ');
 
 export async function upsertConversation(db, {
@@ -38,6 +41,7 @@ export async function upsertConversation(db, {
        unread_count = CASE WHEN $11 THEN cs_conversations.unread_count + 1 ELSE 0 END,
        last_message_at = now(),
        updated_at = now()
+     WHERE cs_conversations.workspace_id=EXCLUDED.workspace_id AND cs_conversations.customer_uid=EXCLUDED.customer_uid
      RETURNING ${CONV_COLUMNS}`,
     [
       randomUUID(), workspaceId, shopId, platform, customerUid, customerName, key,
@@ -59,7 +63,7 @@ export async function findRecentCsOutbound(db, shopId, customerUid, content, win
     `SELECT id::text AS id, replied_by AS "repliedBy", msg_id AS "msgId"
      FROM cs_messages
      WHERE shop_id = $1 AND customer_uid = $2 AND direction = 'out' AND content = $3 AND created_at >= $4
-     ORDER BY id DESC LIMIT 1`,
+     ORDER BY cs_messages.id DESC LIMIT 1`,
     [shopId, customerUid, content, cutoff],
   );
 }
@@ -72,23 +76,38 @@ export async function backfillCsMsgId(db, id, msgId) {
 export async function recordCsMessage(db, {
   workspaceId, shopId, platform, customerUid, customerName = '', conversationKey = '',
   msgId = '', direction, msgType = 'text', content, rawContent = '', mediaUrl = '', repliedBy = '',
+  goodsRef = '', skuRef = '', answerSource = null, replyTo = null,
 }) {
-  const text = String(content ?? '').slice(0, 8000);
-  const conv = await upsertConversation(db, {
-    workspaceId, shopId, platform, customerUid, customerName, conversationKey,
-    lastMessage: text, lastDirection: direction, incrementUnread: direction === 'in',
+  return db.transaction(async tx => {
+    const shop = await row(tx, 'SELECT id FROM cs_shops WHERE workspace_id=$1 AND id=$2 AND platform=$3 FOR UPDATE',[workspaceId,shopId,platform]);
+    if (!shop) throw notFound('CS shop');
+    if (msgId) {
+      // Serialize duplicate websocket and polling deliveries before mutating unread counts.
+      if (await isDuplicateCsMsg(tx,shopId,msgId)) return {inserted:false,message:null,conversation:null};
+    }
+    const text = String(content ?? '').slice(0, 8000);
+    const conv = await upsertConversation(tx, {
+      workspaceId, shopId, platform, customerUid, customerName, conversationKey,
+      lastMessage: text, lastDirection: direction, incrementUnread: direction === 'in',
+    });
+    if (!conv) throw notFound('CS conversation');
+    const inserted = await row(
+      tx,
+      `INSERT INTO cs_messages (
+         workspace_id, shop_id, conversation_id, customer_uid, msg_id, direction, msg_type,
+         content, raw_content, media_url, replied_by, goods_ref, sku_ref, answer_source
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb)
+       ON CONFLICT (shop_id, msg_id) WHERE msg_id <> '' DO NOTHING
+       RETURNING ${MSG_COLUMNS}`,
+      [workspaceId, shopId, conv.id, customerUid, String(msgId || ''), direction, msgType, text, rawContent, mediaUrl, repliedBy,
+        String(goodsRef??''),String(skuRef??''),answerSource?JSON.stringify(answerSource):null],
+    );
+    if (replyTo && direction==='out') {
+      await tx.query(`UPDATE cs_messages SET reply_state='confirmed' WHERE workspace_id=$1
+        AND conversation_id=$2 AND id=$3 AND reply_state='sending'`,[workspaceId,conv.id,replyTo]);
+    }
+    return { inserted: Boolean(inserted), message: inserted ?? null, conversation: conv };
   });
-  const inserted = await row(
-    db,
-    `INSERT INTO cs_messages (
-       workspace_id, shop_id, conversation_id, customer_uid, msg_id, direction, msg_type,
-       content, raw_content, media_url, replied_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-     ON CONFLICT (shop_id, msg_id) WHERE msg_id <> '' DO NOTHING
-     RETURNING ${MSG_COLUMNS}`,
-    [workspaceId, shopId, conv.id, customerUid, String(msgId || ''), direction, msgType, text, rawContent, mediaUrl, repliedBy],
-  );
-  return { inserted: Boolean(inserted), message: inserted ?? null, conversation: conv };
 }
 
 export async function listCsConversations(db, workspaceId, { shopId = null, platform = null, handoffOnly = false, limit = 50 } = {}) {
@@ -115,7 +134,7 @@ export async function listCsMessages(db, workspaceId, conversationId, limit = 10
   const cap = Math.min(Math.max(1, Number(limit) || 100), 300);
   const items = await rows(
     db,
-    `SELECT ${MSG_COLUMNS} FROM cs_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY id DESC LIMIT $3`,
+    `SELECT ${MSG_COLUMNS} FROM cs_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY cs_messages.id DESC LIMIT $3`,
     [workspaceId, conversationId, cap],
   );
   return items.reverse();
@@ -127,7 +146,7 @@ export async function listRecentCustomerTurns(db, workspaceId, shopId, customerU
     `SELECT direction, msg_type AS "msgType", content, media_url AS "mediaUrl", replied_by AS "repliedBy"
      FROM cs_messages
      WHERE workspace_id = $1 AND shop_id = $2 AND customer_uid = $3
-     ORDER BY id DESC LIMIT $4`,
+     ORDER BY cs_messages.id DESC LIMIT $4`,
     [workspaceId, shopId, customerUid, limit],
   );
   return items.reverse();
@@ -138,6 +157,7 @@ export async function setConversationHandoff(db, workspaceId, shopId, customerUi
     db,
     `UPDATE cs_conversations
      SET handoff_active = $4,
+         control_revision = control_revision + 1,
          handoff_reason = CASE WHEN $4 THEN $5 ELSE '' END,
          handoff_at = CASE WHEN $4 THEN now() ELSE NULL END,
          updated_at = now()
@@ -177,7 +197,7 @@ export async function recordSyncGap(db, shopId, fromSeq, toSeq) {
 export async function listOpenSyncGaps(db, shopId) {
   return rows(
     db,
-    'SELECT id::text AS id, from_seq AS "fromSeq", to_seq AS "toSeq" FROM cs_sync_gaps WHERE shop_id = $1 AND resolved = false ORDER BY id ASC',
+    'SELECT id::text AS id, from_seq AS "fromSeq", to_seq AS "toSeq" FROM cs_sync_gaps WHERE shop_id = $1 AND resolved = false ORDER BY cs_sync_gaps.id ASC',
     [shopId],
   );
 }
@@ -203,7 +223,7 @@ export async function listRiskLogs(db, workspaceId, { shopId = null, limit = 100
   return rows(
     db,
     `SELECT id::text AS id, shop_id AS "shopId", category, reason, detail, created_at AS "createdAt"
-     FROM cs_risk_logs WHERE workspace_id = $1${filter} ORDER BY id DESC LIMIT $${params.length}`,
+     FROM cs_risk_logs WHERE workspace_id = $1${filter} ORDER BY cs_risk_logs.id DESC LIMIT $${params.length}`,
     params,
   );
 }

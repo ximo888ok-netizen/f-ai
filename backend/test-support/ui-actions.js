@@ -49,6 +49,11 @@ export async function createStudioFixture(t, { configureProviders, credits = 500
   assert.equal(registration.statusCode, 201, registration.body);
   const session = registration.json();
   const workspace = session.workspaces[0].id;
+  // Business workflows assume a licensed test operator. Keep this account an
+  // ordinary tenant owner, and use actual per-account grants, never a gate stub.
+  await db.query(`INSERT INTO account_plugin_entitlements(account_id,plugin_id,unlocked,source)
+    SELECT $1,id,true,'admin' FROM cloud_plugin_catalog WHERE active
+    ON CONFLICT (account_id,plugin_id) DO NOTHING`,[session.account.id]);
   if (credits) await provisionCredits(db, workspace, session.account.id, credits, 'ui-action-fixture');
   const headers = { authorization: 'Bearer ' + session.token, 'x-workspace-id': workspace };
   const api = async (method, path, payload) => {

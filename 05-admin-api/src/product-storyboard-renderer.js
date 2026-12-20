@@ -119,7 +119,7 @@ function compliance(product,shots) {
   ];
 }
 
-export async function renderProductStoryboard({shots,product={},audio},tools) {
+export async function renderProductStoryboard({shots,product={},audio,signal},tools) {
   const {file,ffmpeg,ffprobe,run,inspectClip,verify,base,protocols,mp4Input,videoEncoding,audioEncoding,mux}=tools;
   const durationMs=requireInputs(shots,audio);
   const duration=durationMs/1000;
@@ -127,9 +127,10 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
   const startedAt=Date.now();
   const deadline=startedAt+4*60*1000;
   async function encode(args) {
+    signal?.throwIfAborted();
     const remaining=deadline-Date.now();
     if (remaining<=0) throw new ApiError(503,'VIDEO_EXPORT_TIMEOUT','分镜渲染超时。');
-    await run(ffmpeg,[...base,'-filter_threads','1',...args],Math.min(90000,remaining));
+    await run(ffmpeg,[...base,'-filter_threads','1',...args],Math.min(90000,remaining),signal);
   }
   // Use lossless mono PCM while joining short utterances, so encoder priming cannot shift later cues.
   async function writeTrack(track,seconds,index) {
@@ -159,6 +160,7 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
   const manifest=[],voices=[];
   const shotVoices=shots.some(shot=>shot.voice);
   for (const [index,shot] of shots.entries()) {
+    signal?.throwIfAborted();
     const seconds=shot.durationMs/1000;
     const frames=shot.durationMs*fps/1000;
     let input,filter;
@@ -213,6 +215,7 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
     '-c:v','copy',...audioEncoding,'-t',String(duration),...mux(true),master]);
   const outputs=[];
   for (const {ratio,w,h} of matrix) {
+    signal?.throwIfAborted();
     const path=ratio==='9:16'?master:file('version-'+w+'x'+h+'.mp4');
     if (path!==master) {
       await encode([...mp4Input,'-threads','2','-i',master,'-map','0:v:0','-map','0:a:0','-vf',
@@ -220,7 +223,7 @@ export async function renderProductStoryboard({shots,product={},audio},tools) {
         ...videoEncoding,'-c:a','copy',...mux(true),path]);
     }
     const bytes=await verify(path,{width:w,height:h,duration,videoDuration:duration,audioDuration:duration,
-      hasAudio:true,mark:true,tolerance:0.06});
+      hasAudio:true,mark:true,tolerance:0.06,productFps:fps});
     outputs.push({ratio,width:w,height:h,bytes});
   }
   return {outputs,meta:{durationMs,fps,renderMs:Date.now()-startedAt,formats:outputs.map(({ratio,width,height})=>({ratio,width,height})),

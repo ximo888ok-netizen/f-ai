@@ -53,6 +53,19 @@ function trustedOriginSet(raw) {
   return origins;
 }
 
+export function approvedCloudHttpOrigin(baseUrl, origins) {
+  const target = URL.parse(baseUrl ?? '');
+  if (!target || target.protocol !== 'http:') return false;
+  for (const raw of String(origins ?? '').split(',').map(v => v.trim()).filter(Boolean)) {
+    const endpoint = URL.parse(raw);
+    if (endpoint?.protocol === 'http:' && endpoint.origin === raw &&
+      isPublic(endpoint.hostname.replace(/^\[|\]$/g, '')) && target.origin === raw) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function merchantModelTransport(baseUrl, trustedOrigins) {
   const base = URL.parse(baseUrl);
   const invalid = () => new Error('Invalid merchant model baseUrl');

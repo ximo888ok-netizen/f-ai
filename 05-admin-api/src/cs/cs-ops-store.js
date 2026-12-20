@@ -83,7 +83,7 @@ export async function listCsTickets(db, workspaceId, { shopId = null, status = n
   return rows(
     db,
     `SELECT id::text AS id, shop_id AS "shopId", customer_uid AS "customerUid", issue, order_sn AS "orderSn", ai_attempt AS "aiAttempt", status, created_at AS "createdAt", updated_at AS "updatedAt"
-     FROM cs_tickets WHERE ${cond.join(' AND ')} ORDER BY id DESC LIMIT $${params.length}`,
+     FROM cs_tickets WHERE ${cond.join(' AND ')} ORDER BY cs_tickets.id DESC LIMIT $${params.length}`,
     params,
   );
 }
@@ -132,12 +132,12 @@ export async function distillHumanMemory(db, workspaceId, shopId, customerUid, t
   );
 }
 
-export async function searchAgentMemories(db, workspaceId, shopId, query, limit = 5) {
+export async function searchAgentMemories(db, workspaceId, shopId, query, limit = 5, customerUid = null) {
   const all = await rows(
     db,
     `SELECT id::text AS id, customer_question AS "customerQuestion", human_reply AS "humanReply", hit_count AS "hitCount"
-     FROM cs_agent_memories WHERE workspace_id = $1 AND shop_id = $2 AND enabled = true ORDER BY hit_count DESC, id DESC LIMIT 40`,
-    [workspaceId, shopId],
+     FROM cs_agent_memories WHERE workspace_id = $1 AND shop_id = $2 AND enabled = true AND (customer_uid='' OR customer_uid=$3) ORDER BY hit_count DESC, cs_agent_memories.id DESC LIMIT 40`,
+    [workspaceId, shopId,customerUid],
   );
   if (!all.length) return [];
   const terms = searchTerms(String(query ?? ''));
@@ -170,7 +170,7 @@ export async function listAgentMemories(db, workspaceId, { shopId = null, limit 
   return rows(
     db,
     `SELECT id::text AS id, shop_id AS "shopId", customer_uid AS "customerUid", trigger_reason AS "triggerReason", customer_question AS "customerQuestion", human_reply AS "humanReply", hit_count AS "hitCount", enabled, created_at AS "createdAt"
-     FROM cs_agent_memories WHERE ${cond.join(' AND ')} ORDER BY id DESC LIMIT $${params.length}`,
+     FROM cs_agent_memories WHERE ${cond.join(' AND ')} ORDER BY cs_agent_memories.id DESC LIMIT $${params.length}`,
     params,
   );
 }
@@ -249,11 +249,13 @@ export async function deleteCsKnowledge(db, workspaceId, id) {
   return deleted;
 }
 
-export async function searchCsKnowledge(db, workspaceId, { shopId = null, platform = null, query = '', goodsId = '', limit = 6 } = {}) {
+export async function searchCsKnowledge(db, workspaceId, { shopId = null, platform = null, query = '', goodsId = '', limit = 6, faqOnly = false } = {}) {
   const cond = ['workspace_id = $1', 'enabled = true'];
   const params = [workspaceId];
   if (platform) { params.push(platform); cond.push(`platform = $${params.length}`); }
   if (shopId) { params.push(shopId); cond.push(`(shop_id = $${params.length} OR shop_id IS NULL)`); }
+  if (shopId) cond.push("(shop_id IS NOT NULL OR (kind='faq' AND goods_id=''))");
+  if (faqOnly) cond.push("kind='faq' AND goods_id=''");
   if (goodsId) { params.push(String(goodsId)); cond.push(`goods_id = $${params.length}`); }
   const items = await rows(db, `SELECT ${KB_COLS} FROM cs_knowledge WHERE ${cond.join(' AND ')} ORDER BY updated_at DESC LIMIT 80`, params);
   const terms = searchTerms(String(query || ''));
@@ -261,15 +263,5 @@ export async function searchCsKnowledge(db, workspaceId, { shopId = null, platfo
     || item.content.toLowerCase().includes(String(query).toLowerCase())
     || terms.some(t => (item.title + ' ' + item.content).toLowerCase().includes(t)));
   const results = matched.slice(0, limit).map(x => ({ source: 'cs_knowledge', kind: x.kind, goodsId: x.goodsId, title: x.title, content: x.content, metadata: x.metadata }));
-  if (query && results.length < limit) {
-    const chunks = await rows(
-      db,
-      `SELECT d.name AS title, c.content FROM document_chunks c JOIN documents d ON d.id = c.document_id
-       WHERE d.workspace_id = $1 AND (strpos(lower(c.content), lower($2)) > 0 OR EXISTS (SELECT 1 FROM unnest($3::text[]) AS t WHERE strpos(lower(c.content), t) > 0))
-       LIMIT $4`,
-      [workspaceId, query, terms, limit - results.length],
-    ).catch(() => []);
-    for (const chunk of chunks) results.push({ source: 'workspace_kb', kind: 'faq', goodsId: '', title: chunk.title, content: chunk.content, metadata: {} });
-  }
   return results;
 }

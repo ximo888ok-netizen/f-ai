@@ -1,6 +1,5 @@
-import { invokeCsChat, sanitizeModelReply } from './cs-llm-bridge.js';
+import { safeDraft } from './cs-answer-policy.js';
 import { getCsConversation, listCsMessages, listRiskLogs } from './cs-message-store.js';
-import { searchAgentMemories, searchCsKnowledge } from './cs-ops-store.js';
 import { getCsShop, listCsShops } from './cs-shop-store.js';
 
 export function createCsRuntimeCoordinator({ db, providers, pdd, douyin, qianniu }) {
@@ -12,39 +11,9 @@ export function createCsRuntimeCoordinator({ db, providers, pdd, douyin, qianniu
     return rt;
   }
 
-  async function draftPddReply(workspaceId, conv, shop) {
-    const [turns, memories, kbHits] = await Promise.all([
-      listCsMessages(db, workspaceId, conv.id, 16),
-      searchAgentMemories(db, workspaceId, conv.shopId, '', 4),
-      searchCsKnowledge(db, workspaceId, { shopId: conv.shopId, platform: 'pdd', limit: 6 }),
-    ]);
-    const latest = [...turns].reverse().find(m => m.direction === 'in');
-    if (!latest) throw new Error('当前会话没有可回复的买家消息');
-    const kbText = kbHits.map(k => `【${k.title}】${k.content}`).join('\n');
-    const memText = memories.map(m => `问：${m.customerQuestion} -> 答：${m.humanReply}`).join('\n');
-    const messages = [
-      {
-        role: 'system',
-        content: [
-          `你是「${shop.shopName || '本店'}」的拼多多客服助手，请结合会话历史与店铺知识为客服人员拟写可直接发送的买家回复草稿。`,
-          kbText ? `【店铺知识库】\n${kbText}` : '',
-          memText ? `【人工示范】\n${memText}` : '',
-        ].filter(Boolean).join('\n\n'),
-      },
-      ...turns.filter(t => t.content?.trim()).map(t => ({ role: t.direction === 'in' ? 'user' : 'assistant', content: t.content })),
-    ];
-    const resp = await invokeCsChat(providers, {
-      workspaceId,
-      modelId: shop.settings?.modelId,
-      messages,
-      imageUrls: latest.mediaUrl ? [latest.mediaUrl] : [],
-    });
-    return { text: sanitizeModelReply(resp.text), handoff: false, model: resp.modelName };
-  }
-
-  async function startShop(workspaceId, shopId) {
+  async function startShop(workspaceId, shopId, authorized) {
     const shop = await getCsShop(db, workspaceId, shopId);
-    return pickRuntime(shop.platform).startShop(workspaceId, shopId);
+    return pickRuntime(shop.platform).startShop(workspaceId, shopId, authorized);
   }
 
   async function stopShop(workspaceId, shopId) {
@@ -81,10 +50,10 @@ export function createCsRuntimeCoordinator({ db, providers, pdd, douyin, qianniu
 
   async function draftReply(workspaceId, conversationId) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
-    const rt = pickRuntime(conv.platform);
-    if (typeof rt.draftReply === 'function') return rt.draftReply(workspaceId, conversationId);
     const shop = await getCsShop(db, workspaceId, conv.shopId);
-    return draftPddReply(workspaceId, conv, shop);
+    const turns = await listCsMessages(db, workspaceId, conv.id, 20);
+    const latest = turns.reverse().find(turn=>turn.direction==='in');
+    return safeDraft(db,workspaceId,shop,latest);
   }
 
   async function closeAll() {

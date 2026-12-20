@@ -188,18 +188,24 @@ export function createReplyEngine({ db, workspaceId, riskControl = new RiskContr
     }
     const sentiment = scoreSentiment(ctx.content);
     ctx.sentiment = sentiment;
+    const proof = ctx.resolve && ctx.aiEnabled ? await ctx.resolve() : null;
+    if (proof?.text) return { ...accept(ctx,proof.text,'knowledge','依据客服资料回复'), source:proof.source };
+    if (proof?.blocked && (proof.blocked!=='cs_no_evidence' || !proof.allowRules)) {
+      return {shouldReply:false,blocked:proof.blocked};
+    }
 
     const kwHit = byType('keyword').find(r => ruleMatches(r, ctx.content));
     if (kwHit && !(shouldOverrideKeywordForAi(sentiment) && agent && ctx.aiEnabled)) {
       repliedOnceSet.add(`${ctx.shopId}:${ctx.senderId}`);
       return accept(ctx, kwHit.reply, 'keyword', `命中关键词规则 ${kwHit.pattern}`);
     }
-    const prodHit = byType('product').find(r => (!r.productId || r.productId === ctx.productId) && (!r.pattern || ruleMatches(r, ctx.content)));
+    const prodHit = byType('product').find(r => r.productId && r.productId === ctx.productId && !ctx.skuId && (!r.pattern || ruleMatches(r, ctx.content)));
     if (prodHit) {
       repliedOnceSet.add(`${ctx.shopId}:${ctx.senderId}`);
       return accept(ctx, prodHit.reply, 'product', `命中商品专属规则`);
     }
 
+    if (proof?.blocked) return {shouldReply:false,blocked:proof.blocked};
     const canAi = agent && ctx.aiEnabled !== false && !(ctx.kind && ['image', 'video'].includes(ctx.kind) && !ctx.mediaUrl);
     if (canAi) {
       let consumed = false;
@@ -211,7 +217,7 @@ export function createReplyEngine({ db, workspaceId, riskControl = new RiskContr
         });
         if (aiText) {
           repliedOnceSet.add(`${ctx.shopId}:${ctx.senderId}`);
-          return { shouldReply: true, content: aiText, level: 'ai', reason: 'AI 客服生成回复', sentiment };
+          return { shouldReply: true, content: aiText, level: 'ai', reason: 'AI 客服生成回复', sentiment, ...(proof?.order?{order:true}:{}) };
         }
         riskControl.release(ctx);
         consumed = false;
@@ -221,6 +227,7 @@ export function createReplyEngine({ db, workspaceId, riskControl = new RiskContr
       }
     }
 
+    if (proof?.order) return {shouldReply:false,blocked:'cs_no_evidence'};
     const defRule = byType('default')[0];
     if (defRule?.reply) {
       const key = `${ctx.shopId}:${ctx.senderId}`;

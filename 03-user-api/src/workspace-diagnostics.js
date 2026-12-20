@@ -61,6 +61,16 @@ export function registerWorkspaceDiagnostics(app, db, migrations) {
         coalesce(bool_or(state='running' AND lease_id IS NOT NULL AND lease_until<=now()),false) AS expired,
         coalesce(bool_or(state='running' AND provider_job_id IS NOT NULL AND lease_id IS NULL AND lease_until<=now()-interval '2 minutes'),false) AS poll,
         EXISTS(SELECT 1 FROM schedules WHERE workspace_id=$1 AND state='pending' AND run_at<=now()-interval '2 minutes') AS scheduled,
+        EXISTS(SELECT 1 FROM product_video_batch_items WHERE workspace_id=$1 AND
+          ((state='queued' AND available_at<=now()-interval '10 minutes') OR (state='running' AND lease_until<=now()))) AS video_late,
+        EXISTS(SELECT 1 FROM product_video_batch_items WHERE workspace_id=$1 AND state='failed'
+          AND updated_at>=now()-interval '1 hour') AS video_failed,
+        EXISTS(SELECT 1 FROM ops_approvals WHERE workspace_id=$1 AND
+          (state='unknown' OR (state='running' AND updated_at<=now()-interval '30 minutes'))) AS reconcile,
+        (EXISTS(SELECT 1 FROM ops_review_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')
+          OR EXISTS(SELECT 1 FROM ops_daily_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')) AS ops_late,
+        EXISTS(SELECT 1 FROM ops_schedule_runs WHERE workspace_id=$1 AND status='failed'
+          AND updated_at>=now()-interval '1 hour') AS ops_failed,
         EXISTS(SELECT 1 FROM sms_messages WHERE workspace_id=$1 AND ((state='queued' AND available_at<=now()-interval '2 minutes')
           OR (state='sending' AND lease_until<=now()))) AS sms_delayed,
         EXISTS(SELECT 1 FROM sms_messages WHERE workspace_id=$1 AND state IN ('failed','uncertain') AND updated_at>=now()-interval '1 hour') AS sms_failed
@@ -75,6 +85,11 @@ export function registerWorkspaceDiagnostics(app, db, migrations) {
       if (finished>=5 && failed/finished>=0.2) alerts.push('TASK_FAILURE_RATE');
       if (sample.sms_delayed) alerts.push('SMS_QUEUE_DELAY');
       if (sample.sms_failed) alerts.push('SMS_SEND_FAILED');
+      if (sample.video_late) alerts.push('VIDEO_BATCH_DELAY');
+      if (sample.video_failed) alerts.push('VIDEO_BATCH_FAILED');
+      if (sample.ops_late) alerts.push('OPS_JOB_DELAY');
+      if (sample.ops_failed) alerts.push('OPS_JOB_FAILED');
+      if (sample.reconcile) alerts.push('OPS_RECONCILIATION_REQUIRED');
       return {observedAt,windowMinutes:60,finished,failed,alerts};
     });
 

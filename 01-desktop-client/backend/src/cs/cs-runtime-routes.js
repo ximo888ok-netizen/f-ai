@@ -1,10 +1,39 @@
 import { ApiError, bool, choice, integer, object, route, text, uuid } from '../http.js';
 import { getCsConversation, listCsConversations, listCsMessages, listRiskLogs } from './cs-message-store.js';
 import { CS_PLATFORMS } from './cs-shop-store.js';
+import { registerQualityRoutes } from './cs-quality.js';
+import { rows } from '../db.js';
+
+// A websocket or timer can outlive the HTTP request that started it. Recheck the
+// original delegating accounts and route before processing and before delivering.
+async function livePermission(app, {workspaceId,accountId}, shopId) {
+  const target = await app.workspaceDatabaseRouter.forWorkspace(workspaceId);
+  return async () => {
+    try {
+      if (target !== await app.workspaceDatabaseRouter.forWorkspace(workspaceId)) return false;
+      const members = await rows(target,`SELECT m.account_id AS id,m.role,m.state
+        FROM cs_shops s
+        CROSS JOIN LATERAL (SELECT $3::uuid AS id UNION SELECT (s.knowledge_scope->>'accountId')::uuid
+          WHERE s.knowledge_scope IS NOT NULL) a
+        LEFT JOIN memberships m ON m.workspace_id=s.workspace_id AND m.account_id=a.id
+        WHERE s.workspace_id=$1 AND s.id=$2 AND s.account_role='cs' AND s.status='logged_in'`,
+      [workspaceId,shopId,accountId]);
+      if (!members.length) return false;
+      for (const member of members) {
+        if (!member.id || member.state!=='active' || member.role==='member') return false;
+        await app.verifyFeature({workspaceId,accountId:member.id,role:member.role},'customer-service');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}
 
 export function registerCsRuntimeRoutes(app, db, { csRuntime, pddRuntime }) {
   const runtime = csRuntime ?? pddRuntime;
   const common = { manager: true, feature: 'customer-service', tags: ['CS runtime'] };
+  registerQualityRoutes(app,db,common);
 
   route(app, 'GET', '/v1/cs/runtime/status', {
     ...common,
@@ -17,7 +46,9 @@ export function registerCsRuntimeRoutes(app, db, { csRuntime, pddRuntime }) {
     params: object({ id: uuid }),
   }, async req => {
     try {
-      return await runtime.startShop(req.context.workspaceId, req.params.id);
+      const authorized = await livePermission(app,req.context,req.params.id);
+      if (!await authorized()) throw new Error('无法验证店铺客服授权，请检查店铺状态和授权范围。');
+      return await runtime.startShop(req.context.workspaceId, req.params.id, authorized);
     } catch (err) {
       throw new ApiError(409, 'CHANNEL_START_FAILED', err instanceof Error ? err.message : '启动接管通道失败');
     }

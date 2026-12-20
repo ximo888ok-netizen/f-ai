@@ -1,3 +1,4 @@
+import { approvedHeaders, reviewer } from '../test-support/ops-approval.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createModelVault } from '../src/runtime-models.js';
@@ -71,7 +72,7 @@ test('Commerce workbench renders unified AI Ops tabs: reviews, PDD ads, invites 
     });
 
     const { page, open, api } = fixture;
-    await api('POST', '/v1/cs/shops/import-cookie', { platform: 'pdd', cookieText: 'PASS_ID=ui-ops-1' });
+    const {shop} = await api('POST', '/v1/cs/shops/import-cookie', { platform: 'pdd', cookieText: 'PASS_ID=ui-ops-1' });
     await open('commerce', '#scene-operations-books-tab');
 
     // 1. Reviews tab
@@ -92,6 +93,14 @@ test('Commerce workbench renders unified AI Ops tabs: reviews, PDD ads, invites 
     await page.locator('[data-ops-ad-list]').getByText('建盏主推计划').waitFor();
     await page.locator('[data-ops-ad-diagnose]').click();
     await page.locator('[data-ops-ad-ai]').getByText('ROI 4.2').waitFor();
+    const review = await reviewer(fixture.app,fixture.db,fixture.headers);
+    const approved = await approvedHeaders(fixture.app,fixture.headers,review,'/v1/ops/ads/update-budget',
+      {shopId:shop.id,adId:'ui-ad-1',maxCostYuan:220});
+    // The current UI has no approval inbox yet. Supply the second manager's real
+    // authorization reference on this one request, while exercising the original dialog.
+    await page.route('**/v1/ops/ads/update-budget', route => route.continue({
+      headers:{...route.request().headers(),'x-ops-approval-id':approved['x-ops-approval-id']},
+    }),{times:1});
     await page.locator('[data-ad-budget-val]').first().fill('220');
     await page.locator('[data-ad-budget-btn]').first().click();
     await Promise.all([

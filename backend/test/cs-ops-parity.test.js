@@ -1,3 +1,4 @@
+import { postApproved, reviewer } from '../test-support/ops-approval.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
@@ -115,6 +116,7 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   assert.equal(reg.statusCode, 201);
   const s = reg.json();
   const h = { authorization: 'Bearer ' + s.token, 'x-workspace-id': s.workspaces[0].id };
+  const reviewerHeaders = await reviewer(app,db,h);
 
   // 1. Multi-role PDD coexistence (cs + ops) + isolated platform filtering + logout
   const pddCs = (await app.inject({ method: 'POST', url: '/v1/cs/shops/import-cookie', headers: h, payload: { platform: 'pdd', accountRole: 'cs', shopName: '拼多多客服店', cookieText: 'PASS_ID=cs1' } })).json().shop;
@@ -185,7 +187,7 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   // 6. PDD Activity Enrollment
   const enProds = (await app.inject({ method: 'GET', url: `/v1/ops/enroll/products?shopId=${pddOps.id}`, headers: h })).json();
   assert.equal(enProds.items.length, 1);
-  await app.inject({ method: 'POST', url: '/v1/ops/enroll/execute', headers: h, payload: { shopId: pddOps.id, activityId: '9988', activityName: '年货节', goodsIds: ['g-1'], priceMap: { 'g-1': 3200 } } });
+  await postApproved(app,h,reviewerHeaders,'/v1/ops/enroll/execute',{ shopId: pddOps.id, activityId: '9988', activityName: '年货节', goodsIds: ['g-1'], priceMap: { 'g-1': 3200 } });
   assert.equal(enrolledLog.length, 1);
   const recs = (await app.inject({ method: 'GET', url: `/v1/ops/enroll/records?shopId=${pddOps.id}`, headers: h })).json();
   assert.equal(recs.items.length, 1);
@@ -193,7 +195,7 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   // 7. Reviews batch report & patrol schedules
   await app.inject({ method: 'POST', url: '/v1/ops/reviews/sync', headers: h, payload: { shopId: pddCs.id } });
   const revList = (await app.inject({ method: 'GET', url: `/v1/ops/reviews?shopId=${pddCs.id}`, headers: h })).json().items;
-  const br = (await app.inject({ method: 'POST', url: '/v1/ops/reviews/batch-report', headers: h, payload: { ids: [revList[0].id], reportType: '8', describes: '恶意竞争差评' } })).json();
+  const br = (await postApproved(app,h,reviewerHeaders,'/v1/ops/reviews/batch-report',{ ids: [revList[0].id], reportType: '8', describes: '恶意竞争差评' })).json();
   assert.equal(br.succeeded, 1);
   assert.equal(reportedReviews.length, 1);
   const sched = await app.inject({ method: 'POST', url: '/v1/ops/reviews/schedules', headers: h, payload: { shopId: pddCs.id, mode: 'scheduled', dailyTime: '09:30', reportType: '8', template: '定期核实恶意评价', enabled: true } });

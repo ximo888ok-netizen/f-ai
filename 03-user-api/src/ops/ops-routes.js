@@ -1,3 +1,4 @@
+import { approvedRoute } from './ops-approvals.js';
 import { ApiError, array, bool, choice, integer, object, route, text, uuid } from '../http.js';
 import { createCsKnowledge } from '../cs/cs-ops-store.js';
 import { CS_PLATFORMS, getCsShop, readCsShopCredentials } from '../cs/cs-shop-store.js';
@@ -18,7 +19,7 @@ export function registerOpsRoutes(app, db, {
   vault, providers, fetchImpl = globalThis.fetch, wsFactory,
   pddAdFactory, pddSaturnFactory, douyinReviewApi, inviteSendDeps = {},
 }) {
-  const common = { manager: true, tags: ['AI Operations'] };
+  const common = { manager: true, feature: 'operations', tags: ['AI Operations'] };
   const saturnFor = (shop, creds) => pddSaturnFactory
     ? pddSaturnFactory(shop, creds)
     : new PddSaturnApi(new PddHttpClient({ shopId: shop.id, userId: shop.platformUserId, cookies: creds.cookiesMap, fetchImpl }));
@@ -101,7 +102,7 @@ export function registerOpsRoutes(app, db, {
     return { analysis, review: updated };
   });
 
-  route(app, 'POST', '/v1/ops/reviews/:id/report', {
+  approvedRoute(app, db, 'POST', '/v1/ops/reviews/:id/report', {
     ...common, params: object({ id: uuid }), body: object({ reportType: choice('1', '2', '3', '8'), describes: text(500, 1) }),
   }, async req => {
     const review = await getOpsReview(db, req.context.workspaceId, req.params.id);
@@ -153,14 +154,14 @@ export function registerOpsRoutes(app, db, {
     return { diagnosis, overview, summary: listRes.summary };
   });
 
-  route(app, 'POST', '/v1/ops/ads/update-budget', {
+  approvedRoute(app, db, 'POST', '/v1/ops/ads/update-budget', {
     ...common, body: object({ shopId: uuid, adId: text(64, 1), maxCostYuan: { type: 'number', minimum: 1, maximum: 500000 } }),
   }, async req => {
     const { shop, creds } = await requireCreds(req.context.workspaceId, req.body.shopId, 'pdd');
     return adFor(shop, creds).updateMaxCost(req.body.adId, req.body.maxCostYuan);
   });
 
-  route(app, 'POST', '/v1/ops/ads/update-bid', {
+  approvedRoute(app, db, 'POST', '/v1/ops/ads/update-bid', {
     ...common,
     body: object({
       shopId: uuid,
@@ -177,14 +178,14 @@ export function registerOpsRoutes(app, db, {
     return adFor(shop, creds).batchUpdateBid(items);
   });
 
-  route(app, 'POST', '/v1/ops/ads/update-status', {
+  approvedRoute(app, db, 'POST', '/v1/ops/ads/update-status', {
     ...common, body: object({ shopId: uuid, adIds: array(text(64, 1), 30), running: bool }),
   }, async req => {
     const { shop, creds } = await requireCreds(req.context.workspaceId, req.body.shopId, 'pdd');
     return adFor(shop, creds).batchUpdateStatus(req.body.adIds, req.body.running);
   });
 
-  route(app, 'POST', '/v1/ops/ads/create', {
+  approvedRoute(app, db, 'POST', '/v1/ops/ads/create', {
     ...common, body: object({ shopId: uuid, goodsId: text(64, 1), maxCostYuan: { type: 'number', minimum: 1, maximum: 500000 }, targetRoi: { type: 'number', minimum: 0.1, maximum: 100 } }),
   }, async req => {
     const { shop, creds } = await requireCreds(req.context.workspaceId, req.body.shopId, 'pdd');

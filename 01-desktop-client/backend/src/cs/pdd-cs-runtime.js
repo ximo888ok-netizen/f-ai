@@ -9,6 +9,7 @@ import { createPddCsChannel } from './pdd-channel.js';
 import { createPddCustomerAgent } from './pdd-cs-agent.js';
 import { PddOrderAndProductApi, PddSendMessage } from './pdd-cs-api.js';
 import { PddHttpClient } from './pdd-http.js';
+import { runLiveReply } from './cs-live-reply.js';
 
 const HANDOFF_REPLY = '已为您转接人工客服，请稍候，店主看到后会第一时间处理。';
 const OVERLOAD_ACK_TEXT = '您的消息已收到，当前咨询人数较多，请稍候片刻。';
@@ -33,7 +34,8 @@ export function createPddCsRuntime({
     const prev = serialQueues.get(key) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(fn);
     serialQueues.set(key, next);
-    next.finally(() => { if (serialQueues.get(key) === next) serialQueues.delete(key); });
+    const cleanup = () => { if (serialQueues.get(key) === next) serialQueues.delete(key); };
+    next.then(cleanup,cleanup);
     return next;
   }
 
@@ -105,7 +107,7 @@ export function createPddCsRuntime({
     const engine = createReplyEngine({
       db, workspaceId, riskControl, aiGate, agent,
       onRiskLog: (ctx, reason) => insertRiskLog(db, workspaceId, ctx.shopId, 'risk_limit', reason, ctx.senderId),
-      onAiFallback: (ctx, err) => insertRiskLog(db, workspaceId, ctx.shopId, 'ai_fallback', `AI 回复失败：${err.message}`, ctx.content ?? ''),
+      onAiFallback: ctx => insertRiskLog(db, workspaceId, ctx.shopId, 'ai_fallback', 'AI 回复失败，请人工核实'),
     });
     engineCache.set(workspaceId, engine);
     return engine;
@@ -113,7 +115,9 @@ export function createPddCsRuntime({
 
   async function deliverText(workspaceId, shopId, customerUid, text, repliedBy) {
     const entry = activeShops.get(shopId);
-    if (entry?.sender) await entry.sender.sendText(customerUid, text).catch(() => null);
+    if (!entry?.sender || entry.shop.settings?.serviceMode==='assist') return;
+    const sent = await entry.sender.sendText(customerUid, text).catch(() => null);
+    if (!sent?.success) return insertRiskLog(db,workspaceId,shopId,'cs_unconfirmed','未收到平台发送确认');
     return recordCsMessage(db, {
       workspaceId, shopId, platform: 'pdd', customerUid,
       direction: 'out', msgType: 'text', content: text, repliedBy,
@@ -124,17 +128,22 @@ export function createPddCsRuntime({
     const customerUid = String(msg.fromUid ?? '').trim();
     if (!customerUid) return null;
     return enqueue(shopId, customerUid, async () => {
+      const authority = activeShops.get(shopId)?.authorized;
+      if (authority && !await authority()) return {skipped:'revoked'};
       if (msg.msgId && await isDuplicateCsMsg(db, shopId, msg.msgId)) return { skipped: 'duplicate' };
       const content = String(msg.content ?? '').trim();
       if (!content && !msg.mediaUrl) return { skipped: 'empty' };
 
       const shop = await getCsShop(db, workspaceId, shopId);
-      const { conversation } = await recordCsMessage(db, {
+      const record = await recordCsMessage(db, {
         workspaceId, shopId, platform: 'pdd', customerUid, customerName: msg.nickname ?? '',
+        goodsRef:msg.productId,skuRef:msg.skuId,
         msgId: msg.msgId ?? '', direction: 'in', msgType: msg.kind ?? 'text',
         content: content || '[媒体消息]', rawContent: msg.rawContent ?? '', mediaUrl: msg.mediaUrl ?? '',
       });
 
+      if (!record.inserted) return {skipped:'duplicate'};
+      const {conversation} = record;
       const rules = (await listCsRules(db, workspaceId, { shopId })).filter(r => r.enabled);
       const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
       const transferReason = TRANSFER_REGEX.test(content) ? '客户主动要求转人工'
@@ -154,10 +163,11 @@ export function createPddCsRuntime({
       if (active) active.shop = shop;
       else activeShops.set(shopId, { workspaceId, shop, sender: null, orderApi: null, productApi: null, channel: null });
 
-      const decision = await engineFor(workspaceId).process({
-        shopId, senderId: customerUid, content, productId: msg.productId,
-        kind: msg.kind ?? 'text', mediaUrl: msg.mediaUrl ?? '',
-        aiEnabled: shop.aiEnabled, shopSettings: shop.settings,
+      const decision = await runLiveReply({
+        db,workspaceId,shop,record,engine:engineFor(workspaceId),authorized:authority,
+        active:()=>!!active?.sender && activeShops.get(shopId)===active,
+        handoff:reason=>enterHandoff(workspaceId,shopId,customerUid,reason),
+        send:async text=>({confirmed:(await active.sender.sendText(customerUid,text))?.success===true}),
       });
 
       if (decision.level === 'risk') {
@@ -168,9 +178,6 @@ export function createPddCsRuntime({
           await deliverText(workspaceId, shopId, customerUid, OVERLOAD_ACK_TEXT, 'default');
         }
         return { decision };
-      }
-      if (decision.shouldReply && decision.content) {
-        await deliverText(workspaceId, shopId, customerUid, decision.content, decision.level);
       }
       return { decision };
     });
@@ -196,7 +203,7 @@ export function createPddCsRuntime({
     if (handoff) await distillHumanMemory(db, workspaceId, shopId, customerUid, handoff.reason, handoff.at).catch(() => null);
   }
 
-  async function startShop(workspaceId, shopId) {
+  async function startShop(workspaceId, shopId, authorized) {
     const shop = await getCsShop(db, workspaceId, shopId);
     if (shop.platform !== 'pdd') throw new Error('该店铺不是拼多多平台');
     const creds = await readCsShopCredentials(db, vault, workspaceId, shopId);
@@ -219,7 +226,7 @@ export function createPddCsRuntime({
       onCustomerMessage: m => processIncoming(workspaceId, shopId, m),
       onSelfMessage: m => handleSelfMessage(workspaceId, shopId, m),
     });
-    activeShops.set(shopId, { workspaceId, shop, client, sender, orderApi: api, productApi: api, channel });
+    activeShops.set(shopId, { workspaceId, shop, client, sender, orderApi: api, productApi: api, channel, authorized });
     const status = await channel.start();
     return { ...status, aiGate: aiGate.stats() };
   }
@@ -227,8 +234,8 @@ export function createPddCsRuntime({
   async function stopShop(workspaceId, shopId) {
     await getCsShop(db, workspaceId, shopId);
     const entry = activeShops.get(shopId);
-    if (entry?.channel) await entry.channel.stop();
     activeShops.delete(shopId);
+    if (entry?.channel) await entry.channel.stop();
     return { shopId, platform: 'pdd', state: 'stopped', aiGate: aiGate.stats() };
   }
 
@@ -243,6 +250,7 @@ export function createPddCsRuntime({
   async function sendManualReply(workspaceId, conversationId, { content, kind = 'text', imageUrl = '', goodsId = '' }) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const shop = await getCsShop(db, workspaceId, conv.shopId);
+    if (!conv.handoffActive) await enterHandoff(workspaceId,conv.shopId,conv.customerUid,'工作台人工回复');
     let delivered = false;
     if (shop.platform === 'pdd') {
       const entry = activeShops.get(conv.shopId);
@@ -257,6 +265,10 @@ export function createPddCsRuntime({
             : await sender.sendText(conv.customerUid, content);
         delivered = Boolean(r?.success);
       }
+    }
+    if (!delivered) {
+      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
+      return {delivered:false,message:null,distilled:null};
     }
     const key = sessionKey(conv.shopId, conv.customerUid);
     humanTouchedAt.set(key, Date.now());

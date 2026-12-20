@@ -24,10 +24,11 @@ const invalidVideo=()=>new ApiError(422,'VIDEO_EXPORT_INVALID',
   'Use readable media within the duration, frame size and file size limits');
 const even=value=>Math.ceil(value/2)*2;
 
-async function run(tool,args,timeout) {
+async function run(tool,args,timeout,signal) {
   try {
-    return (await exec(tool,args,{windowsHide:true,timeout,maxBuffer:256*1024})).stdout;
+    return (await exec(tool,args,{windowsHide:true,timeout,signal,maxBuffer:256*1024})).stdout;
   } catch (error) {
+    signal?.throwIfAborted();
     if (error.killed) throw new ApiError(503,'VIDEO_EXPORT_TIMEOUT','Video processing exceeded the time limit');
     if (typeof error.code!=='number') throw new ApiError(503,'VIDEO_EXPORT_UNAVAILABLE','The video tool could not start');
     throw invalidVideo();
@@ -115,10 +116,16 @@ export function createVideoDelivery({
     }
   }
 
-  async function verify(file,{width,height,duration,tolerance,videoDuration,audioDuration,hasAudio,mark}) {
+  async function verify(file,{width,height,duration,tolerance,videoDuration,audioDuration,hasAudio,mark,productFps}) {
     const output=await inspect(ffprobe,file);
     const video=output.streams?.find(stream=>stream.codec_type==='video');
     const audio=output.streams?.find(stream=>stream.codec_type==='audio');
+    if (productFps) {
+      const [frames,seconds]=String(video?.r_frame_rate).split('/').map(Number);
+      if (video?.codec_name!=='h264' || audio?.codec_name!=='aac' || frames/seconds!==productFps) {
+        throw new ApiError(502,'VIDEO_QUALITY_FAILED','商品视频须为 H.264、AAC 和指定帧率。');
+      }
+    }
     if (!sameDuration(duration,output.format?.duration,tolerance) || !sameDuration(videoDuration,video?.duration,tolerance)
       || !sameDuration(audioDuration,audio?.duration,tolerance) || width!==video?.width || height!==video?.height
       || hasAudio!==Boolean(audio) || mark!==(output.format?.tags?.fai_ai_generated==='true')) throw invalidVideo();

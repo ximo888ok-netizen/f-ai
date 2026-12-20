@@ -10,6 +10,32 @@ import { ApiError, choice, invalid, notFound, object, route, text, uuid } from '
 const derive = promisify(scrypt);
 const emailSchema = { ...text(254, 3), format: 'email' };
 const passwordSchema = text(128, 10);
+const loginPasswordSchema = text(128, 1);
+const loginFailures = new Map();
+function checkLoginLockout(key) {
+  const rec = loginFailures.get(key);
+  if (!rec) return;
+  if (Date.now() > rec.until) {
+    loginFailures.delete(key);
+    return;
+  }
+  if (rec.count >= 10) {
+    throw new ApiError(429, 'LOGIN_LOCKED', '密码连续错误次数过多，请 5 分钟后再试');
+  }
+}
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const rec = loginFailures.get(key);
+  if (!rec || now > rec.until) {
+    loginFailures.set(key, { count: 1, until: now + 5 * 60 * 1000 });
+  } else {
+    rec.count += 1;
+    rec.until = now + 5 * 60 * 1000;
+  }
+}
+function clearLoginFailure(key) {
+  loginFailures.delete(key);
+}
 const codeSchema = { type: 'string', pattern: '^[0-9]{6}$' };
 const contactFields = {
   username: text(128), phone: text(32), email: emailSchema, password: passwordSchema,
@@ -20,7 +46,7 @@ const authLimit = { rateLimit: { max: 15, timeWindow: '1 minute' } };
 const studioSessionHeader = 'x-fai-studio-session';
 const studioCookie = 'fai_studio_session';
 
-function studioRequest(request) {
+export function studioRequest(request) {
   if (request.headers[studioSessionHeader] !== 'cookie') return false;
   const site = request.headers['sec-fetch-site'];
   const origin = request.headers.origin;
@@ -28,10 +54,11 @@ function studioRequest(request) {
     (!origin || origin === request.protocol + '://' + request.host);
 }
 
-function requireStudioTransport(request) {
+export function requireStudioTransport(request) {
   const loopback = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(request.host) &&
     /^(?:127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(request.raw.socket.remoteAddress ?? '');
-  if (!studioRequest(request) || (request.protocol !== 'https' && !loopback)) {
+  const allowHttpSameOrigin = process.env.FAI_ALLOW_HTTP_STUDIO_COOKIE === 'true';
+  if (!studioRequest(request) || (request.protocol !== 'https' && !loopback && !allowHttpSameOrigin)) {
     throw new ApiError(403, 'STUDIO_SESSION_ORIGIN', 'Studio cookie sessions require a same-origin HTTPS connection');
   }
 }
@@ -40,17 +67,18 @@ function cookieHeader(request, token, maxAge) {
     (maxAge === undefined ? '' : '; Max-Age=' + maxAge) +
     (request.protocol === 'https' ? '; Secure' : '');
 }
-function sessionResponse(request, reply, session) {
+export function sessionResponse(request, reply, session) {
   if (!studioRequest(request)) return session;
   const { token, ...identity } = session;
-  reply.header('set-cookie', cookieHeader(request, token));
+  const lifetime = request.body?.remember === true ? Math.max(0, Math.floor((new Date(session.expiresAt).getTime() - Date.now()) / 1000)) : undefined;
+  reply.header('set-cookie', cookieHeader(request, token, lifetime));
   return { ...identity, token: null };
 }
 
 
 export const digest = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
-const invalidCredentials = () => new ApiError(401, 'UNAUTHENTICATED', 'Invalid account credentials');
+const invalidCredentials = () => new ApiError(401, 'UNAUTHENTICATED', '账号或密码不正确');
 
 function validatedIdentity(body) {
   return { ...body, username: canonicalUsername(body.username), email: canonicalEmail(body.email), phone: canonicalPhone(body.phone) };
@@ -65,13 +93,13 @@ function identityConflict(error) {
   throw error;
 }
 
-async function hashPassword(password) {
+export async function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
   const hash = await derive(password, salt, 64);
   return salt + ':' + hash.toString('hex');
 }
 
-async function checkPassword(password, stored) {
+export async function checkPassword(password, stored) {
   const [salt, hash] = (stored ?? ('0'.repeat(32) + ':' + '0'.repeat(128))).split(':');
   const expected = Buffer.from(hash, 'hex');
   const actual = await derive(password, salt, expected.length);
@@ -82,7 +110,7 @@ export async function getWorkspaces(db, accountId) {
   return rows(db, 'SELECT w.id, w.name, w.kind, m.role FROM workspaces w JOIN memberships m ON m.workspace_id = w.id WHERE m.account_id = $1 AND m.state=\'active\' ORDER BY m.created_at, w.id', [accountId]);
 }
 
-async function createSession(db, account) {
+export async function createSession(db, account) {
   await db.query(`DELETE FROM sessions WHERE token_hash IN (
     SELECT token_hash FROM sessions WHERE expires_at <= now()
     ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
@@ -112,7 +140,7 @@ async function insertWorkspaceAccount(connection, { username, phone, email, pass
 
 export const desktopTrialAccountId = '56f2b7e6-ac62-41d8-843c-31c30a65160e';
 
-export function registerAuth(app, db, verification, desktopTrial = false) {
+export function registerAuth(app, db, verification, desktopTrial = false, platformOperatorIds = new Set()) {
   if (desktopTrial) {
     app.post('/v1/auth/desktop-trial', {
       config: authLimit,
@@ -210,25 +238,38 @@ export function registerAuth(app, db, verification, desktopTrial = false) {
 
   route(app, 'POST', '/v1/auth/login', {
     auth: false, tags, config: authLimit, summary: 'Create a session',
-    body: object({ identifier: text(128), password: passwordSchema, captchaId: uuid, captchaAnswer: text(16) }),
+    body: object({ identifier: text(128), password: loginPasswordSchema, captchaId: uuid, captchaAnswer: text(16), remember: { type: 'boolean' } }, ['identifier', 'password', 'captchaId', 'captchaAnswer']),
   }, async (request, reply) => {
     if (request.headers[studioSessionHeader]) requireStudioTransport(request);
     const { identifier, password, captchaId, captchaAnswer } = request.body;
     await consumeCaptcha(db, captchaId, captchaAnswer);
-    const input = identifier.trim();
-    const isPhone = /^\+|^[0-9]+$/.test(input);
-    const value = isPhone ? canonicalPhone(input) : canonicalUsername(input);
-    const account = await row(db, `SELECT id,email,display_name,account_type,password_hash FROM accounts
-      WHERE ${isPhone ? 'phone' : 'username'}=$1`, [value]);
-    if (!(await checkPassword(password, account?.password_hash)) || !account) throw invalidCredentials();
-    return sessionResponse(request, reply, await createSession(db, account));
+    const input = identifier.normalize('NFKC').trim();
+    const lowerInput = input.toLowerCase();
+    const lockKey = (request.ip || 'unknown') + ':' + lowerInput;
+    checkLoginLockout(lockKey);
+
+    let account = null;
+    if (/^(1[3-9][0-9]{9}|\+[1-9][0-9]{7,14})$/.test(input)) {
+      account = await row(db, 'SELECT id,username,email,display_name,account_type,password_hash FROM accounts WHERE phone=$1', [canonicalPhone(input)]);
+    }
+    if (!account) {
+      account = await row(db, 'SELECT id,username,email,display_name,account_type,password_hash FROM accounts WHERE username=$1', [lowerInput]);
+    }
+    if (!(await checkPassword(password, account?.password_hash)) || !account) {
+      recordLoginFailure(lockKey);
+      throw invalidCredentials();
+    }
+    clearLoginFailure(lockKey);
+    const session = await createSession(db, account);
+    return sessionResponse(request, reply, { ...session, isSuperAdmin: platformOperatorIds.has(account.id.toLowerCase()) });
   });
 
   route(app, 'GET', '/v1/auth/me', { tenant: false, tags, summary: 'Get account and available workspaces' },
     async request => {
       const workspaces = await getWorkspaces(db, request.account.id);
       const saved = await row(db, 'SELECT preferred_workspace_id AS id FROM accounts WHERE id = $1', [request.account.id]);
-      return { account: request.account, workspaces,
+      const isSuperAdmin = platformOperatorIds.has(request.account.id.toLowerCase());
+      return { account: request.account, workspaces, isSuperAdmin,
         preferredWorkspaceId: workspaces.find(workspace => workspace.id === saved?.id)?.id ?? null };
     });
 

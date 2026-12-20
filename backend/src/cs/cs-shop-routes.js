@@ -18,7 +18,7 @@ function defaultVerifiers(custom = {}) {
   };
 }
 
-export function registerCsShopRoutes(app, db, { vault, loginManager, scanManager = null, verifiers: customVerifiers = {}, fetchImpl = globalThis.fetch }) {
+export function registerCsShopRoutes(app, db, { vault, loginManager, scanManager = null, verifiers: customVerifiers = {}, fetchImpl = globalThis.fetch, csRuntime }) {
   const base = '/v1/cs/shops';
   const common = { manager: true, feature: 'customer-service', tags: ['CS platforms'] };
   const roleChoice = choice('cs', 'ops');
@@ -211,12 +211,16 @@ export function registerCsShopRoutes(app, db, { vault, loginManager, scanManager
   route(app, 'POST', base + '/:id/logout', {
     ...common,
     params: object({ id: uuid }),
-  }, async req => ({ shop: await logoutCsShop(db, req.context.workspaceId, req.params.id) }));
+  }, async req => {
+    await csRuntime?.stopShop(req.context.workspaceId, req.params.id);
+    return { shop: await logoutCsShop(db, req.context.workspaceId, req.params.id) };
+  });
 
   route(app, 'DELETE', base + '/:id', {
     ...common,
     params: object({ id: uuid }),
   }, async req => {
+    await csRuntime?.stopShop(req.context.workspaceId, req.params.id);
     await deleteCsShop(db, req.context.workspaceId, req.params.id);
     return { deleted: true, id: req.params.id };
   });

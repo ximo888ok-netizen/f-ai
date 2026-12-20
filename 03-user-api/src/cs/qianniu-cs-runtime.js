@@ -1,3 +1,4 @@
+import { runLiveReply } from './cs-live-reply.js';
 import { invokeCsChat, sanitizeModelReply } from './cs-llm-bridge.js';
 import { CUSTOMER_HANDOFF_REGEX, CUSTOMER_HANDOFF_REPLY, createCsHandoffTracker } from './cs-handoff-state.js';
 import {
@@ -99,7 +100,12 @@ export function createQianniuCsRuntime({
     if (CUSTOMER_HANDOFF_REGEX.test(content) || handoffHit) {
       const reason = handoffHit ? `命中规则：${handoffHit.pattern}` : '客户主动要求转人工';
       if (await tracker.enter(workspaceId, shop.id, conv.peerUid, reason) && worker.client?.connected) {
+        if (!worker.active || shop.settings?.serviceMode==='assist') return;
         const id = await worker.client.sendText(conv.cid, conv.peerUid, CUSTOMER_HANDOFF_REPLY).catch(() => '');
+        if (!id) {
+          await insertRiskLog(db,workspaceId,shop.id,'cs_unconfirmed','转人工通知未收到平台确认');
+          return;
+        }
         await recordCsMessage(db, {
           workspaceId, shopId: shop.id, platform: 'qianniu', customerUid: conv.peerUid, conversationKey: conv.cid,
           msgId: id, direction: 'out', msgType: 'text', content: CUSTOMER_HANDOFF_REPLY, repliedBy: 'handoff',
@@ -109,21 +115,15 @@ export function createQianniuCsRuntime({
     }
     const convRow = await db.query('SELECT handoff_active AS "handoffActive", handoff_reason AS "handoffReason", handoff_at AS "handoffAt" FROM cs_conversations WHERE workspace_id=$1 AND shop_id=$2 AND customer_uid=$3 LIMIT 1', [workspaceId, shop.id, conv.peerUid]).then(r => r.rows?.[0] ?? null);
     if (await tracker.isHandled(workspaceId, shop.id, conv.peerUid, convRow)) return;
-    const decision = await engineFor(workspaceId).process({
-      shopId: shop.id, senderId: conv.peerUid, content, kind: msg.kind, mediaUrl: msg.imageUrl ?? '',
-      aiEnabled: worker.shop.aiEnabled, shopSettings: worker.shop.settings,
+    await runLiveReply({
+      db,workspaceId,shop,record:msg.record,engine:engineFor(workspaceId),authorized:worker.authorized,
+      active:()=>worker.active && workers.get(shop.id)===worker && !!worker.client?.connected,
+      handoff:reason=>tracker.enter(workspaceId,shop.id,conv.peerUid,reason),
+      send:async text=>{
+        const id = await worker.client.sendText(conv.cid,conv.peerUid,text);
+        return {confirmed:Boolean(id),id};
+      },
     });
-    if (decision.shouldReply && decision.content && worker.client?.connected) {
-      if (worker.shop.settings?.serviceMode === 'assist') {
-        await insertRiskLog(db, workspaceId, shop.id, 'assist_draft', `辅助模式建议回复 (${conv.buyerNick || conv.peerUid})`, decision.content).catch(() => {});
-        return;
-      }
-      const id = await worker.client.sendText(conv.cid, conv.peerUid, decision.content).catch(() => '');
-      await recordCsMessage(db, {
-        workspaceId, shopId: shop.id, platform: 'qianniu', customerUid: conv.peerUid, conversationKey: conv.cid,
-        msgId: id, direction: 'out', msgType: 'text', content: decision.content, repliedBy: decision.level,
-      });
-    }
   }
 
   async function ensureWorker(workspaceId, shopId) {
@@ -150,6 +150,7 @@ export function createQianniuCsRuntime({
   }
 
   async function syncWorker(w, targetCids = null, triggerReply = false) {
+    if (w.active && w.authorized && !await w.authorized()) throw new Error('店铺客服授权失效');
     w.shop = await getCsShop(db, w.workspaceId, w.shop.id);
     const allConvs = await w.client.listConversations(50);
     const list = targetCids?.length ? allConvs.filter(c => targetCids.includes(c.cid)) : allConvs;
@@ -164,13 +165,13 @@ export function createQianniuCsRuntime({
         const res = await recordCsMessage(db, {
           workspaceId: w.workspaceId, shopId: w.shop.id, platform: 'qianniu',
           customerUid: conv.peerUid, customerName: conv.buyerNick || m.senderNick || '',
-          conversationKey: conv.cid, msgId: m.messageId, direction: dir,
-          msgType: m.kind === 'card' ? 'text' : m.kind, content: m.content || '[图片]',
+          conversationKey: conv.cid, msgId: m.messageId, direction: dir, goodsRef:m.productId, skuRef:m.skuId,
+          msgType: m.kind, content: m.content || '[图片]',
           mediaUrl: m.imageUrl || '', ...(dir === 'out' ? { repliedBy: 'manual' } : {}),
         });
         if (res.inserted) {
           synced += 1;
-          if (dir === 'in') newlyIn.push(m);
+          if (dir === 'in') newlyIn.push({...m,record:res});
           else if (triggerReply && w.observed) {
             tracker.markTouched(w.shop.id, conv.peerUid);
             await tracker.enter(w.workspaceId, w.shop.id, conv.peerUid, '千牛人工客服回复');
@@ -185,8 +186,9 @@ export function createQianniuCsRuntime({
     return { synced, state: w.state };
   }
 
-  async function startShop(workspaceId, shopId) {
+  async function startShop(workspaceId, shopId, authorized) {
     const w = await ensureWorker(workspaceId, shopId);
+    w.authorized = authorized;
     w.active = true;
     await syncWorker(w, null, false);
     clearInterval(w.timer);
@@ -225,9 +227,13 @@ export function createQianniuCsRuntime({
   async function sendManualReply(workspaceId, conversationId, { content }) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const w = await ensureWorker(workspaceId, conv.shopId);
-    const id = await w.client.sendText(conv.conversationKey, conv.customerUid, content);
     tracker.markTouched(conv.shopId, conv.customerUid);
     await tracker.enter(workspaceId, conv.shopId, conv.customerUid, '工作台人工回复');
+    const id = await w.client.sendText(conv.conversationKey, conv.customerUid, content).catch(()=>'');
+    if (!id) {
+      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
+      return {delivered:false,message:null};
+    }
     const recorded = await recordCsMessage(db, {
       workspaceId, shopId: conv.shopId, platform: 'qianniu', customerUid: conv.customerUid,
       conversationKey: conv.conversationKey, msgId: id, direction: 'out', msgType: 'text', content, repliedBy: 'manual',

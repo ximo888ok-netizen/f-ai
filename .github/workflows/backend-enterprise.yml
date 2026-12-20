@@ -1,0 +1,74 @@
+name: Enterprise backend acceptance
+on:
+  workflow_dispatch:
+  push:
+    branches: ['ci/enterprise-*']
+permissions:
+  contents: read
+concurrency:
+  group: enterprise-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  enterprise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [PGlite, PostgreSQL]
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install backend from lockfile
+        run: |
+          npm ci --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/browser-tools" --no-audit --no-fund --ignore-scripts playwright@1.62.1
+          echo "FAI_TEST_PLAYWRIGHT_PATH=$RUNNER_TEMP/browser-tools/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Start isolated PostgreSQL databases
+        if: matrix.database == 'PostgreSQL'
+        run: |
+          pg_bin=$(find /usr/lib/postgresql -name initdb -type f -printf '%h\n' | sort -V | tail -1)
+          test -x "$pg_bin/pg_ctl"
+          data="$RUNNER_TEMP/regression-pg"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          printf '%s\n' "$password" | "$pg_bin/initdb" -D "$data" -U regression --auth=scram-sha-256 --pwfile=/dev/stdin --encoding=UTF8 --locale=C --no-sync
+          "$pg_bin/pg_ctl" -D "$data" -o "-h 127.0.0.1 -p 55432 -k $RUNNER_TEMP" -l "$RUNNER_TEMP/regression-pg.log" -w start
+          base="postgresql://regression:$password@127.0.0.1:55432"
+          {
+            echo "FAI_QA_PG_ADMIN_URL=$base/postgres"
+            echo "FAI_QA_PG_DATA=$data"
+            echo "FAI_QA_PG_BIN=$pg_bin"
+            echo 'FAI_TEST_SMS_REAL_BACKOFF=1'
+          } >> "$GITHUB_ENV"
+      - name: Test synthetic enterprise operations, video, knowledge and support
+        env:
+          DATABASE: ${{ matrix.database }}
+        run: |
+          set -eo pipefail
+          suites=(test/enterprise-*.test.js test/cs-ops-parity.test.js test/cs-shops.test.js test/cs-pdd-engine.test.js test/cs-douyin-qianniu.test.js test/ops-platforms.test.js test/ops-platforms-browser.test.js test/remaining-workflows.test.js test/knowledge-enterprise.test.js)
+          failed=0
+          for suite in "${suites[@]}"; do
+            if [[ "$DATABASE" == PostgreSQL ]]; then
+              node test-support/run-postgres-suite.mjs "$suite" | tee "$RUNNER_TEMP/enterprise.tap" || failed=1
+            else
+              node --test --test-reporter=tap "$suite" | tee "$RUNNER_TEMP/enterprise.tap" || failed=1
+            fi
+            grep -qx '# skipped 0' "$RUNNER_TEMP/enterprise.tap" || failed=1
+            grep -qx '# todo 0' "$RUNNER_TEMP/enterprise.tap" || failed=1
+          done
+          (( failed == 0 ))
+      - name: Stop the temporary database
+        if: always() && matrix.database == 'PostgreSQL'
+        run: |
+          if [[ -n "${FAI_QA_PG_BIN:-}" && -e "$RUNNER_TEMP/regression-pg/postmaster.pid" ]]; then
+            "$FAI_QA_PG_BIN/pg_ctl" -D "$RUNNER_TEMP/regression-pg" -m fast -w stop
+          fi

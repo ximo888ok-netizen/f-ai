@@ -43,7 +43,7 @@ const TOOL_SPECS = [
     async run(params, deps) {
       const query = String(params.query ?? '').trim();
       if (!query) return '请提供搜索关键词';
-      const hits = await searchCsKnowledge(deps.db, deps.workspaceId, { shopId: deps.shopId, platform: 'pdd', query, limit: 5 });
+      const hits = await searchCsKnowledge(deps.db, deps.workspaceId, { shopId: deps.shopId, platform: 'pdd', query, limit: 5, faqOnly:true });
       if (!hits.length) return '知识库未命中相关条目。';
       return hits.map(h => `【${h.title}】\n${h.content}`).join('\n\n');
     },
@@ -76,9 +76,14 @@ const TOOL_SPECS = [
     parameters: { type: 'object', properties: { order_sn: { type: 'string', description: '订单号，如 260915-152693696863189' } }, required: ['order_sn'] },
     async run(params, deps) {
       if (!deps.orderApi) return '[订单服务未就绪]';
-      const res = await deps.orderApi.getOrderBySn(String(params.order_sn ?? ''));
+      const wanted = String(params.order_sn ?? '');
+      const mine = await deps.orderApi.listCustomerOrders(deps.customerUid,{pageNo:1,pageSize:20});
+      if (!mine.success || !mine.orders.some(item=>item.orderSn===wanted)) return '该订单不在当前买家已核实的订单中，请人工核对。';
+      const res = await deps.orderApi.getOrderBySn(wanted);
       if (!res.success) return `订单查询失败：${res.error_msg || '未查到'}`;
       const o = res.order;
+      if (o.orderSn!==wanted) return '订单信息不符，请人工核对。';
+      deps.verified = true;
       return `订单号：${o.orderSn}\n状态：${o.statusText || o.statusKind}\n商品：${o.goodsName} ${o.spec} ×${o.goodsNumber}\n金额：¥${o.orderAmountYuan || '—'}\n快递单号：${o.trackingNumber || '暂未发货'}`;
     },
   },
@@ -91,6 +96,7 @@ const TOOL_SPECS = [
       const res = await deps.orderApi.listCustomerOrders(deps.customerUid, { pageNo: Number(params.page ?? 1), pageSize: 20 });
       if (!res.success) return `查询客户订单失败：${res.error_msg || '未知原因'}。请如实说明暂未查到，切勿编造。`;
       if (!res.orders.length) return '该客户名下暂无订单记录。';
+      deps.verified = true;
       return res.orders.map(o => `订单 ${o.orderSn} | ${o.statusText || o.statusKind} | ${o.goodsName} ×${o.goodsNumber} | ¥${o.orderAmountYuan || '—'} | 快递:${o.trackingNumber || '未发'}${o.hasAfterSales ? ' | 有售后中' : ''}`).join('\n');
     },
   },
@@ -139,7 +145,7 @@ export const PDD_TOOL_SCHEMAS = TOOL_SPECS.map(({ name, description, parameters 
 export function createPddCustomerAgent({ db, providers, depsFor }) {
   async function reply(ctx) {
     const deps = depsFor(ctx.shopId, ctx.senderId);
-    const memories = await searchAgentMemories(db, deps.workspaceId, ctx.shopId, ctx.content, 4);
+    const memories = await searchAgentMemories(db, deps.workspaceId, ctx.shopId, ctx.content, 4, ctx.senderId);
     const memoryBlock = memories.length
       ? '\n\n【店主过往人工示范参考】\n' + memories.map((m, i) => `${i + 1}. 客户问：${m.customerQuestion}\n   人工回复：${m.humanReply}`).join('\n')
       : '';
@@ -166,18 +172,20 @@ export function createPddCustomerAgent({ db, providers, depsFor }) {
     if (messages.at(-1)?.role !== 'user') messages.push({ role: 'user', content: ctx.content || '[买家消息]' });
 
     const depsPayload = { ...deps, db, shopId: ctx.shopId, customerUid: ctx.senderId };
+    // A live order answer must use the buyer-scoped read path. The model cannot send cards independently.
+    const allowed = ctx.resolve ? PDD_TOOL_SCHEMAS.filter(t=>['get_customer_orders','get_order_detail','search_customer_service_knowledge','request_human_handoff','escalate_to_human','create_ticket'].includes(t.name)) : PDD_TOOL_SCHEMAS;
     let lastText = '';
     for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter += 1) {
       const resp = await invokeCsChat(providers, {
         workspaceId: deps.workspaceId,
         modelId: deps.modelId,
         messages,
-        tools: PDD_TOOL_SCHEMAS,
+        tools: allowed,
         imageUrls: iter === 0 && ctx.mediaUrl ? [ctx.mediaUrl] : [],
       });
       if (!resp.toolCalls?.length) {
         lastText = sanitizeModelReply(resp.text);
-        return lastText || null;
+        return ctx.resolve && !depsPayload.verified ? null : (lastText || null);
       }
       messages.push({
         role: 'assistant',
@@ -187,7 +195,7 @@ export function createPddCustomerAgent({ db, providers, depsFor }) {
         ...(resp.responseItems ? { responseItems: resp.responseItems } : {}),
       });
       for (const call of resp.toolCalls) {
-        const spec = TOOLS_BY_NAME.get(call.name);
+        const spec = allowed.some(t=>t.name===call.name) && TOOLS_BY_NAME.get(call.name);
         let output;
         if (!spec) {
           output = `[工具不存在: ${call.name}]`;
@@ -196,7 +204,7 @@ export function createPddCustomerAgent({ db, providers, depsFor }) {
             const parsed = JSON.parse(call.arguments || '{}');
             output = await spec.run(parsed, depsPayload);
           } catch (err) {
-            output = `[工具调用失败: ${err instanceof Error ? err.message : String(err)}]`;
+            output = '[工具调用失败，请转人工核对]';
           }
         }
         messages.push({ role: 'tool', toolCallId: call.id, name: call.name, content: String(output) });

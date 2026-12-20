@@ -1,3 +1,4 @@
+import { approvedRoute } from './ops-approvals.js';
 import { invokeCsChat, sanitizeModelReply } from '../cs/cs-llm-bridge.js';
 import { CS_PLATFORMS, getCsShop, readCsShopCredentials } from '../cs/cs-shop-store.js';
 import { ApiError, array, bool, choice, integer, object, route, text, uuid } from '../http.js';
@@ -14,12 +15,14 @@ import { generateOpsReviewReply } from './ops-review-ai.js';
 import { getOpsInvite, getOpsReview, markOpsInviteStatus, markOpsReviewReplied, markOpsReviewReported, saveOpsReviewDraft } from './ops-store.js';
 import { PddHttpClient } from '../cs/pdd-http.js';
 import { submitDouyinReviewReply } from './ops-douyin-review.js';
+import { audit } from '../merchant-audit.js';
+import { registerOpsScheduler, timingFields } from './ops-scheduler.js';
 
 export function registerOpsParityRoutes(app, db, {
   vault, providers, fetchImpl = globalThis.fetch, wsFactory,
   pddSaturnFactory, pddEnrollFactory, douyinReviewApi, inviteSendDeps = {},
 }) {
-  const common = { manager: true, tags: ['AI Operations Parity'] };
+  const common = { manager: true, feature: 'operations', tags: ['AI Operations Parity'] };
   const saturnFor = (shop, creds) => pddSaturnFactory
     ? pddSaturnFactory(shop, creds)
     : new PddSaturnApi(new PddHttpClient({ shopId: shop.id, userId: shop.platformUserId, cookies: creds.cookiesMap, fetchImpl }));
@@ -65,11 +68,16 @@ export function registerOpsParityRoutes(app, db, {
     return { passed: res.passed, canEnrollGoods: res.canEnrollGoods, warnings: res.warnings };
   });
 
-  route(app, 'POST', '/v1/ops/enroll/execute', {
+  approvedRoute(app, db, 'POST', '/v1/ops/enroll/execute', {
     ...common, body: object({ shopId: uuid, activityId: text(32, 1), activityName: text(160, 0), goodsIds: array(text(32, 1), 50), priceMap: { type: 'object', additionalProperties: { type: 'number', minimum: 0 } } }, ['shopId', 'activityId', 'goodsIds']),
   }, async req => {
     const { shop, creds } = await requireCreds(req.context.workspaceId, req.body.shopId, 'pdd');
-    const result = await enrollFor(shop, creds).executeEnroll(req.body.activityId, req.body.goodsIds, req.body.priceMap || {});
+    const client = enrollFor(shop, creds);
+    const checked = await client.preCheck(req.body.activityId,req.body.goodsIds);
+    if (!checked.passed || !req.body.goodsIds.every(id=>checked.canEnrollGoods?.includes(id))) {
+      return {success:false,successList:[],failList:req.body.goodsIds.map(goodsId=>({goodsId,message:'报名资格已变化，未提交'}))};
+    }
+    const result = await client.executeEnroll(req.body.activityId, req.body.goodsIds, req.body.priceMap);
     const logRows = [
       ...(result.successList || []).map(x => ({ goodsId: x.goodsId, enrollPrice: Number(req.body.priceMap?.[x.goodsId] ?? 0), status: 'succeeded', message: '报名成功' })),
       ...(result.failList || []).map(x => ({ goodsId: x.goodsId, enrollPrice: Number(req.body.priceMap?.[x.goodsId] ?? 0), status: 'failed', message: x.message })),
@@ -83,7 +91,7 @@ export function registerOpsParityRoutes(app, db, {
   }, async req => ({ items: await listEnrollRecords(db, req.context.workspaceId, req.query) }));
 
   // ── Reviews Batch & Schedules ──
-  route(app, 'POST', '/v1/ops/reviews/batch-report', {
+  approvedRoute(app, db, 'POST', '/v1/ops/reviews/batch-report', {
     ...common, body: object({ ids: array(uuid, 50), reportType: choice('1', '2', '3', '8'), describes: text(500, 1) }),
   }, async req => {
     const results = [];
@@ -133,16 +141,22 @@ export function registerOpsParityRoutes(app, db, {
     return { results, succeeded: results.filter(x => x.ok).length };
   });
 
+  registerOpsScheduler(app, db);
   route(app, 'GET', '/v1/ops/reviews/schedules', {
     ...common, querystring: object({ shopId: uuid }, []),
   }, async req => ({ items: await listReviewSchedules(db, req.context.workspaceId, req.query) }));
 
   route(app, 'POST', '/v1/ops/reviews/schedules', {
-    ...common, body: object({ shopId: uuid, mode: choice('scheduled', 'ai'), dailyTime: text(10, 4), reportType: choice('1', '2', '3', '8'), template: text(500, 0), enabled: bool }, ['shopId', 'mode']),
-  }, async req => {
-    await getCsShop(db, req.context.workspaceId, req.body.shopId);
-    return { schedule: await upsertReviewSchedule(db, req.context.workspaceId, req.body) };
-  });
+    ...common, body: object({ shopId: uuid, mode: choice('scheduled', 'ai'), ...timingFields,
+      reportType: choice('1', '2', '3', '8'), template: text(500, 0) }, ['shopId', 'mode']),
+  }, req => db.transaction(async tx => {
+    const { workspaceId, accountId } = req.context;
+    await getCsShop(tx, workspaceId, req.body.shopId);
+    const schedule = await upsertReviewSchedule(tx, workspaceId, req.body, accountId);
+    const { shopId, mode, dailyTime, timezone, enabled } = schedule;
+    await audit(tx, req, 'workspace', 'ops.review.schedule', schedule.id, { shopId, mode, dailyTime, timezone, enabled });
+    return { schedule, delivery: 'manual-review-only' };
+  }));
 
   // ── Invites Templates, Blacklist, Skip & Batch ──
   route(app, 'GET', '/v1/ops/invite-templates', {

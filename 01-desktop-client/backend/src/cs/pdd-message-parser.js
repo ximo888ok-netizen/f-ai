@@ -200,7 +200,8 @@ export function parsePddFrame(raw) {
       content,
       rawContent,
       mediaUrl,
-      productId: payload?.goods_id ? String(payload.goods_id) : undefined,
+      productId: payload?.goods_id ? String(payload.goods_id) : pickStr(info,['goods_id','goodsId']) || undefined,
+      skuId: pickStr(info?.data,['sku_id','skuId']) || pickStr(info,['sku_id','skuId']) || undefined,
       payload,
     },
   };

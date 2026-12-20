@@ -16,7 +16,7 @@ const revision=integer(1,2147483646);
 const owned='workspace_id=$1 AND account_id=$2 AND id=$3';
 const summaryFields='id,title,revision,updated_at AS "updatedAt"';
 const allFields=summaryFields+',storyboard,delivery';
-const keyOf=request=>[request.context.workspaceId,request.context.accountId,request.params.id];
+const keyOf=request=>[request.context.workspaceId.toLowerCase(),request.context.accountId,request.params.id?.toLowerCase()];
 const changed=()=>new ApiError(409,'STORYBOARD_CHANGED','分镜版本已更新，请重新读取后再操作。');
 
 const checks=array(object({id:text(80),label:text(80),detail:text(240),passed:bool}),8,8);
@@ -29,10 +29,37 @@ const generateSpec=object({product:productSpec,brief:briefSpec,prompts:promptsSp
 const generationSpec=object({storyboard:storyboardSpec,checks,taskId:uuid,generation:object({
   source:choice('model','local'),reason:text(400),modelId:text(200)},['source','reason'])},['storyboard','checks','generation']);
 
-async function readBoard(db,key,lock=false) {
+export async function readBoard(db,key,lock=false) {
   const saved=await row(db,`SELECT ${allFields} FROM product_video_storyboards WHERE ${owned}${lock?' FOR UPDATE':''}`,key);
   if (!saved) throw notFound('商品分镜');
   return saved;
+}
+
+export async function lockStoryboardRender(tx,key) {
+  const lock=await row(tx,'SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS acquired',['product-storyboard:'+key.join(':')]);
+  if (!lock.acquired) throw new ApiError(409,'STORYBOARD_RENDERING','该分镜正在合成，请稍后查看交付。');
+}
+
+// Both synchronous and queued exports use this commit path. Never publish a stale
+// revision, unauthorized source, or partial set of three placements.
+export async function publishStoryboard(tx,key,context,saved,rendered) {
+  await requireFeature(tx,context,'video','video.export',true);
+  const current=await readBoard(tx,key,true);
+  const {revision}=saved;
+  if (current.revision!==revision) throw changed();
+  const {product,shots}=current.storyboard;
+  const sourceIds=await checkAssets(tx,key,product,shots,{lock:true});
+  const status=current.delivery && await deliveryStatus(tx,key,current.delivery);
+  if (status?.blocked) throw notFound('可用的交付素材');
+  if (status?.ready) return current.delivery;
+  const retained=current.delivery?.outputs.filter(file=>status.available.has(file.assetId));
+  const outputs=await storeOutputs(tx,key,current,rendered,sourceIds,retained);
+  const meta={...rendered.meta,storyboardId:current.id,revision,schema:current.storyboard.schema,
+    product:{title:product.title,category:product.category,price:product.price,points:product.points,specs:product.specs,cta:product.cta},
+    brief:current.storyboard.brief,export_matrix:current.storyboard.export_matrix,storyboardChecks:checkStoryboard(current.storyboard),outputs};
+  const delivery={id:current.id,revision,outputs,meta};
+  await tx.query(`UPDATE product_video_storyboards SET delivery=$4::jsonb WHERE ${owned}`,[...key,JSON.stringify(delivery)]);
+  return delivery;
 }
 
 async function checkedInput(db,key,input,lock=false) {
@@ -173,8 +200,7 @@ export function registerProductStoryboards(app,db,providers,shops,renderer) {
     const key=keyOf(request);
     const {revision}=request.body;
     return db.transaction(async tx=>{
-      const lock=await row(tx,'SELECT pg_try_advisory_xact_lock(hashtextextended($1,0)) AS acquired',['product-storyboard:'+key.join(':')]);
-      if (!lock.acquired) throw new ApiError(409,'STORYBOARD_RENDERING','该分镜正在合成，请稍后查看交付。');
+      await lockStoryboardRender(tx,key);
       const saved=await readBoard(tx,key);
       if (saved.revision!==revision) throw changed();
       const {product,shots}=saved.storyboard;
@@ -184,22 +210,13 @@ export function registerProductStoryboards(app,db,providers,shops,renderer) {
         if (status.blocked) throw notFound('可用的交付素材');
         if (status.ready) return saved.delivery;
       }
+      const queued=await row(tx,`SELECT 1 FROM product_video_batch_items WHERE workspace_id=$1 AND account_id=$2
+        AND storyboard_id=$3 AND revision=$4 AND state IN ('queued','running')`,[...key,revision]);
+      if (queued) throw new ApiError(409,'STORYBOARD_RENDERING','该分镜已在批量合成队列中。');
       if (!renderer?.productStoryboard) throw new ApiError(503,'VIDEO_EXPORT_UNAVAILABLE','当前部署没有配置视频合成。');
       const frames=await checkAssets(tx,key,product,shots,{withBytes:true});
       const rendered=await renderer.productStoryboard({shots:frames,product});
-      await requireFeature(tx,request.context,'video','video.export',true);
-      if ((await readBoard(tx,key,true)).revision!==revision) throw changed();
-      const sourceIds=await checkAssets(tx,key,product,shots,{lock:true});
-      const status=saved.delivery && await deliveryStatus(tx,key,saved.delivery);
-      if (status?.blocked) throw notFound('可用的交付素材');
-      const retained=saved.delivery?.outputs.filter(file=>status.available.has(file.assetId));
-      const outputs=await storeOutputs(tx,key,saved,rendered,sourceIds,retained);
-      const meta={...rendered.meta,storyboardId:saved.id,revision,schema:saved.storyboard.schema,
-        product:{title:product.title,category:product.category,price:product.price,points:product.points,specs:product.specs,cta:product.cta},
-        brief:saved.storyboard.brief,export_matrix:saved.storyboard.export_matrix,storyboardChecks:checkStoryboard(saved.storyboard),outputs};
-      const delivery={id:saved.id,revision,outputs,meta};
-      await tx.query(`UPDATE product_video_storyboards SET delivery=$4::jsonb WHERE ${owned}`,[...key,JSON.stringify(delivery)]);
-      return delivery;
+      return publishStoryboard(tx,key,request.context,saved,rendered);
     });
   });
 }

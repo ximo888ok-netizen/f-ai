@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "packKey": "builtin-foreign-trade",
+  "name": "外贸与出口",
+  "description": "英文产品资料、展会邀约、交付进度与买家视频。",
+  "locale": "en-US",
+  "titleKey": "productName",
+  "categories": [
+    {
+      "id": "catalog",
+      "name": "Buyer catalogue",
+      "sort": 10
+    },
+    {
+      "id": "exhibition",
+      "name": "Trade shows",
+      "sort": 20
+    },
+    {
+      "id": "supply",
+      "name": "Supply updates",
+      "sort": 30
+    },
+    {
+      "id": "motion",
+      "name": "Buyer films",
+      "sort": 40
+    }
+  ],
+  "templates": [
+    {
+      "templateId": "trade-sheet",
+      "category": "catalog",
+      "route": "layout",
+      "order": 1
+    },
+    {
+      "templateId": "trade-lineup",
+      "category": "catalog",
+      "route": "layout",
+      "order": 2
+    },
+    {
+      "templateId": "trade-sample",
+      "category": "catalog",
+      "route": "image-ai",
+      "order": 3
+    },
+    {
+      "templateId": "trade-parts",
+      "category": "catalog",
+      "route": "image-ai",
+      "order": 4
+    },
+    {
+      "templateId": "trade-booth",
+      "category": "exhibition",
+      "route": "layout",
+      "order": 5
+    },
+    {
+      "templateId": "trade-meeting",
+      "category": "exhibition",
+      "route": "layout",
+      "order": 6
+    },
+    {
+      "templateId": "trade-collection",
+      "category": "exhibition",
+      "route": "image-ai",
+      "order": 7
+    },
+    {
+      "templateId": "trade-followup",
+      "category": "exhibition",
+      "route": "layout",
+      "order": 8
+    },
+    {
+      "templateId": "trade-packing",
+      "category": "supply",
+      "route": "layout",
+      "order": 9
+    },
+    {
+      "templateId": "trade-process",
+      "category": "supply",
+      "route": "layout",
+      "order": 10
+    },
+    {
+      "templateId": "trade-finish",
+      "category": "supply",
+      "route": "image-ai",
+      "order": 11
+    },
+    {
+      "templateId": "trade-dispatch",
+      "category": "supply",
+      "route": "layout",
+      "order": 12
+    },
+    {
+      "templateId": "trade-walk",
+      "category": "motion",
+      "route": "video",
+      "order": 13
+    },
+    {
+      "templateId": "trade-inspection",
+      "category": "motion",
+      "route": "video",
+      "order": 14
+    },
+    {
+      "templateId": "trade-handover",
+      "category": "motion",
+      "route": "video",
+      "order": 15
+    }
+  ],
+  "slots": {
+    "texts": [
+      {
+        "key": "productName",
+        "label": "Product name",
+        "type": "text",
+        "max": 80,
+        "required": true
+      },
+      {
+        "key": "model",
+        "label": "Model / series",
+        "type": "text",
+        "max": 50,
+        "required": false
+      },
+      {
+        "key": "highlight",
+        "label": "Buyer benefit",
+        "type": "text",
+        "max": 90,
+        "required": false
+      },
+      {
+        "key": "callToAction",
+        "label": "Next action",
+        "type": "text",
+        "max": 80,
+        "required": false
+      },
+      {
+        "key": "productNameZh",
+        "label": "Chinese product name (optional)",
+        "type": "text",
+        "max": 80,
+        "required": false
+      },
+      {
+        "key": "highlightZh",
+        "label": "Chinese buyer benefit (optional)",
+        "type": "text",
+        "max": 90,
+        "required": false
+      }
+    ],
+    "assets": [
+      {
+        "key": "sample",
+        "label": "Sample photo",
+        "role": "sample",
+        "min": 0,
+        "max": 3,
+        "required": false
+      },
+      {
+        "key": "process",
+        "label": "Process detail",
+        "role": "process",
+        "min": 0,
+        "max": 2,
+        "required": false
+      }
+    ]
+  },
+  "photoRoles": [
+    {
+      "role": "sample",
+      "label": "Sample photo"
+    },
+    {
+      "role": "process",
+      "label": "Process detail"
+    }
+  ],
+  "knowledge": {
+    "fields": [
+      {
+        "key": "company",
+        "label": "Supplier name",
+        "type": "text",
+        "maxLength": 100
+      },
+      {
+        "key": "specifications",
+        "label": "Verified specifications",
+        "type": "list",
+        "maxLength": 100,
+        "max": 8,
+        "required": true
+      },
+      {
+        "key": "markets",
+        "label": "Target markets",
+        "type": "list",
+        "maxLength": 60,
+        "max": 5
+      },
+      {
+        "key": "terms",
+        "label": "Confirmed trade terms",
+        "type": "textarea",
+        "maxLength": 380
+      },
+      {
+        "key": "brandColor",
+        "label": "Brand colour",
+        "type": "color",
+        "maxLength": 7
+      }
+    ],
+    "docSnippetLimit": 2
+  },
+  "prompt": {
+    "system": "Create an English-language buyer-facing visual using the supplied product and supplier facts. Preserve sample geometry, finish, model codes and measurement units.",
+    "constraints": [
+      "Use only verified specifications and explicitly supplied commercial terms.",
+      "Do not invent certifications, test results, lead times or prices."
+    ],
+    "negative": "Unverified seals, invented marks, fake measurements, unreadable labels.",
+    "maxChars": 2400
+  },
+  "video": {
+    "templates": [
+      {
+        "id": "trade-walk",
+        "name": "Sample walkthrough",
+        "prompt": "Open on the complete sample, move to its distinguishing detail, then return to the approved model identifier.",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "Show the entire supplied sample at eye level."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "Move in on its distinguishing visible detail."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "Return to the approved model identifier."
+          }
+        ]
+      },
+      {
+        "id": "trade-inspection",
+        "name": "Inspection sequence",
+        "prompt": "Introduce the inspection point, show the actual check and close on the supplied observation.",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "Establish the actual inspection point."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "Show the check without inventing a measurement."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "Hold on the recorded observation."
+          }
+        ]
+      },
+      {
+        "id": "trade-handover",
+        "name": "Buyer handover",
+        "prompt": "Introduce the sample set, show the included documentation and finish with the requested buyer action.",
+        "storyboardHints": [
+          {
+            "start": 0,
+            "end": 4,
+            "hint": "Introduce the supplied sample set."
+          },
+          {
+            "start": 4,
+            "end": 8,
+            "hint": "Show the included documents in a clean arrangement."
+          },
+          {
+            "start": 8,
+            "end": 12,
+            "hint": "End on the requested follow-up action."
+          }
+        ]
+      }
+    ]
+  },
+  "compliance": {
+    "bannedWords": [
+      "guaranteed customs clearance",
+      "guaranteed delivery worldwide"
+    ],
+    "requireConsent": false
+  }
+}

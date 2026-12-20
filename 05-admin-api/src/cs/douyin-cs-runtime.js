@@ -1,3 +1,4 @@
+import { runLiveReply } from './cs-live-reply.js';
 import { createDouyinCsChannel } from './douyin-channel.js';
 import { createDouyinCustomerAgent } from './douyin-cs-agent.js';
 import { DOUYIN_LOGIN_REQUIRED, fetchDouyinOrder, readDouyinReceptionOrders } from './douyin-im-protocol.js';
@@ -83,32 +84,35 @@ export function createDouyinCsRuntime({
       if (CUSTOMER_HANDOFF_REGEX.test(content) || handoffHit) {
         const reason = handoffHit ? `命中转人工规则：${handoffHit.pattern}` : '客户主动要求转人工';
         if (await tracker.enter(workspaceId, shop.id, msg.buyerId, reason) && worker.transport) {
-          await worker.transport.send({ conversationId: msg.conversationId, buyerId: msg.buyerId, text: CUSTOMER_HANDOFF_REPLY }).catch(() => null);
+          if (shop.settings?.serviceMode==='assist' || !worker.active) continue;
+          const notice = await worker.transport.send({ conversationId: msg.conversationId, buyerId: msg.buyerId, text: CUSTOMER_HANDOFF_REPLY }).catch(() => null);
+          if (!notice?.id) {
+            await insertRiskLog(db,workspaceId,shop.id,'cs_unconfirmed','转人工通知未收到平台确认');
+            continue;
+          }
           await recordCsMessage(db, {
             workspaceId, shopId: shop.id, platform: 'douyin', customerUid: msg.buyerId,
-            conversationKey: msg.conversationId, direction: 'out', msgType: 'text', content: CUSTOMER_HANDOFF_REPLY, repliedBy: 'handoff',
+            conversationKey: msg.conversationId, msgId:notice.id, direction: 'out', msgType: 'text', content: CUSTOMER_HANDOFF_REPLY, repliedBy: 'handoff',
           });
         }
         continue;
       }
       const conv = await readConv(workspaceId, shop.id, msg.buyerId);
       if (await tracker.isHandled(workspaceId, shop.id, msg.buyerId, conv)) continue;
-      const decision = await agentAndEngineFor(workspaceId).engine.process({
-        shopId: shop.id, senderId: msg.buyerId, content, kind: msg.kind ?? 'text',
-        mediaUrl: msg.imageUrl ?? '', aiEnabled: worker.shop.aiEnabled, shopSettings: worker.shop.settings,
+      await runLiveReply({
+        db,workspaceId,shop,record:msg.record,engine:agentAndEngineFor(workspaceId).engine,authorized:worker.authorized,
+        active:()=>worker.active && workers.get(shop.id)===worker && !!worker.transport,
+        handoff:reason=>tracker.enter(workspaceId,shop.id,msg.buyerId,reason),
+        send:async text=>{
+          const sent = await worker.transport.send({conversationId:msg.conversationId,buyerId:msg.buyerId,text});
+          return {confirmed:Boolean(sent?.id),id:sent?.id};
+        },
       });
-      if (decision.shouldReply && decision.content && worker.transport) {
-        const sent = await worker.transport.send({ conversationId: msg.conversationId, buyerId: msg.buyerId, text: decision.content }).catch(() => null);
-        await recordCsMessage(db, {
-          workspaceId, shopId: shop.id, platform: 'douyin', customerUid: msg.buyerId,
-          conversationKey: msg.conversationId, msgId: sent?.id || '', direction: 'out',
-          msgType: 'text', content: decision.content, repliedBy: decision.level,
-        });
-      }
     }
   }
 
   async function ingestOnce(worker, { triggerReply = true } = {}) {
+    if (worker.active && worker.authorized && !await worker.authorized()) throw new Error('店铺客服授权失效');
     worker.shop = await getCsShop(db, worker.workspaceId, worker.shop.id);
     if (!worker.transport) {
       const factory = transportFactory ?? (opts => createDouyinCsChannel(opts));
@@ -125,10 +129,10 @@ export function createDouyinCsRuntime({
         workspaceId: worker.workspaceId, shopId: worker.shop.id, platform: 'douyin',
         customerUid: msg.buyerId, customerName: msg.buyerName || '', conversationKey: msg.conversationId,
         msgId: msg.id || '', direction: dir, msgType: msg.kind || 'text',
-        content, rawContent: msg.orderId || '', mediaUrl: msg.imageUrl || '',
+        content, rawContent: msg.orderId || '', mediaUrl: msg.imageUrl || '', goodsRef: msg.productId, skuRef:msg.skuId,
         ...(dir === 'out' ? { repliedBy: 'manual' } : {}),
       });
-      if (res.inserted) added.push(msg);
+      if (res.inserted) added.push({...msg,record:res});
     }
     worker.state = 'running';
     worker.lastError = '';
@@ -176,10 +180,11 @@ export function createDouyinCsRuntime({
     return worker;
   }
 
-  async function startShop(workspaceId, shopId) {
+  async function startShop(workspaceId, shopId, authorized) {
     const existing = workers.get(shopId);
     if (existing?.active) return getShopStatus(workspaceId, shopId);
     const worker = existing ?? await createWorker(workspaceId, shopId);
+    worker.authorized = authorized;
     worker.active = true;
     worker.state = 'starting';
     await ingestOnce(worker, { triggerReply: false }).catch(err => {
@@ -221,9 +226,13 @@ export function createDouyinCsRuntime({
       const factory = transportFactory ?? (opts => createDouyinCsChannel(opts));
       w.transport = await factory({ shopId: conv.shopId, cookies: w.cookieList, stateDir, launchBrowser });
     }
-    const sent = await w.transport.send({ conversationId: conv.conversationKey, buyerId: conv.customerUid, text: content });
     tracker.markTouched(conv.shopId, conv.customerUid);
     await tracker.enter(workspaceId, conv.shopId, conv.customerUid, '工作台人工回复');
+    const sent = await w.transport.send({ conversationId: conv.conversationKey, buyerId: conv.customerUid, text: content }).catch(()=>null);
+    if (!sent?.id) {
+      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
+      return {delivered:false,message:null};
+    }
     const recorded = await recordCsMessage(db, {
       workspaceId, shopId: conv.shopId, platform: 'douyin', customerUid: conv.customerUid,
       conversationKey: conv.conversationKey, msgId: sent?.id || '', direction: 'out', msgType: 'text', content, repliedBy: 'manual',

@@ -1,3 +1,4 @@
+import {startIndexing} from './knowledge-vector.js';
 
 import { loadEnvFile } from 'node:process';
 import { readFileSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { installModels } from './models.js';
 import { startWorker } from './worker.js';
 import { createExaSearch } from './web-search.js';
 import { createVideoArchive } from './video-archive.js';
+import { startEnterpriseWorkers } from './enterprise-workers.js';
 import { createVideoDelivery } from './video-delivery.js';
 import { createCustomerAnswer } from './customer-answer.js';
 import { assertControlDatabase } from './workspace-database.js';
@@ -39,11 +41,10 @@ const db = postgres(settings.databaseUrl);
 await assertControlDatabase(db);
 const dedicatedDatabases = new Map([...settings.dedicatedDatabases].map(([key,url])=>[key,postgres(url)]));
 const providers = installModels(createProviders(settings.gateway), settings.models);
-const dependencies = { db, providers, shops: settings.shops, feishu, wechat:createWechatBindings(), sms:createSmsBindings(), realtimeVoice:createRealtimeBindings(),
+const dependencies = { db, providers, videoDelivery:createVideoDelivery(), shops: settings.shops, feishu, wechat:createWechatBindings(), sms:createSmsBindings(), realtimeVoice:createRealtimeBindings(),
   videoArchive: createVideoArchive(settings.videoArchiveOrigins) };
 const app = await buildApp({ ...dependencies, integrations: loadIntegrations(), dedicatedDatabases, cloudAssets, packagedStudio,
   serviceRole: settings.serviceRole, serveStudio: settings.serveStudio,
-  videoDelivery:createVideoDelivery(),
   customerAnswer:createCustomerAnswer(providers,process.env.CUSTOMER_ASSISTANT_LOCAL_MODEL_ID), origins: settings.origins, trustProxy: settings.trustProxy, publicOpenApi: settings.publicOpenApi,
   webSearch:createExaSearch(process.env.EXA_API_KEY), logger: true });
 await app.listen({ port: settings.port, host: settings.host });
@@ -56,10 +57,12 @@ const workers = workerGroups.flatMap(group => [
     ...group, tasksOnly: true, shortTasksOnly: settings.workerConcurrency > 1 && slot === 0,
   }, app.log)),
 ]);
+const stopEnterprise = startEnterpriseWorkers(workerGroups,app.log);
+const stopKnowledge=startIndexing(workerGroups,app.log);
 async function shutdown() {
   process.removeListener('SIGINT', shutdown);
   process.removeListener('SIGTERM', shutdown);
-  await Promise.all([app.close(), ...workers.map(stop=>stop())]);
+  await Promise.all([app.close(),stopEnterprise(),stopKnowledge(), ...workers.map(stop=>stop())]);
   await Promise.all([db.close(), ...[...dedicatedDatabases.values()].map(pool=>pool.close())]);
 }
 process.once('SIGINT', shutdown);

@@ -153,6 +153,8 @@ function normalizeMessage(raw) {
     senderId, receiverId: idStr(ext.security_receiver_id),
     nickname: str(ext.nickname) || str(ext.uname) || str(ext.nick_name),
     direction, kind, content, at,
+    ...(idStr(ext.product_id) ? {productId:idStr(ext.product_id)} : {}),
+    ...(idStr(ext.sku_id) ? {skuId:idStr(ext.sku_id)} : {}),
     ...(orderId ? { orderId } : {}),
     ...(/^https?:\/\//i.test(imageUrl) ? { imageUrl } : {}),
   };
@@ -199,6 +201,8 @@ export function parseDouyinReceptionPage(raw, collected = 0, pageSize = DOUYIN_R
         serverId: m.serverId, clientId: m.clientId,
         message: {
           id: m.id, conversationId, buyerId, buyerName, direction, kind: m.kind, content: m.content, at: m.at,
+          ...(m.productId ? {productId:m.productId} : {}),
+          ...(m.skuId ? {skuId:m.skuId} : {}),
           ...(m.orderId && m.direction === direction && (direction === 'buyer' || m.senderId !== buyerId) ? { orderId: m.orderId } : {}),
           ...(m.imageUrl ? { imageUrl: m.imageUrl } : {}),
         },

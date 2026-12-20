@@ -186,9 +186,7 @@ export function createPddEnrollClient({ shopId, userId = '', cookies, fetchImpl 
       goodsId: String(x?.goods_id ?? ''),
       message: String(x?.error_msg ?? '报名失败'),
     }));
-    if (resp?.success === true && !failList.length && !okIds.length) {
-      for (const g of built.body.create_goods_vos) okIds.push(String(g.goods_id));
-    }
+    // A transport-level success is not a per-product enrollment receipt.
     return {
       success: okIds.length > 0 || resp?.success === true,
       successList: okIds.map(id => ({ goodsId: id })),

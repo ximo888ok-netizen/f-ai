@@ -1,7 +1,8 @@
 
 import { createHash, randomUUID } from 'node:crypto';
-import { searchTerms } from './customer-answer.js';
+import { retrieve, meter, currentDocument, rankedSentences, termsFor } from './knowledge-retrieval.js';
 import { requireServiceShop } from './desk-shops.js';
+import { unsafeAnswer } from './cs/cs-answer-policy.js';
 import { row, rows } from './db.js';
 import { ApiError, array, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 
@@ -44,41 +45,52 @@ async function message(db,workspaceId,conversationId,sender,content,{sources=[],
     [workspaceId,conversationId,sender,content,JSON.stringify(sources),clientId,hash,replyTo]);
 }
 
-const sourceScope=`d.workspace_id=$1 AND d.base_id=ANY($3::uuid[])
+const sourceScope=`${currentDocument} AND d.workspace_id=$1 AND d.base_id=ANY($3::uuid[]) AND b.purpose IN ('customer','general')
   AND (d.customer_scope='{"general":true}'::jsonb OR d.customer_scope->>'productId'=$4::text)
-  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id=d.workspace_id AND m.account_id=$2
-    AND (m.role<>'member' OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.base_id=d.base_id AND g.account_id=m.account_id)))`;
+  AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id=d.workspace_id AND m.account_id=$2 AND m.state='active'
+    AND (m.role<>'member' OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=d.workspace_id AND g.base_id=d.base_id AND g.account_id=m.account_id)))`;
 
-async function snippets(db, context, current, search) {
-  const {workspaceId,accountId}=context;
-  const {knowledgeBaseIds,productId}=current;
-  if (!knowledgeBaseIds.length || !search) return [];
-  return rows(db, [
-    'SELECT d.base_id AS "baseId", b.name AS "baseName", d.id AS "documentId", d.name AS "documentName", d.customer_scope AS "customerScope", c.ordinal, c.content AS snippet',
-    'FROM document_chunks c JOIN documents d ON d.id = c.document_id JOIN knowledge_bases b ON b.id = d.base_id',
-    'WHERE '+sourceScope,
-    'AND (strpos(lower(c.content), lower($5)) > 0 OR EXISTS(SELECT 1 FROM unnest($6::text[]) AS token WHERE strpos(lower(c.content), token)>0))',
-    'ORDER BY (strpos(lower(c.content), lower($5))>0) DESC,',
-    '(SELECT count(*) FROM unnest($6::text[]) AS token WHERE strpos(lower(c.content), token)>0) DESC,',
-    "(d.customer_scope ? 'productId') DESC, d.created_at DESC,d.id,c.ordinal LIMIT 3",
-  ].join(' '), [workspaceId,accountId,knowledgeBaseIds,productId,search,searchTerms(search)]);
+async function snippets(db,context,current,query) {
+  if(!current.knowledgeBaseIds.length||!query)return {sources:[],conflict:false};
+  const {items,conflict}=await retrieve(db,context,{query,mode:'customer',baseIds:current.knowledgeBaseIds,subjectId:current.productId});
+  return {sources:items.map(({baseId,baseName,documentId,name:documentName,customerScope,ordinal,snippet,revision})=>
+    ({baseId,baseName,documentId,documentName,customerScope,ordinal,snippet,revision})),conflict};
+}
+const warning='已查到互相矛盾的规则，暂时不能确认，请转人工核实。';
+function supported(sources,query) {
+  const text=sources[0].snippet;
+  if(text.length<=160)return text;
+  return rankedSentences(text,query,termsFor(query,true))[0].slice(0,500);
 }
 
 async function replayAnswer(db,context,current,assistant) {
   if (!assistant?.sources.length || assistant.sources.some(source=>!source.customerScope)) return null;
   const {count}=await row(db,`SELECT count(*)::int AS count FROM jsonb_to_recordset($5::jsonb)
-    AS saved("documentId" uuid,ordinal integer,snippet text,"customerScope" jsonb)
-    JOIN documents d ON d.id=saved."documentId" AND d.customer_scope=saved."customerScope"
+    AS saved("documentId" uuid,ordinal integer,snippet text,"customerScope" jsonb,revision integer)
+    JOIN documents d ON d.id=saved."documentId" AND d.customer_scope=saved."customerScope" AND d.revision=coalesce(saved.revision,1)
+    JOIN knowledge_bases b ON b.workspace_id=d.workspace_id AND b.id=d.base_id
     JOIN document_chunks c ON c.document_id=d.id AND c.ordinal=saved.ordinal AND c.content=saved.snippet
     WHERE ${sourceScope}`,[context.workspaceId,context.accountId,current.knowledgeBaseIds,current.productId,JSON.stringify(assistant.sources)]);
   return count===assistant.sources.length?assistant:null;
 }
 
+// Only a short, topic-free clarification may continue the last successful query.
+// A new subject, product code or quantity must run its own search.
+const followUpForms = [
+  /^(?:呢|还有呢|继续|(?:再)?(?:详细|具体)(?:一点|点)|展开说说|(?:能|请)?详细(?:说说|说明)吗?)$/u,
+  /^(?:再)?(?:说一[次遍]|确认一下)$/u,
+  /^(?:应该)?(?:如何|怎么)(?:处理|操作)$/u,
+  /^(?:这|那|这些|那些)(?:也|都)?(?:适用|需要)吗$/u,
+  /^(?:还)?需要(?:留|注意|准备|提供)?什么$/u,
+];
+
 async function evidence(db,context,current,requestedSearch,content) {
-  const search=requestedSearch ?? content.slice(0,160);
-  const sources=await snippets(db,context,current,search);
-  if (sources.length || requestedSearch || search===current.lastSearch) return {sources,search};
-  return {sources:await snippets(db,context,current,current.lastSearch),search:current.lastSearch};
+  const short=content.replace(/^(?:我明白了[，,]|请问|请)/u,'').replace(/[?？。！!]+$/u,'').trim();
+  const follow=followUpForms.some(pattern=>pattern.test(short)||pattern.test(short.replace(/^(?:那|这个|然后)/u,'')));
+  const search=requestedSearch??((follow && current.lastSearch)||content.slice(0,160));
+  const result=await snippets(db,context,current,search);
+  if(current.knowledgeBaseIds.length)await meter(db,context.workspaceId,!result.sources.length,result.conflict);
+  return {...result,search};
 }
 
 async function sendMessage(db,context,id,body,answer) {
@@ -104,13 +116,13 @@ async function sendMessage(db,context,id,body,answer) {
       return {created,state:current.state,assistant:await replayAnswer(tx,context,current,assistant),replay:true};
     }
     const created=await message(tx,workspaceId,id,sender,content,{clientId:body.clientId,hash});
-    const {sources,search}=sender==='customer' && current.state==='assistant'
+    const {sources,search,conflict}=sender==='customer' && current.state==='assistant'
       ? await evidence(tx,context,current,requestedSearch,content) : {sources:[],search:null};
-    const lastSearch=sources.length?search:current.lastSearch;
+    const lastSearch=sources.length&&!conflict?search:null;
     await tx.query('UPDATE service_conversations SET updated_at=now(),last_search=$2 WHERE id=$1',[id,lastSearch]);
     if (!sources.length) return {created,state:current.state,assistant:null};
-    if (!answer) {
-      const assistant=await message(tx,workspaceId,id,'assistant',sources[0].snippet,{sources,replyTo:created.id});
+    if (!answer || conflict) {
+      const assistant=await message(tx,workspaceId,id,'assistant',conflict?warning:supported(sources,search),{sources,replyTo:created.id});
       return {created,state:current.state,assistant};
     }
     const history=await rows(tx,`SELECT id::text AS "messageId",reply_to::text AS "replyTo",sender,content,sources FROM service_messages WHERE workspace_id=$1 AND conversation_id=$2
@@ -119,7 +131,7 @@ async function sendMessage(db,context,id,body,answer) {
     const earlierQuestions=new Map(history.filter(turn=>turn.sender==='customer').map(turn=>[turn.messageId,turn.content]));
     const scopedHistory=[];
     for (const turn of history.reverse()) {
-      if (turn.sender!=='assistant' || !earlierQuestions.has(turn.replyTo) || !turn.sources.length) continue;
+      if (turn.content===warning || turn.sender!=='assistant' || !earlierQuestions.has(turn.replyTo) || !turn.sources.length) continue;
       const stillScoped=turn.sources.every(citation=>citation.customerScope && sources.some(source=>
         citation.documentId===source.documentId && citation.ordinal===source.ordinal && citation.snippet===source.snippet &&
         citation.customerScope.productId===source.customerScope.productId));
@@ -142,10 +154,11 @@ async function sendMessage(db,context,id,body,answer) {
     const latest=await row(tx,`SELECT id::text FROM service_messages WHERE workspace_id=$1 AND conversation_id=$2
       AND sender='customer' ORDER BY service_messages.id DESC LIMIT 1`,[workspaceId,id]);
     if (latest?.id!==turn.created.id) return outcome;
-    const sources=await snippets(tx,context,current,turn.search);
+    const {sources,conflict}=await snippets(tx,context,current,turn.search);
     if (!sources.length) return outcome;
     const unchanged=JSON.stringify(sources)===JSON.stringify(turn.sources);
-    const assistant=await message(tx,workspaceId,id,'assistant',unchanged && response || sources[0].snippet,
+    const answerText=unchanged && response && !unsafeAnswer(response) ? response : supported(sources,turn.search);
+    const assistant=await message(tx,workspaceId,id,'assistant',conflict?warning:answerText,
       {sources,replyTo:turn.created.id});
     return {...outcome,assistant};
   });
@@ -174,7 +187,7 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
     }
     if (baseIds.length) {
       const allowed = await rows(db, [
-        'SELECT b.id FROM knowledge_bases b WHERE b.workspace_id = $1 AND b.id = ANY($3::uuid[])',
+        "SELECT b.id FROM knowledge_bases b WHERE b.workspace_id = $1 AND b.id = ANY($3::uuid[]) AND b.purpose IN ('customer','general')",
         'AND ($4::boolean OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.base_id = b.id AND g.account_id = $2))',
       ].join(' '), [workspaceId, accountId, baseIds, request.context.role !== 'member']);
       if (allowed.length !== baseIds.length) throw notFound('Knowledge base');
@@ -201,7 +214,20 @@ export function registerCustomerService(app, db, answer=null, integrations={}) {
     const { workspaceId } = request.context;
     await enabled(db, workspaceId);
     const current = await conversation(db, request.context, request.params.id);
-    return { conversation: current, items: await rows(db, 'SELECT ' + messageFields + ' FROM service_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY service_messages.id LIMIT $3 OFFSET $4', [workspaceId, current.id, ...paginate(request.query)]) };
+    const items=await rows(db, 'SELECT ' + messageFields + ' FROM service_messages WHERE workspace_id = $1 AND conversation_id = $2 ORDER BY service_messages.id LIMIT $3 OFFSET $4', [workspaceId, current.id, ...paginate(request.query)]);
+    const refs=items.flatMap(item=>item.sender==='assistant'?item.sources:[]);
+    if(refs.length){
+      const allowed=await rows(db,`SELECT d.id,d.revision,d.customer_scope AS scope,c.ordinal,c.content FROM documents d
+        JOIN knowledge_bases b ON b.id=d.base_id AND b.workspace_id=d.workspace_id
+        JOIN document_chunks c ON c.document_id=d.id JOIN jsonb_to_recordset($5::jsonb) AS r("documentId" uuid,ordinal integer)
+        ON d.id=r."documentId" AND c.ordinal=r.ordinal WHERE ${sourceScope}`,
+        [workspaceId,request.context.accountId,current.knowledgeBaseIds,current.productId,JSON.stringify(refs.map(({documentId,ordinal})=>({documentId,ordinal})))]);
+      for(const item of items)if(item.sender==='assistant' && item.sources.some(ref=>!ref.customerScope||!allowed.some(v=>v.id===ref.documentId && v.ordinal===ref.ordinal &&
+        v.content===ref.snippet && v.revision===(ref.revision??1) && v.scope?.productId===ref.customerScope.productId))){
+        item.content='引用已更新或当前无权查看，请重新提问。';item.sources=[];
+      }
+    }
+    return {conversation:current,items};
   });
 
   route(app, 'POST', '/v1/customer-service/conversations/:id/messages', { feature: 'customer-service.answer',

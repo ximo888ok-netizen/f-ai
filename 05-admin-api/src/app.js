@@ -1,3 +1,6 @@
+import { registerIndustryPacks } from './industry-packs.js';
+import { registerKnowledgeProfiles } from './knowledge-profiles.js';
+import { registerGeneration } from './generation.js';
 import metadata from '../package.json' with { type: 'json' };
 import { catalog } from './catalog.js';
 import { registerMerchantConnections } from './merchant-connections.js';
@@ -9,7 +12,7 @@ import { registerMerchantSchedules } from './merchant-schedules.js';
 import { registerMerchantDraftReview } from './merchant-draft-review.js';
 import { registerMerchantAudit } from './merchant-audit.js';
 import { featureReleases, registerMerchantFeatures, requireFeature } from './merchant-features.js';
-import { registerProjectList, registerProjects } from './merchant-projects.js';
+import { registerProjects } from './merchant-projects.js';
 
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
@@ -27,7 +30,7 @@ import { createAuthDelivery } from './auth-delivery.js';
 import { registerAgency } from './agency.js';
 import { contracts, errorContracts } from './contracts.js';
 import { registerCustomerService } from './customer.js';
-import { checkMigrations, migrationFiles } from './db.js';
+import { checkMigrations, migrationFiles, row } from './db.js';
 import { ApiError, choice, object, route } from './http.js';
 import { createProviders } from './providers.js';
 import { registerSchedules } from './schedules.js';
@@ -78,6 +81,8 @@ import { createQianniuCsRuntime } from './cs/qianniu-cs-runtime.js';
 import { createCsRuntimeCoordinator } from './cs/cs-runtime-coordinator.js';
 import { registerCsRuntimeRoutes } from './cs/cs-runtime-routes.js';
 import { registerCsManageRoutes } from './cs/cs-manage-routes.js';
+import { registerEnterpriseVideo } from './enterprise-video.js';
+import { registerOpsApprovals } from './ops/ops-approvals.js';
 import { registerOpsRoutes } from './ops/ops-routes.js';
 import { registerOpsParityRoutes } from './ops/ops-parity-routes.js';
 
@@ -87,6 +92,7 @@ import { registerPlatformDirectory } from './platform-directory.js';
 import { registerPlatformActivity } from './platform-activity.js';
 import { registerPlatformCommerce } from './platform-commerce.js';
 import { createModelVault, createWebSearchRegistry, loadRuntimeModelConfigs, registerRuntimeModels } from './runtime-models.js';
+import { registerCloudBeta } from './cloud-beta.js';
 
 function reuseCompiledSchemas(compile, keyOf) {
   const compiled = new Map();
@@ -114,7 +120,7 @@ export async function buildApp({
   csLoginOptions = {},
   csRuntimeOptions = {},
   opsOptions = {},
-  requestRateLimitMax = 600,
+  requestRateLimitMax = process.env.FAI_BETA_NO_LIMIT === 'true' ? 3000 : 600,
   serviceRole = 'all',
   serveStudio = serviceRole === 'all' ? 'all' : 'none',
   studioDynamicConfig = null,
@@ -183,7 +189,8 @@ export async function buildApp({
       failure = new ApiError(500, 'INTERNAL_ERROR', 'The server could not complete this request');
     }
     if (failure.statusCode === 401) reply.header('www-authenticate', 'Bearer');
-    return reply.code(failure.statusCode).send({ error: { code: failure.code, message: failure.message, requestId: request.id } });
+    return reply.code(failure.statusCode).send({ error: { code: failure.code, message: failure.message, requestId: request.id,
+      ...(failure.errors ? {errors:failure.errors} : {}) } });
   });
 
   app.setNotFoundHandler((request, reply) => reply.code(404).send({
@@ -219,15 +226,20 @@ export async function buildApp({
   registerStudio(app, packagedStudio, loopbackOnly && Boolean(stateDir), { uiScope: serveStudio, dynamicConfig: studioDynamicConfig });
   registerVersionHelp(app);
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
-  registerAuth(app, db, authVerification, trialEnabled, !loopbackOnly);
+  registerAuth(app, db, authVerification, trialEnabled, platformOperatorIds);
   registerWorkspace(app, workspaceDb);
+  registerIndustryPacks(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
-  app.decorate('verifyFeature', (context, plugin) => {
+  await registerCloudBeta(app, { db, workspaceDb, providers, platformOperatorIds, stateDir });
+  app.decorate('verifyFeature', async (context, plugin) => {
     const capability = catalog.get(plugin);
+    const feature = capability?.pluginId ?? plugin;
+    if (['operations','customer-service','video'].includes(feature) && await row(db,
+      'SELECT 1 FROM account_plugin_entitlements WHERE account_id=$1 AND plugin_id=$2 AND NOT unlocked',
+      [context.accountId,feature])) throw new ApiError(403,'FEATURE_REVOKED','该账号的功能授权已撤销。');
     return requireFeature(workspaceDb, context, capability?.pluginId ?? plugin, capability?.id);
   });
 
-  if (isUserApi && !isAdminApi) registerProjectList(app, workspaceDb);
   if (isAdminApi) {
     const platform = { control: db, router: databaseRouter, requireOperator: platformOperator(platformOperatorIds), providers, realtimeVoice };
     registerPlatformControls(app, platform);
@@ -262,10 +274,14 @@ export async function buildApp({
 
   if (isUserApi) {
     registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
+    registerKnowledgeProfiles(app, workspaceDb);
+    registerGeneration(app, workspaceDb);
     registerStudioProducts(app, workspaceDb);
     registerStudioPsd(app, workspaceDb, videoDelivery);
     registerVideoDelivery(app, workspaceDb, videoDelivery);
     registerStoryboards(app, workspaceDb, videoDelivery);
+    registerEnterpriseVideo(app, workspaceDb, videoDelivery, db);
+    registerOpsApprovals(app, workspaceDb);
     registerProductStoryboards(app, workspaceDb, providers, shops, videoDelivery);
     registerListingDrafts(app, workspaceDb);
     registerShopOperations(app, workspaceDb);
@@ -279,14 +295,14 @@ export async function buildApp({
       stateDir,
       secretHex: process.env.FAI_SHOP_GRANT_KEY || process.env.FAI_MODEL_SECRET_KEY,
     });
-    const csLoginManager = createCsLoginManager({ db: workspaceDb, vault: csVault, stateDir, ...csLoginOptions });
-    const pddScanManager = createPddScanLoginManager({
-      db: workspaceDb, vault: csVault, verifiers: csLoginOptions.verifiers, fetchImpl: csLoginOptions.pddScanFetchImpl,
-    });
     const pddCsRuntime = createPddCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.pdd ?? {}) });
     const douyinCsRuntime = createDouyinCsRuntime({ db: workspaceDb, vault: csVault, providers, stateDir, ...csRuntimeOptions, ...(csRuntimeOptions.douyin ?? {}) });
     const qianniuCsRuntime = createQianniuCsRuntime({ db: workspaceDb, vault: csVault, providers, ...csRuntimeOptions, ...(csRuntimeOptions.qianniu ?? {}) });
     const csRuntime = createCsRuntimeCoordinator({ db: workspaceDb, providers, pdd: pddCsRuntime, douyin: douyinCsRuntime, qianniu: qianniuCsRuntime });
+    const csLoginManager = createCsLoginManager({ db: workspaceDb, vault: csVault, stateDir, ...csLoginOptions, replacePddCredentials: csRuntime.replacePddCredentials });
+    const pddScanManager = createPddScanLoginManager({
+      db: workspaceDb, vault: csVault, replacePddCredentials: csRuntime.replacePddCredentials, verifiers: csLoginOptions.verifiers, fetchImpl: csLoginOptions.pddScanFetchImpl,
+    });
     app.addHook('onClose', async () => {
       await csRuntime.closeAll();
       await csLoginManager.closeAll();
@@ -306,7 +322,7 @@ export async function buildApp({
     registerAgentConversations(app, workspaceDb);
     registerAgentFileExtract(app);
     registerCustomerService(app, workspaceDb, customerAnswer, integrations);
-    registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers });
+    registerCsShopRoutes(app, workspaceDb, { vault: csVault, loginManager: csLoginManager, scanManager: pddScanManager, verifiers: csLoginOptions.verifiers, csRuntime });
     registerCsOrderRoutes(app, workspaceDb, { vault: csVault, ...(csRuntimeOptions.orders ?? {}) });
     registerCsRuntimeRoutes(app, workspaceDb, { csRuntime });
     registerCsManageRoutes(app, workspaceDb, { vault: csVault, providers });

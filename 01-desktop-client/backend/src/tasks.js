@@ -1,3 +1,4 @@
+import { composeMarketStep, marketIndustry } from './generation.js';
 import { shopGrantExpired, connectionEnabled, modelProviders, requireConnection } from './merchant-connections.js';
 import { featureAllowed, memberFeatureSettings, requireFeature, updateFeature } from './merchant-features.js';
 
@@ -27,6 +28,7 @@ const tags = ['Tasks'];
 const idParams = object({ id: uuid });
 export const keySchema = { ...text(100, 8), pattern: '^(?!schedule:)[A-Za-z0-9_.:-]+$' };
 const taskFields = [
+  'input->>\'traceId\' AS "traceId"',
   'id', 'capability_id AS "capabilityId"', 'plugin_id AS "pluginId"', 'project_id AS "projectId"',
   'parent_id AS "parentId"', 'feature_version AS "featureVersion"', "CASE WHEN provider_id LIKE 'model:%' THEN substr(provider_id, 7) END AS \"modelId\"", 'state', 'cost', 'attempts', 'result', 'error_code AS "errorCode"',
   'created_at AS "createdAt"', 'updated_at AS "updatedAt"',
@@ -110,15 +112,18 @@ async function submit(db, providers, shops, context, input, parentId = null) {
   return db.transaction(connection => submitInTransaction(connection, providers, shops, context, input, parentId));
 }
 
-export async function submitInTransaction(connection, providers, shops, context, input, parentId = null, { requireImageAsset = false } = {}) {
+export async function submitInTransaction(connection, providers, shops, context, input, parentId = null, { requireImageAsset = false,traceId = null } = {}) {
   const { workspaceId, accountId } = context;
-  const { capabilityId: id, projectId, mode, parameters, idempotencyKey, confirmationId, imageQuality } = input;
+  const { capabilityId: id, projectId, mode, idempotencyKey, confirmationId, imageQuality } = input;
+  let parameters=input.parameters;
   const capability = catalog.get(id);
   const storedInput = { mode, parameters };
   if (requireImageAsset) storedInput.requireImageAsset = true;
+  if (traceId ?? input.traceId) storedInput.traceId = traceId ?? input.traceId;
   if (input.modelId !== undefined) storedInput.modelId = input.modelId;
   if (imageQuality !== undefined) storedInput.imageQuality = imageQuality;
-  const hash = digest(stableJson({ id, projectId: projectId ?? null, storedInput, parentId, confirmationId: confirmationId ?? null }));
+  const hash = digest(stableJson({ id, projectId: projectId ?? null, storedInput, parentId, confirmationId: confirmationId ?? null,
+    ...(input.industry ? {industry:input.industry} : {}) }));
   // The workspace plugin lock prevents submit/disable races. A per-wallet lock also
   // serializes requests that reuse an idempotency key across different plugins.
   await row(connection, 'SELECT balance FROM wallets WHERE workspace_id = $1 AND account_id = $2 FOR UPDATE', [workspaceId, accountId]);
@@ -130,6 +135,13 @@ export async function submitInTransaction(connection, providers, shops, context,
   }
 
   const featureVersion = await requireFeature(connection, context, capability.pluginId, id, true);
+  if (input.industry) {
+    if (!['image.main-image','video.from-image'].includes(id)) throw invalid('Industry market steps require an image or frame-to-video capability');
+    const result = await composeMarketStep(connection,context,input.industry,parameters,projectId,id);
+    parameters={...parameters,prompt:result.prompt,...(result.assetIds?.length ? {assetIds:result.assetIds} : {})};
+    storedInput.parameters=parameters;
+    storedInput.traceId=result.traceId;
+  }
   const assetIds=parameters.assetIds ?? parameters.listing?.assetIds ?? [];
   const reviewImages=needsImageReview(capability);
   // Return actionable source errors even on a deployment without an image model.
@@ -179,12 +191,14 @@ export async function submitInTransaction(connection, providers, shops, context,
   }
 
   storedInput.capabilitySignature = capabilitySignature(capability);
+  if (input.modelId === undefined && provider?.cloudRegistry) storedInput.autoFailover = true;
+  const resolvedCost = Number.isInteger(provider?.cloudCreditCost) ? provider.cloudCreditCost : capability.cost;
   const taskId = randomUUID();
-  await reserveCredits(connection, workspaceId, accountId, taskId, capability.cost);
+  await reserveCredits(connection, workspaceId, accountId, taskId, resolvedCost);
   const task = await row(connection, [
     'INSERT INTO tasks (id, workspace_id, account_id, project_id, parent_id, capability_id, provider_id, plugin_id, input, request_hash, idempotency_key, state, cost, feature_version)',
     "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'queued', $12, $13) RETURNING " + taskFields,
-  ].join(' '), [taskId, workspaceId, accountId, projectId ?? null, parentId, id, providerId, capability.pluginId, storedInput, hash, idempotencyKey, capability.cost, featureVersion]);
+  ].join(' '), [taskId, workspaceId, accountId, projectId ?? null, parentId, id, providerId, capability.pluginId, storedInput, hash, idempotencyKey, resolvedCost, featureVersion]);
   await logTask(connection, taskId, 'queued', 0);
   return { task, created: true };
 }
@@ -193,14 +207,11 @@ export async function finishTask(db, task, state, result, errorCode) {
   if (state!=='succeeded' && task.input?.parameters?.stream===true) {
     await db.query('DELETE FROM task_text_chunks WHERE task_id=$1',[task.id]);
   }
-  await db.query('UPDATE tasks SET state = $2, result = $3, error_code = $4, lease_id = NULL, lease_until = NULL, updated_at = now() WHERE id = $1', [task.id, state, result, errorCode]);
+  await db.query('UPDATE tasks SET state = $2, result = $3, error_code = $4, lease_id = NULL, lease_until = NULL, provider_poll_snapshot = NULL, updated_at = now() WHERE id = $1', [task.id, state, result, errorCode]);
   await finishCredits(db, task, state === 'succeeded');
   await logTask(db, task.id, state, task.attempts, errorCode);
-  const scheduled = task.idempotency_key?.startsWith('schedule:') && Boolean(await row(db,
-    'SELECT id FROM schedules WHERE workspace_id=$1 AND account_id=$2 AND id::text=$3',
-    [task.workspace_id,task.account_id,task.idempotency_key.split(':')[1]]));
-  await notify(db, task.workspace_id, task.account_id, scheduled ? 'schedule' : 'task', 'task.' + state, 'task:' + task.id,
-    { taskId: task.id, capabilityId: task.capability_id, state, errorCode, ...(scheduled?{scheduled:true}:{}) });
+  await notify(db, task.workspace_id, task.account_id, 'task', 'task.' + state, 'task:' + task.id,
+    { taskId: task.id, capabilityId: task.capability_id, state, errorCode });
 }
 
 export function registerTasks(app, db, providers, shops, retryProductImageTask) {
@@ -260,7 +271,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
     body: {
       ...object({
         capabilityId, modelId: modelIdSchema, mode: choice('chat', 'workflow'), parameters: freeObject, idempotencyKey: keySchema,
-        projectId: uuid, confirmationId: uuid, parentId: uuid, imageQuality: choice('low', 'medium', 'high'),
+        projectId: uuid, confirmationId: uuid, parentId: uuid, imageQuality: choice('low', 'medium', 'high'), industry: marketIndustry,
       }, ['capabilityId', 'mode', 'parameters', 'idempotencyKey']),
       allOf: capabilityRules,
     },

@@ -116,6 +116,8 @@ export function parseQianniuImMessage(model) {
   return {
     messageId, cid: String(msg.cid ?? ''), senderUid,
     senderNick: String(ext.sender_nick ?? ''), kind, content: body, imageUrl,
+    ...(typeof ext.itemId==='string' ? {productId:ext.itemId} : {}),
+    ...(typeof ext.skuId==='string' ? {skuId:ext.skuId} : {}),
     createdAt: Number(msg.createAt ?? 0),
   };
 }
