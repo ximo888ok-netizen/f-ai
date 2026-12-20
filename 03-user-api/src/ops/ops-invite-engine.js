@@ -5,8 +5,9 @@ import { PDD_ORIGIN, PddHttpClient } from '../cs/pdd-http.js';
 import { createQianniuImClient } from '../cs/qianniu-im-protocol.js';
 import { fetchQianniuSoldOrders } from '../cs/qianniu-verify.js';
 import { cleanReviewReply } from './ops-review-ai.js';
-import { isBuyerBlacklisted, listBlacklistedBuyerUids } from './ops-parity-store.js';
-import { countTodaySentInvites, markOpsInviteStatus, upsertOpsInvites } from './ops-store.js';
+import { deliverOnce } from './ops-delivery.js';
+import { listBlacklistedBuyerUids } from './ops-parity-store.js';
+import { markOpsInviteStatus, upsertOpsInvites } from './ops-store.js';
 
 const HARD_RULES = [
   { name: '返现/返款', pattern: /返现|返红包|返您|返你|返款|返差价|退款给|退差/i },
@@ -106,7 +107,7 @@ export async function collectPlatformInvites({ db, vault, workspaceId, shop, fet
       productName: String(o.goods_name ?? ''),
     })).filter(o => o.orderId);
   }
-  const blocked = await listBlacklistedBuyerUids(db, shop.id).catch(() => new Set());
+  const blocked = await listBlacklistedBuyerUids(db, shop.id);
   const filtered = orders.filter(o => !o.buyerUid || !blocked.has(String(o.buyerUid)));
   const collected = await upsertOpsInvites(db, workspaceId, shop.id, shop.platform, filtered);
   return { scanned: orders.length, collected, blocked: orders.length - filtered.length };
@@ -135,47 +136,47 @@ export async function draftInviteWithAi(providers, { workspaceId, modelId, invit
 }
 
 export async function sendInviteMessage({
-  db, vault, workspaceId, shop, invite, content, dailyLimit = 30,
+  db, req, vault, workspaceId, shop, invite, content, dailyLimit = 30,
   fetchImpl = globalThis.fetch, wsFactory, pddSenderFactory, qnClientFactory, douyinSend,
 }) {
-  if (invite.buyerUid && await isBuyerBlacklisted(db, shop.id, invite.buyerUid).catch(() => false)) {
-    throw new Error('该买家已被加入邀评黑名单，禁止发送');
-  }
   const verdict = checkInviteCopy(content, true);
   if (!verdict.ok) throw new Error(`邀评文案合规拦截：${verdict.violations.join('、')}`);
-  const sentToday = await countTodaySentInvites(db, shop.id);
-  if (sentToday >= dailyLimit) throw new Error(`今日邀评发送已达上限（${sentToday}/${dailyLimit}），请明日再试`);
+  if (shop.platform==='douyin' && !douyinSend) throw new Error('抖店发信通道未连接');
+  if (!['pdd','douyin','qianniu'].includes(shop.platform) || (shop.platform==='pdd' && !invite.buyerUid)) throw new Error('无法定位目标会话');
 
   const creds = await readCsShopCredentials(db, vault, workspaceId, shop.id);
   if (!creds.count) throw new Error('该店铺尚未登录或导入 Cookie');
 
-  let messageId = '';
-  if (shop.platform === 'qianniu') {
-    if (!invite.buyerEncodeId && !invite.buyerUid) throw new Error('千牛订单缺少买家加密 ID，无法定位会话');
-    const client = qnClientFactory
-      ? qnClientFactory({ cookieHeader: creds.cookieHeader })
-      : createQianniuImClient({ cookieHeader: creds.cookieHeader, fetchImpl, wsFactory });
-    await client.connect();
-    try {
-      const conv = await client.resolveConversation(invite.buyerEncodeId || invite.buyerUid);
-      messageId = await client.sendText(conv.cid, conv.peer, content.trim());
-    } finally {
-      client.close?.();
+  const send = async()=>{
+    let messageId = '';
+    if (shop.platform === 'qianniu') {
+      if (!invite.buyerEncodeId && !invite.buyerUid) throw new Error('千牛订单缺少买家加密 ID，无法定位会话');
+      const client = qnClientFactory
+        ? qnClientFactory({ cookieHeader: creds.cookieHeader })
+        : createQianniuImClient({ cookieHeader: creds.cookieHeader, fetchImpl, wsFactory });
+      await client.connect();
+      try {
+        const conv = await client.resolveConversation(invite.buyerEncodeId || invite.buyerUid);
+        messageId = await client.sendText(conv.cid, conv.peer, content.trim());
+        if (!messageId) throw new Error('回执不完整');
+      } finally {
+        client.close?.();
+      }
+    } else if (shop.platform === 'pdd') {
+      if (!invite.buyerUid) throw new Error('拼多多订单缺少买家 UID，无法直接发起会话');
+      const sender = pddSenderFactory
+        ? pddSenderFactory(creds)
+        : new PddSendMessage(new PddHttpClient({ shopId: shop.id, cookies: creds.cookiesMap, fetchImpl }));
+      const r = await sender.sendText(invite.buyerUid, content.trim());
+      if (r?.success!==true) throw new Error(r?.error_msg || '拼多多邀评发送失败');
+      messageId = String(r.msgId ?? r.data?.result?.msg_id ?? '');
+    } else if (shop.platform === 'douyin') {
+      const r = await douyinSend({ shop, invite, text: content.trim(), creds });
+      if (!r?.id || r.success===false) throw new Error('回执不完整');
+      messageId = String(r.id);
     }
-  } else if (shop.platform === 'pdd') {
-    if (!invite.buyerUid) throw new Error('拼多多订单缺少买家 UID，无法直接发起会话');
-    const sender = pddSenderFactory
-      ? pddSenderFactory(creds)
-      : new PddSendMessage(new PddHttpClient({ shopId: shop.id, cookies: creds.cookiesMap, fetchImpl }));
-    const r = await sender.sendText(invite.buyerUid, content.trim());
-    if (!r?.success) throw new Error(r?.error_msg || '拼多多邀评发送失败');
-    messageId = String(r.msgId || 'pdd-ok');
-  } else if (shop.platform === 'douyin') {
-    if (!douyinSend) throw new Error('抖店主动建聊发信通道未连接，请先在「AI客服→三平台接待」开启抖店飞鸽通道');
-    const r = await douyinSend({ shop, invite, text: content.trim(), creds });
-    messageId = String(r?.id || 'dy-ok');
-  }
-
-  const updated = await markOpsInviteStatus(db, workspaceId, invite.id, { status: 'sent', content: content.trim() });
-  return { ok: true, messageId, invite: updated };
+    return {ok:true,messageId};
+  };
+  return deliverOnce({db,req,shop,target:invite,kind:'invite',dailyLimit,send,
+    commit:async(tx,receipt)=>({...receipt,invite:await markOpsInviteStatus(tx,workspaceId,invite.id,{status:'sent',content:content.trim()})})});
 }

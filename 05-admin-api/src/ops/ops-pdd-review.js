@@ -1,3 +1,4 @@
+import { pddWriteConfirmed } from '../cs/pdd-cs-api.js';
 const SATURN_BASE = 'https://mms.pinduoduo.com/saturn';
 const SATURN_REFERER = { referer: 'https://mms.pinduoduo.com/' };
 const USER_TYPE_SELLER = 1;
@@ -91,8 +92,8 @@ export class PddSaturnApi {
     if (!clean) throw new Error('回复内容不能为空');
     const payload = { content: clean, reviewId, userType: USER_TYPE_SELLER, insistSend: false };
     if (goodsId) payload.goodsId = goodsId;
-    const body = await this.post(`${SATURN_BASE}/review/reply/submit`, payload, { noRetry: true });
-    if (body?.success !== true) {
+    const body = await this.post(`${SATURN_BASE}/review/reply/submit`, payload, { noReplay: true });
+    if (!pddWriteConfirmed(body)) {
       throw new Error(String(pick(dict(body), 'errorMsg', 'error_msg') ?? '拼多多评价回复提交失败'));
     }
     return { ok: true, errorCode: body.errorCode ?? null };
@@ -102,9 +103,9 @@ export class PddSaturnApi {
     const body = await this.post(
       `${SATURN_BASE}/reportedReview/edit/createReportedReview`,
       { reviewId, reportType: String(reportType), pictureUrls, describes: String(describes).slice(0, 500) },
-      { noRetry: true },
+      { noReplay: true },
     );
-    if (body?.success !== true) {
+    if (!pddWriteConfirmed(body)) {
       throw new Error(String(pick(dict(body), 'errorMsg', 'error_msg') ?? '拼多多恶意评价举报提交失败'));
     }
     return { ok: true };

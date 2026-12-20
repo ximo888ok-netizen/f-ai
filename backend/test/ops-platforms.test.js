@@ -188,6 +188,11 @@ test('All /v1/ops/* routes support reviews, ads, invites, listing AI & KB sync e
   const revSend = await app.inject({ method: 'POST', url: `/v1/ops/reviews/${revId}/reply`, headers, payload: { content: revDraft.json().text } });
   assert.equal(revSend.json().ok, true);
   assert.equal(replied.length, 1);
+  const repeatReply={id:revId,content:'再次回复'};
+  const resend=items=>app.inject({method:'POST',url:'/v1/ops/reviews/batch-reply',headers,payload:{items}});
+  assert.equal((await resend([repeatReply,repeatReply])).statusCode,400);
+  assert.equal((await resend([repeatReply])).json().succeeded,0);
+  assert.equal(replied.length,1);
   const revAna = await app.inject({ method: 'POST', url: `/v1/ops/reviews/${revId}/analyze-report`, headers, payload: {} });
   assert.equal(revAna.json().analysis.shouldReport, true);
   const revRep = await postApproved(app,headers,reviewerHeaders,`/v1/ops/reviews/${revId}/report`,{ reportType: '8', describes: revAna.json().analysis.describes });

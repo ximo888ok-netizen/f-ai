@@ -4,17 +4,42 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { buildAuthTestApp, registrationPayload } from '../test-support/identity-fixture.js';
 import { migrate, postgres } from '../src/db.js';
-import { getCsShop } from '../src/cs/cs-shop-store.js';
+import { getCsShop, updateCsShopSettings, upsertCsShop } from '../src/cs/cs-shop-store.js';
+import { createPddCsRuntime } from '../src/cs/pdd-cs-runtime.js';
+import { PddSendMessage } from '../src/cs/pdd-cs-api.js';
 import { createReplyEngine } from '../src/cs/cs-reply-engine.js';
 import { resolveReply, unsafeAnswer } from '../src/cs/cs-answer-policy.js';
 import { recordCsMessage, setConversationHandoff, listCsMessages } from '../src/cs/cs-message-store.js';
 import { runLiveReply } from '../src/cs/cs-live-reply.js';
 
+test('PDD conflicting inner receipts never confirm buyer messages or allow session replays',async()=>{
+  for (const result of [{error_code:'10002'},{errorCode:10002},{success:false},false,null,{success:true,error_code:0}]) {
+    let requests=0;
+    const sender=new PddSendMessage({request:async(_method,_url,opts)=>{
+      requests++;
+      assert.equal(opts.noReplay,true);
+      return {success:true,result};
+    }});
+    const valid=result?.success===true;
+    assert.equal(Boolean((await sender.sendText('buyer','test'))?.success),valid);
+    assert.equal(Boolean((await sender.sendImage('buyer','https://example.test/sample'))?.success),valid);
+    assert.equal(Boolean((await sender.sendMallGoodsCard('buyer',101))?.success),valid);
+    assert.equal(requests,3);
+  }
+});
+
 test('Promise filter rejects commercial commitments but preserves neutral advice', () => {
-  for (const text of ['保证明天送达','马上给您全额退款','赔偿您100元','已为您安排免费补发','今 天 发 货','百\u200b分之百到账','今天揽收','肯定明日到手','给您退全款']) {
+  for (const text of [
+    '保证明天送达','马上给您全额退款','赔偿您100元','已为您安排免费补发','今 天 发 货','百\u200b分之百到账',
+    '今天揽收','肯定明日到手','给您退全款','退款已完成','退款申请已通过审核','您已成功退款','明天自动退款',
+    '退 款 成\u200b功','明天补发','两个工作日内补寄','退款将于明天完成','补寄已完成','已补发',
+  ]) {
     assert.ok(unsafeAnswer(text), text);
   }
-  assert.equal(unsafeAnswer('退款申请需由店铺核实。'), false);
+  for (const text of [
+    '退款申请需由店铺核实。','您可在订单页面申请退款。','今天可以申请补发，需核实后处理。',
+    '补寄时间以审核结果为准。','退款成功后可在订单详情查看记录。','是否能退款需人工确认。',
+  ]) assert.equal(unsafeAnswer(text), false, text);
 });
 
 test('Enterprise CS routes, platform evidence and at-most-once replies with synthetic stores', async t => {
@@ -161,6 +186,66 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
   await api('PUT',reconcile,{outcome:'verified_absent'});
   await api('PUT',reconcile,{outcome:'verified_sent'},404);
   assert.equal((await api('GET','/v1/cs/quality/reconciliation')).items.length,0);
+  for (const channel of shops) {
+    for (const outcome of ['confirmed','unconfirmed','revoked','assisted']) {
+      const item = await recordCsMessage(db,{workspaceId,shopId:channel.id,platform:channel.platform,
+        customerUid:randomUUID(),msgId:randomUUID(),content:'转人工',direction:'in'});
+      let authorized = true, sent = 0;
+      const live = {db,workspaceId,shop:channel,record:item,active:()=>true,authorized:async()=>authorized,
+        handoffReason:'客户主动要求转人工',
+        handoff:async reason=>{
+          const updated = await setConversationHandoff(db,workspaceId,channel.id,item.message.customerUid,{active:true,reason});
+          if (outcome==='revoked') authorized = false;
+          if (outcome==='assisted') await updateCsShopSettings(db,workspaceId,channel.id,{settings:{serviceMode:'assist'}});
+          return updated;
+        },
+        send:async()=>{
+          sent++;
+          if (outcome==='unconfirmed') throw new Error('timeout');
+          return {confirmed:true,id:randomUUID()};
+        }};
+      await runLiveReply(live);
+      await runLiveReply(live);
+      const history = await listCsMessages(db,workspaceId,item.conversation.id);
+      assert.equal(sent,['revoked','assisted'].includes(outcome)?0:1);
+      assert.equal(history[0].replyState,outcome==='revoked'?null:outcome);
+      assert.equal(history.length,outcome==='confirmed'?2:1);
+      if (outcome==='confirmed') {
+        assert.equal(history[1].repliedBy,'handoff');
+        assert.match(history[1].content,/转接人工/);
+      }
+      if (outcome==='unconfirmed') {
+        const pending = await api('GET','/v1/cs/quality/reconciliation?shopId='+channel.id);
+        assert.deepEqual(pending.items.map(entry=>entry.messageId),[item.message.id]);
+        await api('PUT','/v1/cs/messages/'+item.message.id+'/reconciliation',{outcome:'verified_absent'});
+      }
+    }
+  }
+
+  // Exercise the PDD channel callback with its old shop snapshot, without any network or real cookies.
+  const vault = {seal:()=>'{}',open:()=>JSON.stringify({cookiesMap:{synthetic:'only'}})};
+  const pddShop = await upsertCsShop(db,vault,workspaceId,{platform:'pdd',platformShopId:randomUUID(),
+    cookies:{synthetic:'only'},aiEnabled:true});
+  let incoming, requests = 0;
+  const runtime = createPddCsRuntime({db,vault,
+    fetchImpl:async()=>{ requests++; throw new Error('Unexpected platform call'); },
+    channelFactory:opts=>{
+      incoming = opts.onCustomerMessage;
+      return {start:async()=>({state:'running'}),stop:async()=>{}};
+    }});
+  await runtime.startShop(workspaceId,pddShop.id,async()=>true);
+  await updateCsShopSettings(db,workspaceId,pddShop.id,{settings:{serviceMode:'assist'}});
+  const response = await incoming({fromUid:randomUUID(),msgId:randomUUID(),content:'转人工'});
+  assert.equal(response.decision.shouldReply,false);
+  assert.equal(response.decision.level,'handoff');
+  assert.equal(requests,0);
+  const visible = await api('GET','/v1/cs/conversations?shopId='+pddShop.id);
+  assert.equal(visible.items.length,1);
+  assert.equal(visible.items[0].handoffActive,true);
+  const history = await listCsMessages(db,workspaceId,visible.items[0].id);
+  assert.equal(history.length,1);
+  assert.equal(history[0].replyState,'assisted');
+  await runtime.closeAll();
   await db.query("UPDATE memberships SET role='member' WHERE workspace_id=$1 AND account_id=$2",[workspaceId,owner.account.id]);
   assert.equal((await resolveReply(db,workspaceId,shop,next.message)).blocked,'cs_scope_changed');
 });

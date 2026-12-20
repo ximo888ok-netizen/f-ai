@@ -70,13 +70,20 @@ export class PddMessageSync {
   }
 }
 
+export function pddWriteConfirmed(body) {
+  if (body?.success!==true || body.result===false || body.result===null) return false;
+  if (body.result?.success!==undefined && body.result.success!==true) return false;
+  return [body.error_code,body.errorCode,body.result?.error_code,body.result?.errorCode]
+    .every(code=>code==null || [0,'0',1000000,'1000000'].includes(code));
+}
+
 export class PddSendMessage {
   constructor(client) { this.client = client; }
 
   async sendText(recipientUid, content) {
     const body = await this.client.request('POST', SEND_MSG_URL, {
       injectAntiContent: true,
-      noRetry: true,
+      noReplay: true,
       body: {
         data: {
           cmd: 'send_message',
@@ -94,14 +101,14 @@ export class PddSendMessage {
         client: 'WEB',
       },
     });
-    if (body?.success === true && body.result?.error_code !== 10002) return { success: true, data: body };
+    if (pddWriteConfirmed(body)) return { success: true, data: body };
     return null;
   }
 
   async sendImage(recipientUid, imageUrl) {
     const body = await this.client.request('POST', SEND_MSG_URL, {
       injectAntiContent: true,
-      noRetry: true,
+      noReplay: true,
       body: {
         data: {
           cmd: 'send_message',
@@ -120,16 +127,16 @@ export class PddSendMessage {
         client: 'WEB',
       },
     });
-    return body?.success === true ? { success: true, data: body } : null;
+    return pddWriteConfirmed(body) ? { success: true, data: body } : null;
   }
 
   async sendMallGoodsCard(recipientUid, goodsId, bizType = 2) {
     const body = await this.client.request('POST', GOODS_CARD_URL, {
       injectAntiContent: true,
-      noRetry: true,
+      noReplay: true,
       body: { uid: recipientUid, goods_id: goodsId, biz_type: bizType },
     });
-    return body ? { success: body.success === true, data: body } : null;
+    return body ? { success: pddWriteConfirmed(body), data: body } : null;
   }
 
   async getAssignCsList() {

@@ -54,7 +54,7 @@ jobs:
           DATABASE: ${{ matrix.database }}
         run: |
           set -eo pipefail
-          suites=(test/enterprise-*.test.js test/cs-ops-parity.test.js test/cs-shops.test.js test/cs-pdd-engine.test.js test/cs-douyin-qianniu.test.js test/cs-platforms-browser.test.js test/ops-platforms.test.js test/ops-platforms-browser.test.js test/remaining-workflows.test.js test/knowledge-categories.test.js test/knowledge-enterprise.test.js)
+          suites=(test/enterprise-*.test.js test/cs-ops-parity.test.js test/cs-shops.test.js test/cs-pdd-engine.test.js test/cs-douyin-qianniu.test.js test/cs-platforms-browser.test.js test/ops-platforms.test.js test/ops-platforms-browser.test.js test/remaining-workflows.test.js test/knowledge-categories.test.js test/knowledge-enterprise.test.js test/merchant.test.js test/dedicated-psd.test.js test/merchant-activity.test.js)
           failed=0
           for suite in "${suites[@]}"; do
             if [[ "$DATABASE" == PostgreSQL ]]; then

@@ -3,7 +3,13 @@ import { retrieve, rankedSentences, termsFor, knowledgeConflict } from '../knowl
 import { searchTerms } from '../customer-answer.js';
 
 const dispute = /投诉|赔偿|赔付|退差价|转人工|人工客服|仅退款|要求退款|马上退钱|申请补偿|起诉|12315/;
-const sensitive = /(?:退款|退全款|退钱|退费|退差价|赔付|赔偿|补偿|返现|补发|免单|报销|打款|转账)/;
+const sensitive = /(?:退款|退全款|退钱|退费|退差价|赔付|赔偿|补偿|返现|补发|补寄|免单|报销|打款|转账)/;
+// Distinguish claims about an outcome from advice on submitting an application.
+const action = /退款|退全款|退钱|退费|退差价|退回款项|退回货款|补发|补寄/.source;
+const when = /今天|今日|明日|明天|今晚|明早|后天|当日|当天|[一二两三四五六七八九十\d]{1,5}(?:个?工作日|点|时|小时|天|分钟|日)(?:之?内|后)?/.source;
+const completed = new RegExp('(?:' + action + ')(?:申请|审核|处理)?(?:已经?)?(?:成功|完成|通过|批准|办妥|退回)(?!后|时|与否|的条件)');
+const committed = new RegExp('(?:自动|已(?:成功|完成)?|将(?:会)?|(?:' + when + ')(?:我们|平台|店铺)?(?:就|会|将|将会|可|内|为您|自动){0,4})(?:' + action + ')(?!申请|请求)');
+const completionDeadline = new RegExp('(?:' + action + ')(?:申请)?(?:将|会|将在|将于|在|于)?(?:' + when + ')(?:自动)?(?:完成|通过|退回|发出)');
 const guarantee = /(?:一定|保证|承诺|确保|包到|百分之百|绝对|必定|肯定|100%)/;
 const fulfillment = /发货|发出|发走|出库|送达|到货|送到|补寄|到账|到手|揽收/;
 const shippingDeadline = /(?:今天|今日|明日|明天|今晚|明早|当日|当天|立即|马上|最快|最晚|现在|[一二两三四五六七八九十\d]{1,5}(?:点|时|小时|天|分钟|日)(?:之?内)?).{0,8}(?:发货|发出|发走|出库|送达|到货|送到|到手|揽收)/;
@@ -11,7 +17,7 @@ const privateData = /(?:1[3-9]\d{9}|验证码|收款码|私人微信|加我微�
 
 export function unsafeAnswer(text, published = false) {
   const value = String(text ?? '').normalize('NFKC').replace(/[\s\p{Cf}，、。！：；,.;:_*~\-]/gu,'');
-  return privateData.test(value) ||
+  return privateData.test(value) || completed.test(value) || committed.test(value) || completionDeadline.test(value) ||
     (sensitive.test(value) && /已为|已经|已退|已处理|已给|直接|马上|立刻|立即|全额|免费|给您|给你|同意|安排|无条件|保证|承诺|一定|补偿|赔偿|赔付|免单|返现|打款|转账|原路退|到账|[¥￥]|\d+元/.test(value)) ||
     (guarantee.test(value) && (fulfillment.test(value) || sensitive.test(value))) ||
     (shippingDeadline.test(value) && !(published && /^\d{1,4}小时(?:之?内)?发货$/.test(value)));

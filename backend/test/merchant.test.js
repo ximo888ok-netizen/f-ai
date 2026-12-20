@@ -170,8 +170,11 @@ test('member model discovery follows the same merchant feature scope as task sub
   const initial={mode:'all',memberIds:[],version:'builtin',revision:0};
   const off=await toggle('models',{...initial,enabled:false});
   assert.deepEqual(await list(member,'?capabilityId=model.chat'),[]);
-  assert.deepEqual((await list(member))[0].capabilities,['copywriting.generate']);
-  assert.deepEqual((await list(other))[0].capabilities,capabilities);
+  assert.deepEqual((await list(member)).map(x=>[x.id,x.capabilities]),[['writer',['copywriting.generate']]]);
+  // Equal priorities use alias order. Both models remain available to the other enterprise.
+  assert.deepEqual((await list(other)).map(x=>[x.id,x.capabilities]),[
+    ['film',video.capabilities],['writer',capabilities],
+  ]);
   await toggle('models',{...initial,revision:off.revision,enabled:true,mode:'trial',memberIds:[person.account.id]});
   assert.deepEqual(await list(owner,'?capabilityId=model.chat'),[]);
   assert.equal((await list(member,'?capabilityId=model.chat'))[0].id,'writer');

@@ -3,6 +3,7 @@ import { row, rows } from '../db.js';
 import { ApiError, choice, integer, invalid, notFound, object, route, text, uuid } from '../http.js';
 import { audit } from '../merchant-audit.js';
 import { lockPlugin } from '../plugin-policy.js';
+import { isExactAdValue, isValidPddTarget } from './ops-pdd-ads.js';
 
 const common = { manager: true, feature: 'operations', tags: ['Operations approvals'] };
 const columns = `id,action,requested_by AS "requestedBy",reviewed_by AS "reviewedBy",payload,
@@ -13,7 +14,7 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 const sorted = value => Array.isArray(value) ? value.map(sorted) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
 function checkIds(ids) {
-  if (!ids.length || ids.some(id => !id || id.trim() !== id) || new Set(ids).size !== ids.length) {
+  if (!ids.length || ids.some(id => typeof id !== 'string' || !isValidPddTarget(id)) || new Set(ids).size !== ids.length) {
     throw invalid('请选择不同的有效目标。');
   }
   return ids;
@@ -36,6 +37,10 @@ async function proposal(db, request, action) {
     WHERE workspace_id=$1 AND id=$2 AND platform='pdd'`,[workspaceId,b.shopId]);
   if (!shop) throw notFound('PDD shop');
   const body = {...b, shopId:b.shopId.toLowerCase()};
+  if (action.startsWith('ads/') && [b.maxCostYuan, b.targetRoi, ...(b.items ?? []).map(x => x.targetRoi)]
+    .some(value => value !== undefined && !isExactAdValue(value))) {
+    throw invalid('日预算和目标 ROI 最多保留两位小数。');
+  }
   if (action === 'ads/update-bid') {
     const items = b.items?.length ? b.items : [{adId:b.adId,targetRoi:b.targetRoi}];
     if (b.items?.length && (b.adId || b.targetRoi) || items.some(x => !x.targetRoi)) throw invalid('请逐项指定目标 ROI。');
@@ -46,6 +51,7 @@ async function proposal(db, request, action) {
   } else if (action === 'ads/update-status') {
     body.adIds = checkIds([...b.adIds]).sort();
   } else if (action === 'enroll/execute') {
+    checkIds([b.activityId]);
     body.goodsIds = checkIds([...b.goodsIds]).sort();
     if (!b.priceMap || Object.keys(b.priceMap).length !== b.goodsIds.length ||
         b.goodsIds.some(id => !Object.hasOwn(b.priceMap,id) || !Number.isSafeInteger(b.priceMap[id]) || b.priceMap[id] <= 0)) {
@@ -84,11 +90,13 @@ function summarize(result,action,params) {
   const failed = result.failList?.length ?? result.failed?.length ?? result.failed ?? 0;
   const expected = params.ids?.length ?? params.goodsIds?.length ?? params.items?.length ?? params.adIds?.length ?? 1;
   // Partial/missing acknowledgments must never be replayed by a timer or an HTTP retry.
-  const ids = params.goodsIds ?? params.adIds ?? params.items?.map(x=>x.adId) ?? (params.adId ? [params.adId] : []);
+  const ids = params.goodsIds ?? params.adIds ?? params.items?.map(x=>x.adId) ??
+    (action === 'ads/create' ? [params.goodsId] : params.adId ? [params.adId] : []);
   const receipts = action==='enroll/execute' ? [...(result.successList??[]),...(result.failList??[])].map(x=>x.goodsId)
     : action.startsWith('ads/') ? [...(result.ok??[]),...(result.failed??[]).map(x=>x.id)] : [];
   const mismatched = ids.length && (receipts.length!==ids.length || !ids.every(id=>receipts.includes(id)));
-  const state = mismatched || result.results?.some(item=>item.uncertain) || succeeded + failed !== expected ? 'unknown' :
+  const state = mismatched || (result.success === false && succeeded > 0) ||
+    result.results?.some(item=>item.uncertain) || succeeded + failed !== expected ? 'unknown' :
     failed ? (succeeded ? 'partial' : 'failed') : 'succeeded';
   return {state,counts:{expected,succeeded,failed}};
 }

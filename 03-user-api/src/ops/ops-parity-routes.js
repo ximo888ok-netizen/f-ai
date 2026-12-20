@@ -1,9 +1,10 @@
+import { deliverReview } from './ops-delivery.js';
 import { approvedRoute } from './ops-approvals.js';
 import { invokeCsChat, sanitizeModelReply } from '../cs/cs-llm-bridge.js';
 import { CS_PLATFORMS, getCsShop, readCsShopCredentials } from '../cs/cs-shop-store.js';
 import { ApiError, array, bool, choice, integer, object, route, text, uuid } from '../http.js';
 import { checkInviteCopy, sendInviteMessage } from './ops-invite-engine.js';
-import { createPddEnrollClient } from './ops-pdd-enroll.js';
+import { createPddEnrollClient, assertEnrollmentReceipts } from './ops-pdd-enroll.js';
 import {
   addInviteBlacklist, createInviteTemplate, deleteInviteTemplate, getOpsDeckSnapshot,
   listEnrollRecords, listInviteBlacklist, listInviteTemplates, listKolDarens,
@@ -12,7 +13,7 @@ import {
 } from './ops-parity-store.js';
 import { PddSaturnApi } from './ops-pdd-review.js';
 import { generateOpsReviewReply } from './ops-review-ai.js';
-import { getOpsInvite, getOpsReview, markOpsInviteStatus, markOpsReviewReplied, markOpsReviewReported, saveOpsReviewDraft } from './ops-store.js';
+import { getOpsInvite, getOpsReview, markOpsInviteStatus, saveOpsReviewDraft } from './ops-store.js';
 import { PddHttpClient } from '../cs/pdd-http.js';
 import { submitDouyinReviewReply } from './ops-douyin-review.js';
 import { audit } from '../merchant-audit.js';
@@ -78,6 +79,7 @@ export function registerOpsParityRoutes(app, db, {
       return {success:false,successList:[],failList:req.body.goodsIds.map(goodsId=>({goodsId,message:'报名资格已变化，未提交'}))};
     }
     const result = await client.executeEnroll(req.body.activityId, req.body.goodsIds, req.body.priceMap);
+    assertEnrollmentReceipts(req.body.goodsIds, result);
     const logRows = [
       ...(result.successList || []).map(x => ({ goodsId: x.goodsId, enrollPrice: Number(req.body.priceMap?.[x.goodsId] ?? 0), status: 'succeeded', message: '报名成功' })),
       ...(result.failList || []).map(x => ({ goodsId: x.goodsId, enrollPrice: Number(req.body.priceMap?.[x.goodsId] ?? 0), status: 'failed', message: x.message })),
@@ -99,8 +101,8 @@ export function registerOpsParityRoutes(app, db, {
       try {
         const rev = await getOpsReview(db, req.context.workspaceId, id);
         const { shop, creds } = await requireCreds(req.context.workspaceId, rev.shopId, 'pdd');
-        await saturnFor(shop, creds).reportReview({ reviewId: rev.reviewId, reportType: req.body.reportType, describes: req.body.describes });
-        await markOpsReviewReported(db, req.context.workspaceId, rev.id, { reportType: req.body.reportType, describes: req.body.describes });
+        await deliverReview({db,req,shop,review:rev,kind:'report',send:()=>saturnFor(shop,creds).reportReview({
+          reviewId:rev.reviewId, reportType:req.body.reportType, describes:req.body.describes })});
         results.push({ id, ok: true, message: '举报成功' });
       } catch { results.push({id,ok:false,uncertain:true,message:'请核对平台回执'}); }
     }
@@ -126,15 +128,15 @@ export function registerOpsParityRoutes(app, db, {
   route(app, 'POST', '/v1/ops/reviews/batch-reply', {
     ...common, body: object({ items: array(object({ id: uuid, content: text(500, 1) }), 30) }),
   }, async req => {
+    if (new Set(req.body.items.map(it=>it.id.toLowerCase())).size!==req.body.items.length) throw new ApiError(400,'DUPLICATE_TARGET','回评目标重复。');
     const results = [];
     for (const it of req.body.items) {
       try {
         const rev = await getOpsReview(db, req.context.workspaceId, it.id);
         const { shop, creds } = await requireCreds(req.context.workspaceId, rev.shopId);
-        if (shop.platform === 'pdd') await saturnFor(shop, creds).submitReviewReply({ reviewId: rev.reviewId, content: it.content, goodsId: rev.goodsId });
-        else if (shop.platform === 'douyin') await (douyinReviewApi ?? { submit: submitDouyinReviewReply }).submit(creds.cookieHeader, { commentIds: [rev.reviewId], reply: it.content, fetchImpl });
-        else throw new Error('暂不支持该平台提交回评');
-        await markOpsReviewReplied(db, req.context.workspaceId, rev.id, it.content);
+        await deliverReview({db,req,shop,review:rev,kind:'reply',content:it.content,
+          send:()=>shop.platform==='pdd' ? saturnFor(shop,creds).submitReviewReply({reviewId:rev.reviewId,content:it.content,goodsId:rev.goodsId})
+            : (douyinReviewApi ?? {submit:submitDouyinReviewReply}).submit(creds.cookieHeader,{commentIds:[rev.reviewId],reply:it.content,fetchImpl})});
         results.push({ id: it.id, ok: true });
       } catch (err) { results.push({ id: it.id, ok: false, message: err instanceof Error ? err.message : '失败' }); }
     }
@@ -201,6 +203,7 @@ export function registerOpsParityRoutes(app, db, {
   route(app, 'POST', '/v1/ops/invites/batch-send', {
     ...common, body: object({ ids: array(uuid, 30), content: text(500, 0), dailyLimit: integer(1, 200) }, ['ids']),
   }, async req => {
+    if (new Set(req.body.ids.map(id=>id.toLowerCase())).size!==req.body.ids.length) throw new ApiError(400,'DUPLICATE_TARGET','邀评目标重复。');
     const results = [];
     for (const id of req.body.ids) {
       try {
@@ -208,7 +211,7 @@ export function registerOpsParityRoutes(app, db, {
         const shop = await getCsShop(db, req.context.workspaceId, inv.shopId);
         const content = req.body.content?.trim() || inv.content || '';
         if (!content) throw new Error('缺少邀评文案');
-        await sendInviteMessage({ db, vault, workspaceId: req.context.workspaceId, shop, invite: inv, content, dailyLimit: req.body.dailyLimit ?? 30, fetchImpl, wsFactory, ...inviteSendDeps });
+        await sendInviteMessage({ db, req, vault, workspaceId: req.context.workspaceId, shop, invite: inv, content, dailyLimit: req.body.dailyLimit ?? 30, fetchImpl, wsFactory, ...inviteSendDeps });
         results.push({ id, ok: true });
       } catch (err) { results.push({ id, ok: false, message: err instanceof Error ? err.message : '发送失败' }); }
     }

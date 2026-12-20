@@ -159,7 +159,7 @@ export async function getOpsInvite(db, workspaceId, id) {
 export async function updateOpsInviteContent(db, workspaceId, id, content) {
   const item = await row(
     db,
-    `UPDATE ops_invites SET content = $3, error = '', updated_at = now() WHERE workspace_id = $1 AND id = $2 RETURNING ${INVITE_COLS}`,
+    `UPDATE ops_invites SET content = $3, error = '', updated_at = now() WHERE workspace_id = $1 AND id = $2 AND status='pending' RETURNING ${INVITE_COLS}`,
     [workspaceId, id, String(content ?? '').slice(0, 1000)],
   );
   if (!item) throw notFound('Ops invite');
@@ -175,7 +175,7 @@ export async function markOpsInviteStatus(db, workspaceId, id, { status, error =
          content = COALESCE($5, content),
          sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END,
          updated_at = now()
-     WHERE workspace_id = $1 AND id = $2 RETURNING ${INVITE_COLS}`,
+     WHERE workspace_id = $1 AND id = $2 AND (($3='sent' AND status='sending') OR ($3='skipped' AND status='pending')) RETURNING ${INVITE_COLS}`,
     [workspaceId, id, status, String(error ?? '').slice(0, 500), content],
   );
   if (!item) throw notFound('Ops invite');
@@ -183,12 +183,11 @@ export async function markOpsInviteStatus(db, workspaceId, id, { status, error =
 }
 
 export async function countTodaySentInvites(db, shopId) {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
   const res = await row(
     db,
-    `SELECT COUNT(*)::int AS count FROM ops_invites WHERE shop_id = $1 AND status IN ('sent','reviewed') AND sent_at >= $2`,
-    [shopId, start.toISOString()],
+    `SELECT COUNT(*)::int AS count FROM ops_invites WHERE shop_id=$1 AND (status='sending' OR
+      (status IN ('sent','reviewed') AND sent_at >= date_trunc('day',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'))`,
+    [shopId],
   );
   return Number(res?.count ?? 0);
 }

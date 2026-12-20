@@ -1,3 +1,4 @@
+import { deliverReview, registerDeliveries } from './ops-delivery.js';
 import { approvedRoute } from './ops-approvals.js';
 import { ApiError, array, bool, choice, integer, object, route, text, uuid } from '../http.js';
 import { createCsKnowledge } from '../cs/cs-ops-store.js';
@@ -11,7 +12,7 @@ import { PddSaturnApi } from './ops-pdd-review.js';
 import { analyzeMaliciousReview, generateOpsReviewReply } from './ops-review-ai.js';
 import {
   getOpsInvite, getOpsReview, listOpsHistory, listOpsInvites, listOpsReviews,
-  markInvitesReviewedByOrders, markOpsReviewReplied, markOpsReviewReported,
+  markInvitesReviewedByOrders,
   recordOpsHistory, saveOpsReviewDraft, saveOpsReviewReportAnalysis, updateOpsInviteContent, upsertOpsReviews,
 } from './ops-store.js';
 
@@ -37,6 +38,7 @@ export function registerOpsRoutes(app, db, {
     return { shop, creds };
   }
 
+  registerDeliveries(app,db);
   // ── 1. Reviews & AI Reply / Malicious Report ──
   route(app, 'GET', '/v1/ops/reviews', {
     ...common,
@@ -78,15 +80,9 @@ export function registerOpsRoutes(app, db, {
   }, async req => {
     const review = await getOpsReview(db, req.context.workspaceId, req.params.id);
     const { shop, creds } = await requireCreds(req.context.workspaceId, review.shopId);
-    if (shop.platform === 'pdd') {
-      await saturnFor(shop, creds).submitReviewReply({ reviewId: review.reviewId, content: req.body.content, goodsId: review.goodsId });
-    } else if (shop.platform === 'douyin') {
-      const api = douyinReviewApi ?? { submit: submitDouyinReviewReply };
-      await api.submit(creds.cookieHeader, { commentIds: [review.reviewId], reply: req.body.content, fetchImpl });
-    } else {
-      throw new ApiError(400, 'UNSUPPORTED_PLATFORM', '暂不支持该平台提交回评');
-    }
-    const updated = await markOpsReviewReplied(db, req.context.workspaceId, review.id, req.body.content);
+    const updated=await deliverReview({db,req,shop,review,kind:'reply',content:req.body.content,
+      send:()=>shop.platform==='pdd' ? saturnFor(shop,creds).submitReviewReply({reviewId:review.reviewId,content:req.body.content,goodsId:review.goodsId})
+        : (douyinReviewApi ?? {submit:submitDouyinReviewReply}).submit(creds.cookieHeader,{commentIds:[review.reviewId],reply:req.body.content,fetchImpl})});
     return { ok: true, review: updated };
   });
 
@@ -107,8 +103,8 @@ export function registerOpsRoutes(app, db, {
   }, async req => {
     const review = await getOpsReview(db, req.context.workspaceId, req.params.id);
     const { shop, creds } = await requireCreds(req.context.workspaceId, review.shopId, 'pdd');
-    await saturnFor(shop, creds).reportReview({ reviewId: review.reviewId, reportType: req.body.reportType, describes: req.body.describes });
-    const updated = await markOpsReviewReported(db, req.context.workspaceId, review.id, req.body);
+    const updated=await deliverReview({db,req,shop,review,kind:'report',send:()=>saturnFor(shop,creds).reportReview({
+      reviewId:review.reviewId, reportType:req.body.reportType, describes:req.body.describes })});
     return { ok: true, review: updated };
   });
 
@@ -194,7 +190,7 @@ export function registerOpsRoutes(app, db, {
 
   // ── 3. Compliant Invite-Review Engine ──
   route(app, 'GET', '/v1/ops/invites', {
-    ...common, querystring: object({ shopId: uuid, status: choice('pending', 'sent', 'failed', 'reviewed', 'skipped'), limit: integer(1, 300) }, []),
+    ...common, querystring: object({ shopId: uuid, status: choice('pending', 'sending', 'sent', 'failed', 'reviewed', 'skipped'), limit: integer(1, 300) }, []),
   }, async req => ({ items: await listOpsInvites(db, req.context.workspaceId, req.query), rules: describeInviteRules() }));
 
   route(app, 'POST', '/v1/ops/invites/collect', {
@@ -227,7 +223,7 @@ export function registerOpsRoutes(app, db, {
     const invite = await getOpsInvite(db, req.context.workspaceId, req.params.id);
     const shop = await getCsShop(db, req.context.workspaceId, invite.shopId);
     return sendInviteMessage({
-      db, vault, workspaceId: req.context.workspaceId, shop, invite,
+      db, req, vault, workspaceId: req.context.workspaceId, shop, invite,
       content: req.body.content, dailyLimit: req.body.dailyLimit ?? 30, fetchImpl, wsFactory, ...inviteSendDeps,
     });
   });

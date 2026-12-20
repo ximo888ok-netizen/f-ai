@@ -1,6 +1,6 @@
 import { runLiveReply } from './cs-live-reply.js';
 import { invokeCsChat, sanitizeModelReply } from './cs-llm-bridge.js';
-import { CUSTOMER_HANDOFF_REGEX, CUSTOMER_HANDOFF_REPLY, createCsHandoffTracker } from './cs-handoff-state.js';
+import { CUSTOMER_HANDOFF_REGEX, createCsHandoffTracker } from './cs-handoff-state.js';
 import {
   getCsConversation, insertRiskLog, isDuplicateCsMsg, listActiveHandoffs,
   listCsMessages, listRecentCustomerTurns, recordCsMessage,
@@ -97,26 +97,11 @@ export function createQianniuCsRuntime({
     if (!content) return;
     const rules = (await listCsRules(db, workspaceId, { shopId: shop.id })).filter(r => r.enabled);
     const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
-    if (CUSTOMER_HANDOFF_REGEX.test(content) || handoffHit) {
-      const reason = handoffHit ? `命中规则：${handoffHit.pattern}` : '客户主动要求转人工';
-      if (await tracker.enter(workspaceId, shop.id, conv.peerUid, reason) && worker.client?.connected) {
-        if (!worker.active || shop.settings?.serviceMode==='assist') return;
-        const id = await worker.client.sendText(conv.cid, conv.peerUid, CUSTOMER_HANDOFF_REPLY).catch(() => '');
-        if (!id) {
-          await insertRiskLog(db,workspaceId,shop.id,'cs_unconfirmed','转人工通知未收到平台确认');
-          return;
-        }
-        await recordCsMessage(db, {
-          workspaceId, shopId: shop.id, platform: 'qianniu', customerUid: conv.peerUid, conversationKey: conv.cid,
-          msgId: id, direction: 'out', msgType: 'text', content: CUSTOMER_HANDOFF_REPLY, repliedBy: 'handoff',
-        });
-      }
-      return;
-    }
-    const convRow = await db.query('SELECT handoff_active AS "handoffActive", handoff_reason AS "handoffReason", handoff_at AS "handoffAt" FROM cs_conversations WHERE workspace_id=$1 AND shop_id=$2 AND customer_uid=$3 LIMIT 1', [workspaceId, shop.id, conv.peerUid]).then(r => r.rows?.[0] ?? null);
-    if (await tracker.isHandled(workspaceId, shop.id, conv.peerUid, convRow)) return;
+    const handoffReason = handoffHit ? `命中规则：${handoffHit.pattern}`
+      : CUSTOMER_HANDOFF_REGEX.test(content) ? '客户主动要求转人工' : '';
+    if (!handoffReason && await tracker.isHandled(workspaceId, shop.id, conv.peerUid, msg.record.conversation)) return;
     await runLiveReply({
-      db,workspaceId,shop,record:msg.record,engine:engineFor(workspaceId),authorized:worker.authorized,
+      db,workspaceId,shop,record:msg.record,engine:engineFor(workspaceId),authorized:worker.authorized,handoffReason,
       active:()=>worker.active && workers.get(shop.id)===worker && !!worker.client?.connected,
       handoff:reason=>tracker.enter(workspaceId,shop.id,conv.peerUid,reason),
       send:async text=>{

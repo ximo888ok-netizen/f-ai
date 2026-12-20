@@ -11,7 +11,6 @@ import { PddOrderAndProductApi, PddSendMessage } from './pdd-cs-api.js';
 import { PddHttpClient } from './pdd-http.js';
 import { runLiveReply } from './cs-live-reply.js';
 
-const HANDOFF_REPLY = '已为您转接人工客服，请稍候，店主看到后会第一时间处理。';
 const OVERLOAD_ACK_TEXT = '您的消息已收到，当前咨询人数较多，请稍候片刻。';
 const TRANSFER_REGEX = /^(?:转人工|找人工|人工客服|真人客服|我要人工)$|请转人工|转接人工/;
 const HUMAN_TOUCH_MS = 10 * 60_000;
@@ -113,17 +112,6 @@ export function createPddCsRuntime({
     return engine;
   }
 
-  async function deliverText(workspaceId, shopId, customerUid, text, repliedBy) {
-    const entry = activeShops.get(shopId);
-    if (!entry?.sender || entry.shop.settings?.serviceMode==='assist') return;
-    const sent = await entry.sender.sendText(customerUid, text).catch(() => null);
-    if (!sent?.success) return insertRiskLog(db,workspaceId,shopId,'cs_unconfirmed','未收到平台发送确认');
-    return recordCsMessage(db, {
-      workspaceId, shopId, platform: 'pdd', customerUid,
-      direction: 'out', msgType: 'text', content: text, repliedBy,
-    });
-  }
-
   async function processIncoming(workspaceId, shopId, msg) {
     const customerUid = String(msg.fromUid ?? '').trim();
     if (!customerUid) return null;
@@ -148,34 +136,29 @@ export function createPddCsRuntime({
       const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
       const transferReason = TRANSFER_REGEX.test(content) ? '客户主动要求转人工'
         : handoffHit ? `命中转人工规则：${handoffHit.pattern}` : '';
-      if (transferReason) {
-        if (await enterHandoff(workspaceId, shopId, customerUid, transferReason)) {
-          await deliverText(workspaceId, shopId, customerUid, HANDOFF_REPLY, 'handoff');
-        }
-        return { decision: { shouldReply: true, level: 'handoff', content: HANDOFF_REPLY } };
-      }
-
-      if (await isHumanHandled(workspaceId, shopId, customerUid, conversation)) {
+      if (!transferReason && await isHumanHandled(workspaceId, shopId, customerUid, conversation)) {
         return { decision: { shouldReply: false, level: 'human', reason: '人工接管中' } };
       }
 
       const active = activeShops.get(shopId);
       if (active) active.shop = shop;
-      else activeShops.set(shopId, { workspaceId, shop, sender: null, orderApi: null, productApi: null, channel: null });
 
-      const decision = await runLiveReply({
-        db,workspaceId,shop,record,engine:engineFor(workspaceId),authorized:authority,
+      const live = {
+        db,workspaceId,shop,record,authorized:authority,handoffReason:transferReason,
         active:()=>!!active?.sender && activeShops.get(shopId)===active,
         handoff:reason=>enterHandoff(workspaceId,shopId,customerUid,reason),
         send:async text=>({confirmed:(await active.sender.sendText(customerUid,text))?.success===true}),
-      });
+      };
+      const decision = await runLiveReply({...live,engine:engineFor(workspaceId)});
 
       if (decision.level === 'risk') {
         const ackKey = sessionKey(shopId, customerUid);
         const lastAck = overloadAckAt.get(ackKey) ?? 0;
         if (Date.now() - lastAck >= 60_000) {
           overloadAckAt.set(ackKey, Date.now());
-          await deliverText(workspaceId, shopId, customerUid, OVERLOAD_ACK_TEXT, 'default');
+          await runLiveReply({...live,engine:{process:async()=>({
+            shouldReply:true,level:'default',content:OVERLOAD_ACK_TEXT,
+          })}});
         }
         return { decision };
       }

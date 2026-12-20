@@ -103,7 +103,11 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
       }),
       inviteSendDeps: {
         pddSenderFactory: () => ({
-          async sendText(uid, content) { sentInvites.push({ uid, content }); return { success: true, msgId: 'pdd-inv-1' }; },
+          async sendText(uid, content) {
+            sentInvites.push({ uid, content });
+            if (uid === 'uid-uncertain') throw new Error('synthetic upstream disconnected after accepting');
+            return { success: true, msgId: 'pdd-inv-1' };
+          },
         }),
       },
     },
@@ -216,6 +220,43 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   assert.equal(batchInv.succeeded, 1);
   assert.equal(batchInv.failed, 1);
   assert.equal(sentInvites.length, 1);
+  const message = '您好，收到茶杯后使用顺手吗？欢迎分享体验';
+  const invitePost=(path,payload)=>app.inject({method:'POST',headers:h,url:'/v1/ops/invites/'+path,payload});
+  assert.equal((await invitePost(okInv.id+'/send',{content:message})).statusCode,409);
+  const seed=async uid=>{
+    const id=randomUUID();
+    await db.query(`INSERT INTO ops_invites(id,workspace_id,shop_id,platform,order_id,buyer_uid)
+      VALUES($1,$2,$3,'pdd',$4,$4)`,[id,h['x-workspace-id'],pddCs.id,uid]);
+    return id;
+  };
+  const concurrent=await seed('uid-race');
+  assert.equal((await invitePost('batch-send',{ids:[concurrent,concurrent],content:message})).statusCode,400);
+  const concurrentResult=await Promise.all([
+    invitePost(concurrent+'/send',{content:message}),invitePost(concurrent+'/send',{content:message}),
+  ]);
+  assert.deepEqual(concurrentResult.map(r=>r.statusCode).sort(),[200,409]);
+  assert.equal(sentInvites.length,2);
+  const skipped=await seed('uid-skip');
+  assert.equal((await invitePost(skipped+'/skip')).statusCode,200);
+  assert.equal((await invitePost(skipped+'/send',{content:message})).statusCode,409);
+  const lost=await seed('uid-uncertain');
+  assert.equal((await invitePost(lost+'/send',{content:message,dailyLimit:2})).statusCode,409);
+  assert.equal(sentInvites.length,2);
+  const missing=await invitePost(lost+'/send',{content:message});
+  assert.equal(missing.statusCode,409);
+  assert.equal(missing.json().error.code,'OPS_OUTCOME_UNKNOWN');
+  assert.equal((await invitePost('batch-send',{ids:[lost],content:message})).json().failed,1);
+  const pendingUrl='/v1/ops/deliveries?shopId='+pddCs.id;
+  const entries=async()=>(await app.inject({method:'GET',headers:h,url:pendingUrl})).json().items;
+  const pending=await entries();
+  assert.deepEqual(pending.map(x=>x.targetId),[lost]);
+  const reconcile=()=>app.inject({method:'POST',headers:reviewerHeaders,url:'/v1/ops/deliveries/'+pending[0].id+'/reconcile',
+    payload:{outcome:'verified_sent',reference:'synthetic-confirmation-001'}});
+  assert.equal((await reconcile()).statusCode,200);
+  assert.equal((await reconcile()).statusCode,409);
+  assert.equal((await invitePost(lost+'/send',{content:message})).statusCode,409);
+  assert.deepEqual(await entries(),[]);
+  assert.equal(sentInvites.length,3);
 
   // 9. Douyin KOL outreach & AI pitch
   const kolCreated = await app.inject({ method: 'POST', url: '/v1/ops/kol/darens', headers: h, payload: { shopId: dyShop.id, darenUid: 'd-77', nickname: '茶道阿哲', fansCount: 52000, category: '茶具', wechat: 'azhe_wx' } });

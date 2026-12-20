@@ -34,6 +34,7 @@
 - `GET /v1/ops/reviews/findings?shopId=…` 读取建议。`POST /v1/ops/reviews/findings/{id}/resolve` 提交 `shopId` 与 `state`（`reviewed` 或 `dismissed`）。处理建议和向平台提交是两个动作。
 - `GET /v1/ops/daily-reports/preview?bookId=…&day=YYYY-MM-DD` 预览，`POST /v1/ops/daily-reports` 带 `bookId` 和 `day` 保存当日首次快照，重复请求读取原记录。`GET/POST /v1/ops/daily-reports/schedules` 管理定时报表，按 `bookId` 设置。`GET /v1/ops/schedule-runs` 查执行记录，可按 `shopId`、`bookId`、`scheduleId` 或 `runId` 筛选。日期默认按上海时区。日报只使用已入账的数据，流量与销售额比较前一日。库存和未结事项是生成时的快照，缺少成本时不推算利润。
 - 调度每 20 秒轮询，有停机补跑和限次重试。通知只存工作区内。建议用两家企业、每家三店，重复平台商品号，跨日并发触发并停权，逐个核对执行槽、告警及归属。
+- 单条与批量邀评、回评、举报使用同一份发送记录。对重复目标、已跳过订单、黑名单和待核对记录禁止重发。邀评日限额按上海时区统计，包含尚未取得回执的名额。平台掉线时用 `GET /v1/ops/deliveries?shopId=…` 查询待核对明细，另一位管理员核对后 `POST /v1/ops/deliveries/{id}/reconcile` 提交 `outcome`（`verified_sent` 或 `verified_absent`）和凭据编号 `reference`。只保存编号摘要。中断超过 30 分钟才允许处理在途记录。举报还要分别核对整批审批单。核对本身不触发重发。
 
 ### 双人复核与结果核对
 

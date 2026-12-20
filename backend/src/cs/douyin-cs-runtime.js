@@ -2,7 +2,7 @@ import { runLiveReply } from './cs-live-reply.js';
 import { createDouyinCsChannel } from './douyin-channel.js';
 import { createDouyinCustomerAgent } from './douyin-cs-agent.js';
 import { DOUYIN_LOGIN_REQUIRED, fetchDouyinOrder, readDouyinReceptionOrders } from './douyin-im-protocol.js';
-import { CUSTOMER_HANDOFF_REGEX, CUSTOMER_HANDOFF_REPLY, createCsHandoffTracker } from './cs-handoff-state.js';
+import { CUSTOMER_HANDOFF_REGEX, createCsHandoffTracker } from './cs-handoff-state.js';
 import {
   findRecentCsOutbound, getCsConversation, insertRiskLog, isDuplicateCsMsg,
   listActiveHandoffs, listCsMessages, recordCsMessage,
@@ -81,26 +81,11 @@ export function createDouyinCsRuntime({
       if (!content && !msg.imageUrl) continue;
       const rules = (await listCsRules(db, workspaceId, { shopId: shop.id })).filter(r => r.enabled);
       const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
-      if (CUSTOMER_HANDOFF_REGEX.test(content) || handoffHit) {
-        const reason = handoffHit ? `命中转人工规则：${handoffHit.pattern}` : '客户主动要求转人工';
-        if (await tracker.enter(workspaceId, shop.id, msg.buyerId, reason) && worker.transport) {
-          if (shop.settings?.serviceMode==='assist' || !worker.active) continue;
-          const notice = await worker.transport.send({ conversationId: msg.conversationId, buyerId: msg.buyerId, text: CUSTOMER_HANDOFF_REPLY }).catch(() => null);
-          if (!notice?.id) {
-            await insertRiskLog(db,workspaceId,shop.id,'cs_unconfirmed','转人工通知未收到平台确认');
-            continue;
-          }
-          await recordCsMessage(db, {
-            workspaceId, shopId: shop.id, platform: 'douyin', customerUid: msg.buyerId,
-            conversationKey: msg.conversationId, msgId:notice.id, direction: 'out', msgType: 'text', content: CUSTOMER_HANDOFF_REPLY, repliedBy: 'handoff',
-          });
-        }
-        continue;
-      }
-      const conv = await readConv(workspaceId, shop.id, msg.buyerId);
-      if (await tracker.isHandled(workspaceId, shop.id, msg.buyerId, conv)) continue;
+      const handoffReason = handoffHit ? `命中转人工规则：${handoffHit.pattern}`
+        : CUSTOMER_HANDOFF_REGEX.test(content) ? '客户主动要求转人工' : '';
+      if (!handoffReason && await tracker.isHandled(workspaceId, shop.id, msg.buyerId, msg.record.conversation)) continue;
       await runLiveReply({
-        db,workspaceId,shop,record:msg.record,engine:agentAndEngineFor(workspaceId).engine,authorized:worker.authorized,
+        db,workspaceId,shop,record:msg.record,engine:agentAndEngineFor(workspaceId).engine,authorized:worker.authorized,handoffReason,
         active:()=>worker.active && workers.get(shop.id)===worker && !!worker.transport,
         handoff:reason=>tracker.enter(workspaceId,shop.id,msg.buyerId,reason),
         send:async text=>{

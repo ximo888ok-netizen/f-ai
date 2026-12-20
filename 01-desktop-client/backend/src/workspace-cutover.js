@@ -33,7 +33,7 @@ const segments = [
   ['cs_rules'], ['cs_risk_logs'], ['cs_tickets'], ['cs_agent_memories'], ['cs_knowledge'],
   ['ops_reviews'], ['ops_invites'], ['ops_optimization_history'],
   ['ops_enroll_records'], ['ops_review_schedules'], ['ops_invite_templates'], ['ops_invite_blacklist'], ['ops_kol_darens'],
-  ['ops_daily_schedules'], ['ops_schedule_runs'], ['ops_review_findings'], ['ops_approvals'],
+  ['ops_daily_schedules'], ['ops_schedule_runs'], ['ops_review_findings'], ['ops_approvals'], ['ops_deliveries'],
 ].map(([table, filter = byWorkspace]) => ({table,filter}));
 // Shared cloud configuration and platform grants stay on the control plane.
 const identityTables = ['beta_invite_codes','beta_invite_redemptions','cloud_plugin_catalog','account_plugin_entitlements',

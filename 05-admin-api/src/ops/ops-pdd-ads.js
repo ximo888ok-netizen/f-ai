@@ -101,15 +101,35 @@ export function toAccountOverview(raw) {
   };
 }
 
-export function toWriteOutcome(raw) {
+export function isValidPddTarget(id) {
+  if (typeof id === 'number') return Number.isSafeInteger(id) && id > 0;
+  if (typeof id !== 'string' || !id || id.trim() !== id) return false;
+  const n = Number(id);
+  // Opaque identifiers are preserved verbatim. Numeric ones must round-trip exactly.
+  return Number.isNaN(n) || (Number.isSafeInteger(n) && n > 0 && String(n) === id);
+}
+
+function wireId(id) {
+  if (!isValidPddTarget(id)) throw new Error('广告目标编号无效或无法精确传输');
+  return Number.isNaN(Number(id)) ? id : Number(id);
+}
+
+export const isExactAdValue = n => Number.isFinite(n) && n > 0 && Number(n.toFixed(2)) === n;
+
+export function toWriteOutcome(raw, target = 'adId') {
   const d = dict(raw);
-  if (!d || (!Array.isArray(d.successList) && !Array.isArray(d.failedList))) return { ok: [], failed: [], recognized: false };
-  const idOf = item => str(dict(item)?.adId) || str(dict(item)?.goodsId) || '';
-  const ok = (Array.isArray(d.successList) ? d.successList : []).map(idOf).filter(Boolean);
+  const unrecognized = { ok: [], failed: [], recognized: false };
+  if (!d || (!Array.isArray(d.successList) && !Array.isArray(d.failedList)) ||
+      [d.successList, d.failedList].some(list => list != null && !Array.isArray(list))) return unrecognized;
+  const idOf = item => isValidPddTarget(item?.[target]) ? String(item[target]) : '';
+  const ok = (d.successList ?? []).map(idOf);
   const failed = (Array.isArray(d.failedList) ? d.failedList : []).map(item => ({
     id: idOf(item),
     message: str(dict(item)?.errorMessage) || str(dict(item)?.errorMsg) || '平台拒绝该项操作',
   }));
+  const ids = [...ok, ...failed.map(x => x.id)];
+  if (!ids.length || ids.includes('') || new Set(ids).size !== ids.length ||
+      (d.success === false && ok.length)) return unrecognized;
   return { ok, failed, recognized: true };
 }
 
@@ -151,7 +171,7 @@ export function createPddAdClient({ cookieHeader, fetchImpl = globalThis.fetch }
 
   const positive = (name, val) => {
     const n = Number(val);
-    if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} 必须是大于 0 的数字`);
+    if (!isExactAdValue(n)) throw new Error(`${name} 必须为正数且最多保留两位小数`);
     return n;
   };
   const unitVal = v => ({ value: Number(v).toFixed(2), unitCode: 1 });
@@ -177,7 +197,7 @@ export function createPddAdClient({ cookieHeader, fetchImpl = globalThis.fetch }
   async function getHourlyReport({ entityId, startDate, endDate, endDayHour }) {
     const dayStart = s => `${String(s).slice(0, 10)} 00:00:00`;
     const r = await post(AD_URLS.hourlyReport, {
-      clientType: 1, entityId: Number(entityId) || entityId, queryDimensionType: 0,
+      clientType: 1, entityId: wireId(entityId), queryDimensionType: 0,
       startDate: dayStart(startDate), endDate: dayStart(endDate), endDayHour: endDayHour ?? new Date().getHours(),
       reportPromotionType: AD_REPORT_PROMOTION_TYPE, blockTypes: AD_REPORT_BLOCK_TYPES, returnLastUpdateTime: true,
     }, AD_REFERER.overview);
@@ -187,39 +207,40 @@ export function createPddAdClient({ cookieHeader, fetchImpl = globalThis.fetch }
 
   async function updateMaxCost(adId, maxCostYuan) {
     const r = await post(AD_URLS.updateMaxCost, {
-      adId: Number(adId) || adId, invitationSource: 110461, maxCost: unitVal(positive('日预算', maxCostYuan)),
+      adId: wireId(adId), invitationSource: 110461, maxCost: unitVal(positive('日预算', maxCostYuan)),
     }, AD_REFERER.promotionList);
     const err = readSingleWriteError(r);
-    if (!err && r?.success!==true && !Array.isArray(r?.adOperateTriggerEventList) && !Object.hasOwn(r,'errorInfo')) {
+    if (!isValidPddTarget(r.adId) || String(r.adId) !== String(adId) ||
+        (!err && (r.success !== true || r.errorInfo || r.failedList?.length))) {
       return {success:false,ok:[],failed:[],error:'预算变更回执不完整，请核对平台记录'};
     }
     return err ? { success: false, ok: [], failed: [{ id: String(adId), message: err }], error: err } : { success: true, ok: [String(adId)], failed: [], error: null };
   }
 
-  const finishWrite = r => {
-    const o = toWriteOutcome(r);
+  const finishWrite = (r, target) => {
+    const o = toWriteOutcome(r, target);
     if (!o.recognized) return { success: false, ok: [], failed: [], error: '平台返回了未识别的结果格式，操作结果未知' };
     return { success: o.ok.length > 0, ok: o.ok, failed: o.failed, error: o.failed[0]?.message ?? null };
   };
 
   async function batchUpdateBid(items) {
     const updateBidList = items.map(it => ({
-      adId: Number(it.adId) || it.adId, targetRoi: unitVal(positive('目标ROI', it.targetRoi)), isAdvertiserEnableAdvanced: false,
+      adId: wireId(it.adId), targetRoi: unitVal(positive('目标ROI', it.targetRoi)), isAdvertiserEnableAdvanced: false,
     }));
     return finishWrite(await post(AD_URLS.batchUpdateBid, { updateBidList }, AD_REFERER.promotionList));
   }
 
   async function batchUpdateStatus(adIdList, running) {
     return finishWrite(await post(AD_URLS.batchUpdateStatus, {
-      dataOperateStatus: running ? 1 : 2, adIdList: adIdList.map(id => Number(id) || id),
+      dataOperateStatus: running ? 1 : 2, adIdList: adIdList.map(wireId),
     }, AD_REFERER.promotionList));
   }
 
   async function batchCreate({ goodsId, maxCostYuan, targetRoi }) {
     return finishWrite(await post(AD_URLS.batchCreate, {
-      adInfoList: [{ goodsId: Number(goodsId) || goodsId, maxCost: unitVal(positive('日预算', maxCostYuan)), bidType: 1, targetRoi: unitVal(positive('目标ROI', targetRoi)) }],
+      adInfoList: [{ goodsId: wireId(goodsId), maxCost: unitVal(positive('日预算', maxCostYuan)), bidType: 1, targetRoi: unitVal(positive('目标ROI', targetRoi)) }],
       invitationSource: 110031,
-    }, AD_REFERER.promotionList));
+    }, AD_REFERER.promotionList), 'goodsId');
   }
 
   return { getAdvertiserInfo, getAccountOverview, listPromotions, getHourlyReport, updateMaxCost, batchUpdateBid, batchUpdateStatus, batchCreate };
