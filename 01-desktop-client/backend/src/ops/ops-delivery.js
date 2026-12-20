@@ -15,6 +15,8 @@ const changed = async (tx,req,id,kind,targetId,state,proof={}) => audit(tx,req,'
 async function reserve(db,req,shop,target,kind,dailyLimit) {
   const {workspaceId,accountId} = req.context;
   return db.transaction(async tx=>{
+    await row(tx,'SELECT id FROM workspaces WHERE id=$1 FOR SHARE',[workspaceId]);
+    if (await row(tx,'SELECT 1 FROM workspace_database_routes WHERE workspace_id=$1',[workspaceId])) throw conflict();
     const valid = await row(tx,`SELECT 1 FROM cs_shops WHERE workspace_id=$1 AND id=$2 AND platform=$3
       AND platform_shop_id=$4 AND platform_user_id IS NOT DISTINCT FROM $5 FOR UPDATE`,
     [workspaceId,shop.id,shop.platform,shop.platformShopId,shop.platformUserId]);

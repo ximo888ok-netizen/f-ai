@@ -185,6 +185,11 @@ test('enterprise cutover handles interruption, preserves business data and fails
     const pending=await json(app,enterprise,'POST','/v1/tasks/'+original.id+'/regenerate',202,{idempotencyKey:'dedicated-test-again'});
     const queue='/v1/diagnostics/queue';
     assert.equal((await json(app,enterprise,'GET',queue,200)).runnable,1);
+    await control.query("UPDATE tasks SET state='running',lease_id=$2,lease_until=now()+interval '5 minutes' WHERE id=$1",
+      [pending.id,randomUUID()]);
+    await assert.rejects(cutoverWorkspace(control,target,workspace,'dedicated'),/Drain active workers/);
+    assert.equal(await row(control,'SELECT 1 FROM workspace_database_routes WHERE workspace_id=$1',[workspace]),undefined);
+    await control.query("UPDATE tasks SET state='queued',lease_id=NULL,lease_until=NULL WHERE id=$1",[pending.id]);
 
     const interrupted={query:(...args)=>control.query(...args),transaction:run=>control.transaction(tx=>run({
       query:(sql,args)=>{

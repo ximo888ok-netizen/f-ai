@@ -118,6 +118,17 @@ export async function cutoverWorkspace(control,target,workspaceId,databaseKey) {
       if (active.database_key !== databaseKey) throw new Error('This workspace is already assigned to another database');
       return;
     }
+    // The workspace lock also gates worker dispatch. Never move a live outbound
+    // claim while its authoritative receipt can still be written to the old DB.
+    const busy=await row(source,`SELECT 1 WHERE
+      EXISTS(SELECT 1 FROM tasks WHERE workspace_id=$1 AND state='running'
+        AND lease_id IS NOT NULL AND lease_until>now()) OR
+      EXISTS(SELECT 1 FROM product_video_batch_items WHERE workspace_id=$1 AND state='running' AND lease_until>now()) OR
+      EXISTS(SELECT 1 FROM ops_approvals WHERE workspace_id=$1 AND state='running' AND updated_at>now()-interval '30 minutes') OR
+      EXISTS(SELECT 1 FROM ops_deliveries WHERE workspace_id=$1 AND state='sending' AND updated_at>now()-interval '30 minutes') OR
+      EXISTS(SELECT 1 FROM cs_messages WHERE workspace_id=$1 AND reply_state='sending' AND reply_started_at>now()-interval '5 minutes')`,
+    [workspaceId]);
+    if (busy) throw new Error('Workspace deliveries are still running. Drain active workers before cutover.');
     await assertEmpty(target);
     await source.query(`INSERT INTO workspace_database_routes(workspace_id,database_key,binding_id,state)
       VALUES($1,$2,$3,'preparing')`,[workspaceId,databaseKey,randomUUID()]);

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { buildAuthTestApp, registrationPayload } from '../test-support/identity-fixture.js';
 import { migrate, postgres, row } from '../src/db.js';
-import { createProviders } from '../src/providers.js';
+import { createProviders, ProviderError } from '../src/providers.js';
 import { provisionCredits } from '../src/wallet.js';
 import { workOnce } from '../src/worker.js';
 
@@ -48,7 +48,7 @@ test('video creation never switches package after a lost receipt, and approved f
   const session = registration.json();
   const workspace = session.workspaces[0].id, account = session.account.id;
   const headers = {authorization:'Bearer '+session.token,'x-workspace-id':workspace};
-  await provisionCredits(db,workspace,account,30,'routing-'+randomUUID());
+  await provisionCredits(db,workspace,account,300,'routing-'+randomUUID());
   const wallet = () => row(db,'SELECT balance,reserved FROM wallets WHERE workspace_id=$1 AND account_id=$2',[workspace,account]);
   const initial = await wallet();
   const tick = () => workOnce({db,providers,shops:new Map()});
@@ -122,4 +122,53 @@ test('video creation never switches package after a lost receipt, and approved f
     assert.deepEqual(calls,['POST /primary/text_to_video','POST /secondary/text_to_video','GET /secondary/tasks/accepted-2']);
   }
   assert.deepEqual(await wallet(),{balance:initial.balance-10,reserved:0});
+
+  await t.test('custom adapters cannot opt into a second paid submission after an uncertain receipt', async () => {
+    const baseline = await wallet();
+    await allow(['receipt-check']);
+    const cases = [
+      { signature: 'signed-video', run: () => { throw new ProviderError('PROVIDER_REJECTED', true, 503); } },
+      { nonRepeatable: true, run: () => { throw new ProviderError('PROVIDER_UNREACHABLE', true); } },
+      { nonRepeatable: true, run: () => ({ status: 'accepted' }) },
+      { nonRepeatable: true, run: () => ({ type: 'video', url: '  ' }) },
+    ];
+    for (const { run, ...flags } of cases) {
+      let submissions = 0;
+      providers.set('model:receipt-check', {
+        ...flags, info: {id:'receipt-check',kind:'video',capabilities:['video.compose']},
+        supports: c => c.id === 'video.compose', run: async () => { submissions++; return run(); },
+      });
+      const id = await submit();
+      await tick();
+      const record = await current(id);
+      assert.equal(record.state, 'failed');
+      assert.equal(record.error_code, 'PROVIDER_OUTCOME_UNKNOWN');
+      assert.equal(record.provider_job_id, null);
+      assert.equal(await tick(), false);
+      assert.equal(submissions, 1);
+      assert.deepEqual(await wallet(), baseline);
+    }
+  });
+
+  await t.test('a route entering preparation while the provider runs fences the old database before settlement', async () => {
+    await allow(['receipt-check']);
+    let calls = 0;
+    providers.set('model:receipt-check', {
+      nonRepeatable: true, info: {id:'receipt-check',kind:'video',capabilities:['video.compose']},
+      supports: c => c.id === 'video.compose',
+      async run() {
+        calls++;
+        await db.query(`INSERT INTO workspace_database_routes(workspace_id,database_key,binding_id,state)
+          VALUES ($1,'in-flight',$2,'preparing')`, [workspace,randomUUID()]);
+        return {type:'video',url:'https://media.example.test/accepted.mp4'};
+      },
+    });
+    const id = await submit();
+    const held = await wallet();
+    assert.equal(await tick(),true);
+    assert.equal(calls,1);
+    assert.equal((await current(id)).state,'running');
+    assert.deepEqual(await wallet(),held);
+    assert.equal(await tick(),false);
+  });
 });

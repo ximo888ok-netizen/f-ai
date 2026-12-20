@@ -48,8 +48,27 @@ function nextPackageFailover(provider, current) {
   return nextRoute ? { nextRoute, tried: [...tried] } : null;
 }
 
-async function claim(db, providers, shortTasksOnly) {
-  return db.transaction(async connection => {
+// Keep control-plane locks until the tenant transaction commits. Only wrap
+// short DB operations. Network and encoding work happen outside both locks.
+export function workerTransaction(db, identityDb, operation) {
+  return identityDb.transaction(identity => db === identityDb
+    ? operation(identity, identity) : db.transaction(tx => operation(tx, identity)));
+}
+
+export async function workerOwnsWorkspace(tx, identity, workspaceId) {
+  // A missing route cannot be row locked. Cutover locks the workspace FOR
+  // UPDATE before creating its preparing marker, so check again under SHARE.
+  if (!await row(identity, 'SELECT id FROM workspaces WHERE id=$1 FOR SHARE', [workspaceId])) return false;
+  const route = await row(identity,
+    'SELECT state,binding_id FROM workspace_database_routes WHERE workspace_id=$1 FOR SHARE', [workspaceId]);
+  if (tx === identity) return !route && !await row(tx, 'SELECT 1 FROM dedicated_database_identity WHERE singleton=true');
+  if (route?.state !== 'active') return false;
+  return Boolean(await row(tx, `SELECT 1 FROM dedicated_database_identity
+    WHERE singleton=true AND workspace_id=$1 AND binding_id=$2 FOR SHARE`, [workspaceId, route.binding_id]));
+}
+
+async function claim(db, identityDb, providers, shortTasksOnly) {
+  return workerTransaction(db, identityDb, async (connection, identity) => {
     const task = await row(connection, [
       'SELECT * FROM tasks',
       "WHERE ((state = 'queued' AND available_at <= now()) OR (state = 'running' AND lease_until <= now()))",
@@ -57,7 +76,7 @@ async function claim(db, providers, shortTasksOnly) {
       "AND (NOT $1::boolean OR plugin_id NOT IN ('image', 'video'))",
       'ORDER BY available_at, created_at, id LIMIT 1 FOR UPDATE SKIP LOCKED',
     ].join(' '), [shortTasksOnly]);
-    if (!task) return null;
+    if (!task || !await workerOwnsWorkspace(connection, identity, task.workspace_id)) return null;
     if (task.provider_sent_at && !task.provider_job_id && task.state === 'running') {
       await finishTask(connection, task, 'failed', null, 'PROVIDER_OUTCOME_UNKNOWN');
       return { expired: true };
@@ -82,9 +101,17 @@ async function claim(db, providers, shortTasksOnly) {
   });
 }
 
+// Preserve an already accepted, self-contained local text check. It cannot
+// access a shop, call a model or fetch assets. All external dispatch requires
+// currently active membership even if the task was queued before suspension.
+function mayCompleteAcceptedTask(member,task) {
+  return member?.state==='active' || (member?.state==='suspended' && task.provider_id==='local' &&
+    task.capability_id==='copywriting.detect-terms' && !task.project_id);
+}
+
 async function providerPayload(db, identityDb, task, capability, shops) {
   const scope = await row(identityDb, 'SELECT m.role, m.state, w.kind FROM memberships m JOIN workspaces w ON w.id = m.workspace_id WHERE m.workspace_id = $1 AND m.account_id = $2', [task.workspace_id, task.account_id]);
-  if (scope?.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
+  if (!mayCompleteAcceptedTask(scope,task)) throw new ProviderError('MEMBERSHIP_REVOKED');
   const context = { ...scope, workspaceId: task.workspace_id, accountId: task.account_id };
   if (capability.mediaSkill) await requireFeature(db, context, capability.pluginId, capability.id);
   await accessibleProject(db, context, task.project_id, true);
@@ -140,7 +167,7 @@ async function authorizeDispatch({ db, identityDb, providers }, task, capability
   return identityDb.transaction(async identity => {
     const member = await row(identity, 'SELECT role, state FROM memberships WHERE workspace_id=$1 AND account_id=$2 FOR SHARE',
       [task.workspace_id, task.account_id]);
-    if (member?.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
+    if (!mayCompleteAcceptedTask(member,task)) throw new ProviderError('MEMBERSHIP_REVOKED');
     if (capability.pluginId === 'operations' && member.role === 'member') throw new ProviderError('SHOP_PERMISSION_DENIED');
     const grant = await row(identity,'SELECT unlocked FROM account_plugin_entitlements WHERE account_id=$1 AND plugin_id=$2 FOR SHARE',
       [task.account_id,task.plugin_id]);
@@ -148,6 +175,7 @@ async function authorizeDispatch({ db, identityDb, providers }, task, capability
     const alias = task.provider_id.startsWith('model:') ? task.provider_id.slice(6) : null;
     if (alias) await identity.query('SELECT id FROM cloud_model_registry WHERE id=$1 FOR SHARE', [alias]);
     const mark = async tx => {
+      if (!await workerOwnsWorkspace(tx, identity, task.workspace_id)) return null;
       if (alias) await lockModelAliases(tx, task.workspace_id, [alias], true);
       const available = await modelProviders(tx, task.workspace_id, providers, {
         accountId:task.account_id, capability, identity, lockPolicy:true,
@@ -178,7 +206,7 @@ async function authorizeDispatch({ db, identityDb, providers }, task, capability
 }
 
 export async function workOnce({ db, providers, shops, videoArchive, identityDb = db, shortTasksOnly = false, logger }) {
-  const task = await claim(db, providers, shortTasksOnly);
+  const task = await claim(db, identityDb, providers, shortTasksOnly);
   if (!task) return false;
   if (task.expired) return true;
   const capability = catalog.get(task.capability_id);
@@ -204,6 +232,11 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
         if (!provider.streamText) throw new ProviderError('MODEL_STREAM_UNAVAILABLE');
         result=await provider.streamText(payload,(sequence,text,kind)=>appendTaskText(db,task,sequence,text,kind));
       } else result=await provider.run(task,payload);
+      if (gatewayMediaKind(capability.id)==='video' && (provider.signature || provider.nonRepeatable) &&
+          !(result instanceof PendingModelJob ? String(result.id ?? '').trim() : result instanceof GeneratedFile ||
+            [result?.assetId,result?.url].some(value=>typeof value==='string' && value.trim()))) {
+        throw new ProviderError('INVALID_PROVIDER_RESULT');
+      }
     }
     if (task.provider_id === 'gateway' && result?.assetId && gatewayMediaKind(task.capability_id)) {
       const asset = await row(db, 'SELECT media_type FROM assets WHERE workspace_id=$1 AND account_id=$2 AND id=$3 AND NOT rights_restricted',
@@ -231,9 +264,10 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
       const cannotPoll = task.provider_job_id && error.code === 'PROVIDER_REJECTED' && [401, 403, 404].includes(error.status);
       failure = cannotPoll ? unavailableJobRevision() : error;
     } else failure = new ProviderError('TASK_EXECUTION_ERROR', (!provider?.signature && !provider?.nonRepeatable) || Boolean(task.provider_job_id));
-    if (!task.provider_job_id && capability?.pluginId==='video' && provider?.signature &&
-        (['INVALID_PROVIDER_RESULT','PROVIDER_RESPONSE_TOO_LARGE','TASK_EXECUTION_ERROR'].includes(failure.code) ||
-         (failure.code==='PROVIDER_REJECTED' && [408,409].includes(failure.status)))) {
+    if (!task.provider_job_id && capability?.pluginId==='video' && (provider?.signature || provider?.nonRepeatable) &&
+        !packageRejected(failure) &&
+        (failure.retryable || ['INVALID_PROVIDER_RESULT','PROVIDER_RESPONSE_TOO_LARGE','TASK_EXECUTION_ERROR',
+          'PROVIDER_UNREACHABLE','PROVIDER_REJECTED'].includes(failure.code))) {
       // Lost or malformed creation receipts must also block manual regeneration.
       failure = new ProviderError('PROVIDER_OUTCOME_UNKNOWN');
     }
@@ -243,7 +277,8 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
     ? await videoArchive(result.url) : null;
   if (archive) result = { ...result, archiveStatus: archive.status };
 
-  await db.transaction(async connection => {
+  await workerTransaction(db, identityDb, async (connection, identity) => {
+    if (!await workerOwnsWorkspace(connection, identity, task.workspace_id)) return;
     const current = await row(connection, "SELECT * FROM tasks WHERE id = $1 AND lease_id = $2 AND state = 'running' FOR UPDATE", [task.id, task.lease_id]);
     if (!current) return;
     const waitingForRevision = current.provider_job_id && failure?.code === 'MODEL_JOB_CONFIGURATION_UNAVAILABLE';

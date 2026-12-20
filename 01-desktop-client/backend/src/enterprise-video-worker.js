@@ -6,6 +6,7 @@ import { requireFeature } from './merchant-features.js';
 import { checkAssets } from './product-storyboard-assets.js';
 import { lockStoryboardRender, publishStoryboard } from './product-storyboards.js';
 import { catalogDigest, reviewStoryboard, verifyBatchDelivery } from './enterprise-video-quality.js';
+import { workerOwnsWorkspace, workerTransaction } from './worker.js';
 
 const maxAttempts = 3;
 const itemKey = 'workspace_id=$1 AND account_id=$2 AND batch_id=$3 AND position=$4';
@@ -31,13 +32,13 @@ function auditJob(tx,job,state,code=null) {
     {position:job.position,attempt:job.attempts,errorCode:code});
 }
 
-async function claim(db) {
-  return db.transaction(async tx=>{
+async function claim(db,identityDb) {
+  return workerTransaction(db,identityDb,async (tx,identity)=>{
     const job = await row(tx,`SELECT i.*,w.kind FROM product_video_batch_items i JOIN workspaces w ON w.id=i.workspace_id
       WHERE ((i.state='queued' AND i.available_at<=now()) OR (i.state='running' AND i.lease_until<=now()))
       AND NOT EXISTS (SELECT 1 FROM workspace_database_routes r WHERE r.workspace_id=i.workspace_id)
       ORDER BY i.available_at,i.batch_id,i.position LIMIT 1 FOR UPDATE OF i SKIP LOCKED`);
-    if (!job) return null;
+    if (!job || !await workerOwnsWorkspace(tx,identity,job.workspace_id)) return null;
     if (job.attempts>=maxAttempts) {
       await tx.query(`UPDATE product_video_batch_items SET state='failed',error_code='VIDEO_LEASE_EXPIRED',
         lease_id=NULL,lease_until=NULL,updated_at=now() WHERE ${itemKey}`,keyOf(job));
@@ -52,12 +53,13 @@ async function claim(db) {
   });
 }
 
-async function failed(db,job,error) {
+async function failed(db,identityDb,job,error) {
   const code = transientDatabase.has(error?.code) ? 'VIDEO_RETRY_DATABASE'
     : error instanceof ApiError && /^[A-Z0-9_]{1,64}$/.test(error.code) ? error.code : 'VIDEO_RENDER_FAILED';
   const retry = retryable.has(code) && job.attempts<maxAttempts;
   const state = retry ? 'queued' : 'failed';
-  await db.transaction(async tx=>{
+  await workerTransaction(db,identityDb,async (tx,identity)=>{
+    if (!await workerOwnsWorkspace(tx,identity,job.workspace_id)) return;
     const updated = await row(tx,`UPDATE product_video_batch_items SET state=$6,error_code=$7,lease_id=NULL,
       lease_until=NULL,available_at=now()+$8::int * interval '1 second',updated_at=now() WHERE ${leased}
       AND NOT EXISTS (SELECT 1 FROM workspace_database_routes r WHERE r.workspace_id=$1) RETURNING position`,
@@ -116,28 +118,19 @@ async function processJob(db,identityDb,job,videoDelivery,timeoutMs) {
     await auditJob(tx,job,'succeeded');
   }
   // Keep membership eligibility locked until the actual tenant write commits.
-  await identityDb.transaction(async identity=>{
+  await workerTransaction(db,identityDb,async (tx,identity)=>{
+    if (!await workerOwnsWorkspace(tx,identity,owner[0])) return;
     await requireVideoMember(identity,owner,true);
-    const route = await row(identity,'SELECT state,binding_id FROM workspace_database_routes WHERE workspace_id=$1 FOR SHARE',[owner[0]]);
-    if (db===identityDb) {
-      if (!route) return publish(identity);
-      return;
-    }
-    if (route?.state!=='active') return;
-    await db.transaction(async tx=>{
-      const target = await row(tx,`SELECT 1 FROM dedicated_database_identity WHERE singleton=true
-        AND workspace_id=$1 AND binding_id=$2 FOR SHARE`,[owner[0],route.binding_id]);
-      if (target) await publish(tx);
-    });
+    return publish(tx);
   });
 }
 
 export async function dispatchVideoBatch({db,identityDb=db,videoDelivery,timeoutMs=270000}) {
-  const job = await claim(db);
+  const job = await claim(db,identityDb);
   if (!job) return false;
   if (!job.expired) {
     try { await processJob(db,identityDb,job,videoDelivery,timeoutMs); }
-    catch (error) { await failed(db,job,error); }
+    catch (error) { await failed(db,identityDb,job,error); }
   }
   return true;
 }
