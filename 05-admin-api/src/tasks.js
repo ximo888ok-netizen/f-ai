@@ -220,7 +220,7 @@ export function registerTasks(app, db, providers, shops, retryProductImageTask) 
   registerTaskStream(app,findTask);
   route(app, 'GET', '/v1/plugins', { tags: ['Plugins'], summary: 'List business plugins, capabilities and input contracts' }, async request => {
     const [settings, availableProviders] = await Promise.all([
-      memberFeatureSettings(db, request.context), modelProviders(db, request.context.workspaceId, providers),
+      memberFeatureSettings(db, request.context), modelProviders(db, request.context.workspaceId, providers, {accountId:request.context.accountId}),
     ]);
     const describe = plugin => ({
       ...plugin, enabled: featureAllowed(settings.get(plugin.id)), platformDisabled: settings.get(plugin.id)?.platformDisabled === true,

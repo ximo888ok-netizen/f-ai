@@ -29,16 +29,28 @@ export function checkProvider(provider, task, capability) {
 
 export async function acceptedProvider(db, providers, task, capability) {
   try {
-    if (task.provider_poll_snapshot) {
+    if (task.provider_poll_snapshot && modelJobVault(providers)) {
       const provider = openJobRevision(providers, task);
       if (!provider?.supports(capability) || typeof provider.poll !== 'function') throw unavailableJobRevision();
       return provider;
     }
-    // Historic jobs without an envelope may only use the matching current route.
+    // Historic jobs and standalone, environment-configured workers without a
+    // cloud vault may only use an exact matching current revision. An unreadable
+    // envelope in a configured vault always fails closed above.
+    if (!task.input.modelSignature) throw unavailableJobRevision();
     const available = await modelProviders(db, task.workspace_id, providers, { includeDisabled: true, capability });
-    const provider = taskProvider(available, task.provider_id);
+    let provider = taskProvider(available, task.provider_id);
+    if (Array.isArray(provider?.packageRoutes)) {
+      // Older secondary-route jobs only stored the model signature and rejected
+      // package IDs. Never poll a different route just because its priority rose.
+      const tried = new Set(task.input.triedPackages ?? []);
+      const matches = provider.packageRoutes.filter(route=>!tried.has(route.packageId) &&
+        route.adapter.signature===task.input.modelSignature);
+      if (matches.length!==1) throw unavailableJobRevision();
+      provider = matches[0].adapter;
+    }
     checkProvider(provider, task, capability);
-    if (typeof provider.poll !== 'function') throw unavailableJobRevision();
+    if (provider.signature!==task.input.modelSignature || typeof provider.poll !== 'function') throw unavailableJobRevision();
     return provider;
   } catch (error) {
     if (error instanceof ProviderError) throw unavailableJobRevision();

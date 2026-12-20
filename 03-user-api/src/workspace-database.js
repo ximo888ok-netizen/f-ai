@@ -73,7 +73,17 @@ export function workspaceDatabaseRouter(control, databases, migrations) {
   // Keep its eligibility locks until the business write has committed in the routed DB.
   function withMemberEligibility(write) {
     const target = current();
-    const run = (tx, identity) => write(tx, async (workspaceId, ids, role = null) => {
+    const run = (tx, identity) => write(tx, async (workspaceId, ids, role = null, pluginId = null) => {
+      if (pluginId) {
+        await row(identity,'SELECT id FROM workspaces WHERE id=$1 FOR SHARE',[workspaceId]);
+        const binding = await row(identity,'SELECT state,binding_id FROM workspace_database_routes WHERE workspace_id=$1 FOR SHARE',[workspaceId]);
+        if (tx === identity && binding) throw unavailable();
+        if (tx !== identity && (binding?.state !== 'active' || !await row(tx,
+          'SELECT 1 FROM dedicated_database_identity WHERE workspace_id=$1 AND binding_id=$2 FOR SHARE',
+          [workspaceId,binding.binding_id]))) throw unavailable();
+        if (await row(identity,'SELECT 1 FROM account_plugin_entitlements WHERE account_id=ANY($1::uuid[]) AND plugin_id=$2 AND NOT unlocked FOR SHARE',
+          [ids,pluginId])) return false;
+      }
       const members = await rows(identity, `SELECT account_id FROM memberships WHERE workspace_id=$1
         AND account_id=ANY($2::uuid[]) AND state='active' AND ($3::text IS NULL OR role=$3)
         ORDER BY account_id FOR SHARE`, [workspaceId, ids, role]);

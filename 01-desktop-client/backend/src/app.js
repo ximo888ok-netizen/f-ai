@@ -139,8 +139,8 @@ export async function buildApp({
   });
   await app.register(cors, {
     origin: origins,
-    allowedHeaders: ['authorization', 'content-type', 'x-workspace-id', 'x-fai-studio-account', 'idempotency-key'],
-    exposedHeaders: ['content-disposition', 'x-content-sha256', 'x-request-id', 'retry-after'],
+    allowedHeaders: ['authorization', 'content-type', 'x-workspace-id', 'x-fai-studio-account', 'idempotency-key', 'x-ops-approval-id'],
+    exposedHeaders: ['content-disposition', 'x-content-sha256', 'x-request-id', 'retry-after', 'x-ops-approval-id'],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
   await app.register(rateLimit, {

@@ -84,7 +84,11 @@ function summarize(result,action,params) {
   const failed = result.failList?.length ?? result.failed?.length ?? result.failed ?? 0;
   const expected = params.ids?.length ?? params.goodsIds?.length ?? params.items?.length ?? params.adIds?.length ?? 1;
   // Partial/missing acknowledgments must never be replayed by a timer or an HTTP retry.
-  const state = succeeded + failed !== expected ? 'unknown' :
+  const ids = params.goodsIds ?? params.adIds ?? params.items?.map(x=>x.adId) ?? (params.adId ? [params.adId] : []);
+  const receipts = action==='enroll/execute' ? [...(result.successList??[]),...(result.failList??[])].map(x=>x.goodsId)
+    : action.startsWith('ads/') ? [...(result.ok??[]),...(result.failed??[]).map(x=>x.id)] : [];
+  const mismatched = ids.length && (receipts.length!==ids.length || !ids.every(id=>receipts.includes(id)));
+  const state = mismatched || result.results?.some(item=>item.uncertain) || succeeded + failed !== expected ? 'unknown' :
     failed ? (succeeded ? 'partial' : 'failed') : 'succeeded';
   return {state,counts:{expected,succeeded,failed}};
 }
@@ -109,7 +113,7 @@ export function approvedRoute(app,db,method,url,options,execute) {
           AND expires_at>now() AND fingerprint=$4 RETURNING reviewed_by`,[workspaceId,id,accountId,fingerprint]);
       if (!claim || (kind==='enterprise' && claim.reviewed_by===accountId)) throw conflict();
       for (const actor of new Set([accountId,claim.reviewed_by])) {
-        if (!(await eligible(workspaceId,[actor],'owner')) && !(await eligible(workspaceId,[actor],'admin'))) throw conflict();
+        if (!(await eligible(workspaceId,[actor],'owner','operations')) && !(await eligible(workspaceId,[actor],'admin','operations'))) throw conflict();
       }
       await lockPlugin(tx,workspaceId,'operations');
       await record(tx,req,id,'running',action);
@@ -126,7 +130,9 @@ export function approvedRoute(app,db,method,url,options,execute) {
       await finish({state:'unknown',counts:{}});
       throw new ApiError(409,'OPS_OUTCOME_UNKNOWN','执行未获明确回执，请核对平台记录，禁止自动重发。');
     }
-    const outcome = summarize(result,action,payload);
+    let outcome;
+    try { outcome = summarize(result,action,payload); }
+    catch { outcome = {state:'unknown',counts:{}}; }
     await finish(outcome);
     if (outcome.state==='unknown') throw new ApiError(409,'OPS_OUTCOME_UNKNOWN','回执不完整，请核对平台记录。');
     return result;

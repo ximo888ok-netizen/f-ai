@@ -1,4 +1,5 @@
 import { safeDraft } from './cs-answer-policy.js';
+import { ApiError } from '../http.js';
 import { getCsConversation, listCsMessages, listRiskLogs } from './cs-message-store.js';
 import { getCsShop, listCsShops } from './cs-shop-store.js';
 
@@ -40,6 +41,10 @@ export function createCsRuntimeCoordinator({ db, providers, pdd, douyin, qianniu
 
   async function sendManualReply(workspaceId, conversationId, body) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
+    const shop = await getCsShop(db,workspaceId,conv.shopId);
+    if (shop.accountRole!=='cs' || shop.platform!==conv.platform || shop.status!=='logged_in') {
+      throw new ApiError(409,'CS_SHOP_INACTIVE','请先验证当前客服账号的登录状态。');
+    }
     return pickRuntime(conv.platform).sendManualReply(workspaceId, conversationId, body);
   }
 

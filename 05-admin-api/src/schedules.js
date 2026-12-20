@@ -40,7 +40,7 @@ async function validateRequest(tx, context, providers, input) {
   await requireFeature(tx, context, capability.pluginId, capability.id, true);
   await accessibleProject(tx, context, input.projectId, true, true);
   if (needsImageReview(capability)) await taskAssets(tx,context,input.parameters.assetIds ?? [],capability);
-  const available = await modelProviders(tx, context.workspaceId, providers);
+  const available = await modelProviders(tx, context.workspaceId, providers, {accountId:context.accountId});
   const providerId = providerFor(available, capability, input.modelId,
     capability.id === 'model.chat' && input.parameters.stream === true);
   available.get(providerId).validate?.(capability,input.parameters);

@@ -85,7 +85,7 @@ export async function installMediaSkills(providers,settings=mediaSettings(),loop
 export function registerMediaSkills(app,db,providers,directory){
   for(const kind of ['image','video']){
     route(app,'GET','/v1/media-skills/'+kind,{feature:kind,tags:['Studio media'],summary:'Read workspace '+kind+' skills'},async req=>{
-      const available=await modelProviders(db,req.context.workspaceId,providers);
+      const available=await modelProviders(db,req.context.workspaceId,providers,{accountId:req.context.accountId});
       const policy=await readSettings(db,req.context,kind,false);
       return {items:mediaSkills.filter(s=>s.kind===kind).map(s=>{
         const cap=catalog.get(s.id),runtime=directory.get(s.id);

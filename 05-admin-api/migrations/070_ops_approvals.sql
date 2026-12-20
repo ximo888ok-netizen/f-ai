@@ -19,3 +19,4 @@ CREATE UNIQUE INDEX ops_approval_flight ON ops_approvals(workspace_id,fingerprin
   WHERE state IN ('pending','approved','running','unknown');
 CREATE INDEX ops_approval_inbox ON ops_approvals(workspace_id,updated_at DESC,id);
 CREATE INDEX ops_approval_stale ON ops_approvals(workspace_id,state,updated_at);
+CREATE INDEX cs_delivery_alert ON cs_messages(workspace_id,reply_started_at) WHERE reply_state IN ('sending','unconfirmed');

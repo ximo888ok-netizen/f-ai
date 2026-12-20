@@ -32,11 +32,11 @@ const compatibleChatContracts = new Set([
 ]);
 const maxAttempts = 3;
 
-const NON_FAILOVER_ERRORS = new Set([
-  'MEMBERSHIP_REVOKED', 'SHOP_PERMISSION_DENIED', 'SHOP_AUTH_EXPIRED', 'SHOP_BINDING_CHANGED',
-  'PLUGIN_DISABLED', 'ASSET_REMOVED', 'CONSENT_REQUIRED', 'CAPABILITY_CONFIGURATION_CHANGED',
-  'CAPABILITY_UNAVAILABLE', 'IMAGE_REFERENCE_INVALID',
-]);
+// Only explicit refusals may move a paid creation request to another package.
+// A timeout, corrupt response or missing acknowledgement might already be billable.
+function packageRejected(error) {
+  return error?.code==='PROVIDER_REJECTED' && [400,401,403,404,405,415,422,429].includes(error.status);
+}
 
 function nextPackageFailover(provider, current) {
   if (!Array.isArray(provider?.packageRoutes) || provider.packageRoutes.length < 2) return null;
@@ -142,11 +142,16 @@ async function authorizeDispatch({ db, identityDb, providers }, task, capability
       [task.workspace_id, task.account_id]);
     if (member?.state !== 'active') throw new ProviderError('MEMBERSHIP_REVOKED');
     if (capability.pluginId === 'operations' && member.role === 'member') throw new ProviderError('SHOP_PERMISSION_DENIED');
+    const grant = await row(identity,'SELECT unlocked FROM account_plugin_entitlements WHERE account_id=$1 AND plugin_id=$2 FOR SHARE',
+      [task.account_id,task.plugin_id]);
+    if (grant?.unlocked===false) throw new ProviderError('FEATURE_REVOKED');
     const alias = task.provider_id.startsWith('model:') ? task.provider_id.slice(6) : null;
     if (alias) await identity.query('SELECT id FROM cloud_model_registry WHERE id=$1 FOR SHARE', [alias]);
     const mark = async tx => {
       if (alias) await lockModelAliases(tx, task.workspace_id, [alias], true);
-      const available = await modelProviders(tx, task.workspace_id, providers, { accountId: task.account_id, capability });
+      const available = await modelProviders(tx, task.workspace_id, providers, {
+        accountId:task.account_id, capability, identity, lockPolicy:true,
+      });
       const baseProvider = taskProvider(available, task.provider_id);
       const triedPkgs = new Set(Array.isArray(task.input?.triedPackages) ? task.input.triedPackages : []);
       const activeRoute = Array.isArray(baseProvider?.packageRoutes)
@@ -164,7 +169,7 @@ async function authorizeDispatch({ db, identityDb, providers }, task, capability
       const key = [task.id, task.lease_id];
       const marked = provider.signature || provider.nonRepeatable
         ? await row(tx, 'UPDATE tasks SET provider_sent_at=now(),provider_poll_snapshot=$3 ' + lease + ' RETURNING id',
-          [...key, sealJobRevision(providers, task, provider)])
+          [...key, sealJobRevision(providers, task, activeRoute?.adapter ?? provider)])
         : await row(tx, 'SELECT id FROM tasks ' + lease + ' FOR UPDATE', key);
       return marked ? provider : null;
     };
@@ -226,6 +231,12 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
       const cannotPoll = task.provider_job_id && error.code === 'PROVIDER_REJECTED' && [401, 403, 404].includes(error.status);
       failure = cannotPoll ? unavailableJobRevision() : error;
     } else failure = new ProviderError('TASK_EXECUTION_ERROR', (!provider?.signature && !provider?.nonRepeatable) || Boolean(task.provider_job_id));
+    if (!task.provider_job_id && capability?.pluginId==='video' && provider?.signature &&
+        (['INVALID_PROVIDER_RESULT','PROVIDER_RESPONSE_TOO_LARGE','TASK_EXECUTION_ERROR'].includes(failure.code) ||
+         (failure.code==='PROVIDER_REJECTED' && [408,409].includes(failure.status)))) {
+      // Lost or malformed creation receipts must also block manual regeneration.
+      failure = new ProviderError('PROVIDER_OUTCOME_UNKNOWN');
+    }
   }
   if (failure) logger?.warn?.({taskId: task.id, errorCode: failure.code}, 'Task execution failed');
   const archive = videoArchive && capability?.pluginId === 'video' && result?.type === 'video' && typeof result.url === 'string'
@@ -244,7 +255,7 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
       ].join(' '), [current.id, jobId, failure ? current.poll_failures + Number(!waitingForRevision) : 0, failure?.code ?? null]);
       if (!current.provider_job_id) await logTask(connection, current.id, 'provider_pending', current.attempts);
       else if (failure && (!waitingForRevision || current.error_code !== failure.code)) await logTask(connection, current.id, 'retrying', current.attempts, failure.code);
-    } else if (!current.provider_job_id && failure && !NON_FAILOVER_ERRORS.has(failure.code) &&
+    } else if (!current.provider_job_id && packageRejected(failure) &&
         (!failure.retryable || current.attempts >= maxAttempts) &&
         current.provider_id.startsWith('model:')) {
       const failover = nextPackageFailover(provider, current);
@@ -266,7 +277,7 @@ export async function workOnce({ db, providers, shops, videoArchive, identityDb 
       } else {
         await finishTask(connection, current, 'failed', null, failure.code);
       }
-    } else if (!current.provider_job_id && failure?.retryable && current.attempts < maxAttempts) {
+    } else if (!current.provider_job_id && failure?.retryable && failure.code!=='PROVIDER_OUTCOME_UNKNOWN' && current.attempts < maxAttempts) {
       await connection.query([
         "UPDATE tasks SET state = 'queued', lease_id = NULL, lease_until = NULL, provider_sent_at = NULL,",
         "available_at = now() + $2::integer * interval '1 second', provider_poll_snapshot = NULL, error_code = $3, updated_at = now() WHERE id = $1",

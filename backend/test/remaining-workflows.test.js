@@ -117,10 +117,11 @@ test('same-name products isolate answers, citations, follow-ups and replays by s
     assert.equal((await ask(general,{content:'清洁步骤'})).assistant.sources[0].documentId,faq.id);
   }
   assert.equal((await ask(first,question,200)).assistant.sources[0].documentId,a.id);
-  await req('PATCH',docs+'/'+a.id,200,{customerScope:null});
+  const detached=await req('PATCH',docs+'/'+a.id,200,{customerScope:null,revision:a.revision});
   assert.equal((await ask(first,question,200)).assistant,null);
   assert.equal((await ask(first,{content:'容量',search:'容量'})).assistant,null);
-  await req('PATCH',docs+'/'+a.id,200,{customerScope:{productId:small.id}});
+  await req('PATCH',docs+'/'+a.id,409,{customerScope:{productId:small.id},revision:a.revision});
+  await req('PATCH',docs+'/'+a.id,200,{customerScope:{productId:small.id},revision:detached.revision});
   await req('PUT','/v1/studio/products/'+large.id,200,{sku:'QA-CUP-750-R2',name:'测试保温杯'});
   await make(owner,large.sku);
   const reused=await start({productReference:large.sku});

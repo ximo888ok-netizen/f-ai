@@ -11,7 +11,7 @@ import { recordCsMessage, setConversationHandoff, listCsMessages } from '../src/
 import { runLiveReply } from '../src/cs/cs-live-reply.js';
 
 test('Promise filter rejects commercial commitments but preserves neutral advice', () => {
-  for (const text of ['保证明天送达','马上给您全额退款','赔偿您100元','已为您安排免费补发','今 天 发 货','百\u200b分之百到账']) {
+  for (const text of ['保证明天送达','马上给您全额退款','赔偿您100元','已为您安排免费补发','今 天 发 货','百\u200b分之百到账','今天揽收','肯定明日到手','给您退全款']) {
     assert.ok(unsafeAnswer(text), text);
   }
   assert.equal(unsafeAnswer('退款申请需由店铺核实。'), false);
@@ -61,6 +61,7 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
   assert.equal(article.sources.length,1);
   assert.equal(article.content,'QAP009 对应玻璃收纳盒。');
   assert.equal((await ask('请问 QAP008 这个编号是什么商品？')).assistant,null);
+  assert.match((await ask('多久发货')).assistant.content,/人工核实/);
   const engine = createReplyEngine({db,workspaceId});
   const shops = [];
   for (const platform of ['pdd','douyin','qianniu']) {
@@ -70,6 +71,8 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
     const path = '/v1/cs/shops/'+id+'/knowledge-scope';
     const body = {baseIds:[base.id],revision:0,links};
     await api('PUT',path,body,404,other);
+    await api('POST','/v1/cs/knowledge',{shopId:id,platform,kind:'faq',title:'外部店铺',content:'恶意写入'},404,other);
+    await api('POST','/v1/cs/rules',{shopId:id,ruleType:'default',reply:'不可写入'},404,other);
     await api('PUT',path,{...body,baseIds:[creative.id]},404);
     await api('PUT',path,{...body,links:[links[0],links[0]]},400);
     const scope = await api('PUT',path,body);
@@ -115,6 +118,12 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
   assert.match((await resolveReply(db,workspaceId,shop,code.message)).text,/玻璃收纳盒/);
   const sku = await make('NOODLE-250 怎么煮？');
   assert.match((await resolveReply(db,workspaceId,shop,sku.message)).text,/6 分钟/);
+  const customerUid = randomUUID();
+  await make('商品:干面 | ID:one',{customerUid,goodsRef:'one',skuRef:'500',msgType:'goods_spec'});
+  const follow = await make('煮几分钟？',{customerUid});
+  assert.match((await resolveReply(db,workspaceId,shop,follow.message)).text,/9 分钟/);
+  const switched = await make('另外一款要煮几分钟？',{customerUid});
+  assert.equal((await resolveReply(db,workspaceId,shop,switched.message)).blocked,'cs_ambiguous');
   for (const [query,refs,reason] of [
     ['煮多久',{goodsRef:'one'},'cs_ambiguous'],
     ['NOODLE-250 怎么煮',{goodsRef:'one',skuRef:'500'},'cs_ambiguous'],

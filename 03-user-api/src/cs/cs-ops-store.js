@@ -27,6 +27,9 @@ export async function listCsRules(db, workspaceId, { shopId = null, ruleType = n
 }
 
 export async function createCsRule(db, workspaceId, data) {
+  if (data.shopId && !await row(db,'SELECT id FROM cs_shops WHERE workspace_id=$1 AND id=$2',[workspaceId,data.shopId])) {
+    throw notFound('CS shop');
+  }
   return row(
     db,
     `INSERT INTO cs_rules (id, workspace_id, shop_id, rule_type, match_mode, pattern, product_id, reply, reply_once, priority, enabled)
@@ -203,6 +206,8 @@ export async function listCsKnowledge(db, workspaceId, { platform = null, shopId
 }
 
 export async function createCsKnowledge(db, workspaceId, data) {
+  if (data.shopId && !await row(db,'SELECT id FROM cs_shops WHERE workspace_id=$1 AND id=$2 AND platform=$3',
+    [workspaceId,data.shopId,data.platform])) throw notFound('CS shop');
   return row(
     db,
     `INSERT INTO cs_knowledge (id, workspace_id, shop_id, platform, kind, goods_id, title, content, metadata, enabled)

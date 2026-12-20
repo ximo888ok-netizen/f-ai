@@ -92,6 +92,8 @@ test('Customer workbench renders unified 3-platform tabs, shop import, AI draft,
 
     const shopList = (await api('GET', '/v1/cs/shops')).items;
     const dyShop = shopList.find(s => s.platform === 'douyin');
+    await api('POST','/v1/cs/knowledge',{shopId:dyShop.id,platform:'douyin',kind:'faq',
+      title:'礼盒防破损',content:'您好，茶具礼盒均带防破损包装。'});
     const dyCard = page.locator('.cs-shop-card').filter({ hasText: '抖店禅茶专营' });
     await Promise.all([
       page.waitForResponse(r => r.url().includes(`/v1/cs/shops/${dyShop.id}/start`)),

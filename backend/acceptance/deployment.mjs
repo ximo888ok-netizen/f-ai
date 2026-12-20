@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, createReadStream, openSync } from 'node:fs';
-import { mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -62,6 +62,79 @@ function admin(...args) {
   assert.equal(result.status, 0, 'Deployment admin command failed: ' + args[0]);
   return result.stdout.trim();
 }
+
+async function drillOffsite({ sql, url, Client, sourceEnv }) {
+  const key = randomBytes(32).toString('base64');
+  const mount = join(work, 'offsite-simulation');
+  await mkdir(mount, { mode: 0o700 });
+  await writeFile(join(mount, '.fai-volume'), 'simulation\n');
+  const store = { FAI_OFFSITE_BACKUP_DIR: mount, FAI_OFFSITE_BACKUP_KEY: key, FAI_OFFSITE_VOLUME_ID: 'simulation' };
+  const invoke = (env, command, expected = 0) => {
+    const args = ['src/admin.js', command, 'release-drill'];
+    if (command === 'restore-offsite') args.push('--confirm-empty-targets');
+    const result = spawnSync(node, args, { cwd: application, env: { ...store, ...env }, windowsHide: true,
+      encoding: 'utf8', timeout: 180000 });
+    cliLogs.push(result.stdout || '', result.stderr || '');
+    assert.equal(result.status, expected, 'Unexpected outcome during ' + command);
+    if (expected) return assert.match(result.stderr, /Offsite operation failed/);
+    return JSON.parse(result.stdout);
+  };
+  // Hash every row, including binary assets, without printing any payloads.
+  const inventory = async name => {
+    const db = new Client({ connectionString: url(name) });
+    await db.connect();
+    try {
+      const tables = (await db.query("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows;
+      assert.ok(tables.length > 0);
+      const checks = [];
+      for (const { tablename } of tables) {
+        assert.match(tablename, /^[a-z_][a-z0-9_]+$/);
+        const result = await db.query(`SELECT count(*)::int AS records,
+          encode(sha256(convert_to(COALESCE(string_agg(digest,'' ORDER BY digest),''),'UTF8')),'hex') AS digest
+          FROM (SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') AS digest
+          FROM public."${tablename}" t) AS fingerprints`);
+        checks.push({ table: tablename, ...result.rows[0] });
+      }
+      return checks;
+    } finally { await db.end(); }
+  };
+  const started = Date.now();
+  const manifest = invoke(sourceEnv, 'offsite-backup');
+  assert.equal(manifest.databases, 2);
+  assert.equal(manifest.verified, true);
+  assert.deepEqual(invoke(osEnv, 'verify-offsite'), manifest); // no DB settings or network
+  invoke(sourceEnv, 'offsite-backup', 1);
+  invoke({ ...osEnv, FAI_OFFSITE_BACKUP_KEY: randomBytes(32).toString('base64') }, 'verify-offsite', 1);
+  for (const db of ['drill_control','drill_tenant','drill_occupied']) sql('postgres', 'CREATE DATABASE ' + db);
+  sql('drill_occupied', 'CREATE TABLE occupied (id integer)');
+  const destination = { ...osEnv, FAI_PG_BIN: pgClient, DATABASE_URL: url('drill_control'),
+    DEDICATED_DATABASES_JSON: JSON.stringify({ qa: 'FAI_DRILL_TENANT_URL' }), FAI_DRILL_TENANT_URL: url('drill_tenant') };
+  const damage = join(work, 'damaged-simulation');
+  await cp(mount, damage, { recursive: true });
+  const damaged = join(damage, 'release-drill', 'manifest.enc');
+  const contents = await readFile(damaged);
+  contents[15] ^= 1;
+  await writeFile(damaged, contents);
+  invoke({ ...osEnv, FAI_OFFSITE_BACKUP_DIR: damage }, 'verify-offsite', 1);
+  invoke({ ...destination, FAI_OFFSITE_BACKUP_DIR: damage }, 'restore-offsite', 1);
+  invoke({ ...destination, FAI_DRILL_TENANT_URL: url('drill_occupied') }, 'restore-offsite', 1);
+  for (const db of ['drill_control','drill_tenant']) {
+    assert.equal(sql(db, "SELECT count(*) FROM pg_tables WHERE schemaname='public'"), '0');
+  }
+  const restored = invoke(destination, 'restore-offsite');
+  assert.deepEqual(restored.restored, ['control', 'tenant:qa']);
+  invoke(destination, 'restore-offsite', 1);
+  const compared = [];
+  for (const db of ['control','tenant']) {
+    const expected = await inventory(db);
+    assert.deepEqual(await inventory('drill_' + db), expected);
+    compared.push({ db, tables: expected.length, rows: expected.reduce((sum, r) => sum + r.records, 0) });
+  }
+  assert.ok(!cliLogs.join('').includes(key), 'Offsite key leaked in acceptance logs');
+  console.log(JSON.stringify({ offsiteRecovery: 'passed', simulatedMount: true, compared,
+    wrongKeyRejected: true, tamperRejected: true, overwriteRejected: true, partialRestoreRows: 0, elapsedMs: Date.now() - started }));
+}
+
 async function startService() {
   const port = await freePort();
   const origin = 'http://127.0.0.1:' + port;
@@ -284,6 +357,7 @@ try {
   const manifest = JSON.parse(admin('backup', backup));
   assert.equal(manifest.archives.length, 2);
   for (const item of manifest.archives) assert.deepEqual(item.migrations, migrations);
+  await drillOffsite({ sql, url, Client, sourceEnv: databaseEnv });
   databaseEnv = connect('restore_control', 4);
   assert.deepEqual(JSON.parse(admin('restore-backup', backup, '--confirm-empty-targets')).restored, ['control', 'tenant:qa']);
   const restored = await startService();

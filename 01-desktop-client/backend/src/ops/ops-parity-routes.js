@@ -102,7 +102,7 @@ export function registerOpsParityRoutes(app, db, {
         await saturnFor(shop, creds).reportReview({ reviewId: rev.reviewId, reportType: req.body.reportType, describes: req.body.describes });
         await markOpsReviewReported(db, req.context.workspaceId, rev.id, { reportType: req.body.reportType, describes: req.body.describes });
         results.push({ id, ok: true, message: '举报成功' });
-      } catch (err) { results.push({ id, ok: false, message: err instanceof Error ? err.message : '失败' }); }
+      } catch { results.push({id,ok:false,uncertain:true,message:'请核对平台回执'}); }
     }
     return { results, succeeded: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok).length };
   });

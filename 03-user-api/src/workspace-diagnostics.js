@@ -67,6 +67,8 @@ export function registerWorkspaceDiagnostics(app, db, migrations) {
           AND updated_at>=now()-interval '1 hour') AS video_failed,
         EXISTS(SELECT 1 FROM ops_approvals WHERE workspace_id=$1 AND
           (state='unknown' OR (state='running' AND updated_at<=now()-interval '30 minutes'))) AS reconcile,
+        EXISTS(SELECT 1 FROM cs_messages WHERE workspace_id=$1 AND
+          (reply_state='unconfirmed' OR (reply_state='sending' AND reply_started_at<=now()-interval '5 minutes'))) AS cs_reconcile,
         (EXISTS(SELECT 1 FROM ops_review_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')
           OR EXISTS(SELECT 1 FROM ops_daily_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')) AS ops_late,
         EXISTS(SELECT 1 FROM ops_schedule_runs WHERE workspace_id=$1 AND status='failed'
@@ -90,6 +92,7 @@ export function registerWorkspaceDiagnostics(app, db, migrations) {
       if (sample.ops_late) alerts.push('OPS_JOB_DELAY');
       if (sample.ops_failed) alerts.push('OPS_JOB_FAILED');
       if (sample.reconcile) alerts.push('OPS_RECONCILIATION_REQUIRED');
+      if (sample.cs_reconcile) alerts.push('CS_RECONCILIATION_REQUIRED');
       return {observedAt,windowMinutes:60,finished,failed,alerts};
     });
 

@@ -59,8 +59,8 @@ async function snippets(db,context,current,query) {
 const warning='已查到互相矛盾的规则，暂时不能确认，请转人工核实。';
 function supported(sources,query) {
   const text=sources[0].snippet;
-  if(text.length<=160)return text;
-  return rankedSentences(text,query,termsFor(query,true))[0].slice(0,500);
+  const response=text.length<=160?text:rankedSentences(text,query,termsFor(query,true))[0].slice(0,500);
+  return unsafeAnswer(response,true)?'这条资料涉及敏感信息或承诺，需要人工核实。':response;
 }
 
 async function replayAnswer(db,context,current,assistant) {

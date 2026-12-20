@@ -3,18 +3,18 @@ import { retrieve, rankedSentences, termsFor, knowledgeConflict } from '../knowl
 import { searchTerms } from '../customer-answer.js';
 
 const dispute = /投诉|赔偿|赔付|退差价|转人工|人工客服|仅退款|要求退款|马上退钱|申请补偿|起诉|12315/;
-const sensitive = /(?:退款|退钱|退费|退差价|赔付|赔偿|补偿|返现|补发|免单|报销|打款|转账)/;
+const sensitive = /(?:退款|退全款|退钱|退费|退差价|赔付|赔偿|补偿|返现|补发|免单|报销|打款|转账)/;
 const guarantee = /(?:一定|保证|承诺|确保|包到|百分之百|绝对|必定|肯定|100%)/;
-const fulfillment = /发货|发出|出库|送达|到货|送到|补寄|到账/;
-const shippingDeadline = /(?:今天|明天|今晚|明早|当日|当天|立即|马上|最快|最晚|现在|[一二两三四五六七八九十\d]+(?:点|时|小时|天|分钟|日)(?:之?内)?).{0,8}(?:发货|出库|发出|到货|送达|送到)/;
+const fulfillment = /发货|发出|发走|出库|送达|到货|送到|补寄|到账|到手|揽收/;
+const shippingDeadline = /(?:今天|今日|明日|明天|今晚|明早|当日|当天|立即|马上|最快|最晚|现在|[一二两三四五六七八九十\d]{1,5}(?:点|时|小时|天|分钟|日)(?:之?内)?).{0,8}(?:发货|发出|发走|出库|送达|到货|送到|到手|揽收)/;
 const privateData = /(?:1[3-9]\d{9}|验证码|收款码|私人微信|加我微信|银行卡号|<think|<toolcall|(?:^|\W)sk[a-z0-9]{12}|[a-z0-9]+@[a-z0-9]+)/i;
 
-export function unsafeAnswer(text) {
+export function unsafeAnswer(text, published = false) {
   const value = String(text ?? '').normalize('NFKC').replace(/[\s\p{Cf}，、。！：；,.;:_*~\-]/gu,'');
   return privateData.test(value) ||
     (sensitive.test(value) && /已为|已经|已退|已处理|已给|直接|马上|立刻|立即|全额|免费|给您|给你|同意|安排|无条件|保证|承诺|一定|补偿|赔偿|赔付|免单|返现|打款|转账|原路退|到账|[¥￥]|\d+元/.test(value)) ||
     (guarantee.test(value) && (fulfillment.test(value) || sensitive.test(value))) ||
-    shippingDeadline.test(value);
+    (shippingDeadline.test(value) && !(published && /^\d{1,4}小时(?:之?内)?发货$/.test(value)));
 }
 
 const blocked = code => ({blocked:code});

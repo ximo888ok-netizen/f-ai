@@ -3,6 +3,7 @@ import { ApiError, bool, choice, integer, notFound, object, route, text } from '
 import { audit } from './merchant-audit.js';
 import { withMerchantModels } from './merchant-models.js';
 import { lockModelAliases } from './merchant-model-locks.js';
+import { accountModelAllowlist, cloudModelProviders } from './cloud-model-providers.js';
 
 const kinds = choice('model', 'shop', 'feishu', 'webdav');
 const params = object({ kind: kinds, id: { ...text(100), pattern: '^[A-Za-z0-9_-]+$' } });
@@ -58,11 +59,16 @@ export async function requireConnection(db, workspace, kind, id) {
   }
 }
 
-export async function modelProviders(db, workspace, providers, {includeDisabled=false} = {}) {
-  const combined = await withMerchantModels(db,workspace,providers);
+export async function modelProviders(db, workspace, providers, {includeDisabled=false, accountId, identity=db, lockPolicy=false} = {}) {
+  // Read the control-plane policy in the caller's transaction, even when the
+  // job lives in a dedicated database. Include local workspace adapters only
+  // after resolving the current cloud registry so alias collisions stay closed.
+  const allowed = await accountModelAllowlist(identity,providers,accountId,lockPolicy);
+  const combined = await withMerchantModels(db,workspace,await cloudModelProviders(identity,providers));
   const disabled = includeDisabled ? [] : await rows(db, "SELECT connector_id AS id FROM merchant_connections WHERE workspace_id=$1 AND kind='model' AND NOT enabled", [workspace]);
   const unavailable = new Set(disabled.map(item => 'model:' + item.id));
-  return new Map([...combined].filter(([id,p]) => !unavailable.has(id) && (!p.availableIn || p.availableIn(workspace))));
+  return new Map([...combined].filter(([id,p]) => !unavailable.has(id) && (!p.availableIn || p.availableIn(workspace))
+    && (!allowed || !id.startsWith('model:') || allowed.has(id.slice(6)))));
 }
 
 async function selectConnection(db, config, request) {

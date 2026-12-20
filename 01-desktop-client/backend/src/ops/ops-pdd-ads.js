@@ -190,6 +190,9 @@ export function createPddAdClient({ cookieHeader, fetchImpl = globalThis.fetch }
       adId: Number(adId) || adId, invitationSource: 110461, maxCost: unitVal(positive('日预算', maxCostYuan)),
     }, AD_REFERER.promotionList);
     const err = readSingleWriteError(r);
+    if (!err && r?.success!==true && !Array.isArray(r?.adOperateTriggerEventList) && !Object.hasOwn(r,'errorInfo')) {
+      return {success:false,ok:[],failed:[],error:'预算变更回执不完整，请核对平台记录'};
+    }
     return err ? { success: false, ok: [], failed: [{ id: String(adId), message: err }], error: err } : { success: true, ok: [String(adId)], failed: [], error: null };
   }
 

@@ -91,11 +91,11 @@ async function controlSource(db, registry) {
   return dedicated ? registry.control : db;
 }
 
-export async function accountModelAllowlist(db, providers, accountId) {
+export async function accountModelAllowlist(db, providers, accountId, lock=false) {
   const registry = registries.get(providers);
   if (!accountId || registry?.platformOperatorIds.has(accountId.toLowerCase())) return null;
   const source = await controlSource(db, registry);
-  const policy = await row(source, 'SELECT allowed_models FROM account_cloud_policies WHERE account_id=$1', [accountId]);
+  const policy = await row(source, 'SELECT allowed_models FROM account_cloud_policies WHERE account_id=$1'+(lock?' FOR SHARE':''), [accountId]);
   const allowed = policy?.allowed_models;
   return Array.isArray(allowed) && !allowed.includes('*') ? new Set(allowed) : null;
 }

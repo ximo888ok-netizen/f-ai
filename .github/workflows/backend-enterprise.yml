@@ -54,7 +54,7 @@ jobs:
           DATABASE: ${{ matrix.database }}
         run: |
           set -eo pipefail
-          suites=(test/enterprise-*.test.js test/cs-ops-parity.test.js test/cs-shops.test.js test/cs-pdd-engine.test.js test/cs-douyin-qianniu.test.js test/ops-platforms.test.js test/ops-platforms-browser.test.js test/remaining-workflows.test.js test/knowledge-enterprise.test.js)
+          suites=(test/enterprise-*.test.js test/cs-ops-parity.test.js test/cs-shops.test.js test/cs-pdd-engine.test.js test/cs-douyin-qianniu.test.js test/cs-platforms-browser.test.js test/ops-platforms.test.js test/ops-platforms-browser.test.js test/remaining-workflows.test.js test/knowledge-categories.test.js test/knowledge-enterprise.test.js)
           failed=0
           for suite in "${suites[@]}"; do
             if [[ "$DATABASE" == PostgreSQL ]]; then
@@ -66,6 +66,13 @@ jobs:
             grep -qx '# todo 0' "$RUNNER_TEMP/enterprise.tap" || failed=1
           done
           (( failed == 0 ))
+      - name: Rehearse a fresh deployment and encrypted offsite recovery
+        if: always() && matrix.database == 'PostgreSQL'
+        run: |
+          if [[ ! -w /var/run/postgresql ]]; then
+            sudo setfacl -m "u:$(id -un):rwx" /var/run/postgresql
+          fi
+          FAI_QA_NPM_CACHE="$(npm config get cache)" npm run accept:deployment
       - name: Stop the temporary database
         if: always() && matrix.database == 'PostgreSQL'
         run: |

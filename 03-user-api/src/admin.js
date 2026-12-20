@@ -2,6 +2,7 @@
 import { loadEnvFile } from 'node:process';
 import { config, isUuid } from './config.js';
 import { backupDatabases, restoreDatabases } from './database-archive.js';
+import { backupOffsite, restoreOffsite, verifyOffsite } from './offsite-backup.js';
 import { migrate, migrationFiles, postgres } from './db.js';
 import { provisionCredits } from './wallet.js';
 import { cutoverWorkspace } from './workspace-cutover.js';
@@ -13,8 +14,25 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 const [, , command, workspaceId, accountId, value, reference, source] = process.argv;
-const settings = config();
-if (command==='backup' || command==='restore-backup') {
+const offsite = ['offsite-backup','verify-offsite','restore-offsite'].includes(command);
+const env = { ...process.env };
+// The offsite key is consumed by Node only. Archive utilities inherit process.env.
+delete process.env.FAI_OFFSITE_BACKUP_KEY;
+const settings = offsite ? null : config();
+if (offsite) {
+  if (!workspaceId || (command === 'restore-offsite' ? accountId !== '--confirm-empty-targets' || value !== undefined : accountId !== undefined)) {
+    throw new Error('Use offsite-backup <id>, verify-offsite <id> or restore-offsite <id> --confirm-empty-targets');
+  }
+  try {
+    const result = command === 'verify-offsite' ? await verifyOffsite(workspaceId, env)
+      : command === 'offsite-backup' ? await backupOffsite(config(), workspaceId, env)
+      : await restoreOffsite(config(), workspaceId, env);
+    console.log(JSON.stringify(result));
+  } catch {
+    console.error('Offsite operation failed. Check the volume, unused backup ID, independent key, archive integrity and empty restore targets.');
+    process.exitCode = 1;
+  }
+} else if (command==='backup' || command==='restore-backup') {
   if (!workspaceId || (command==='backup'?accountId!==undefined:accountId!=='--confirm-empty-targets' || value!==undefined)) {
     throw new Error('Use backup <directory> or restore-backup <directory> --confirm-empty-targets');
   }

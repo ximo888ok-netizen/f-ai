@@ -68,6 +68,11 @@ test('approval is scoped, two-person, one use, revocable and ambiguous receipts 
   assert.ok(!(await get('/v1/diagnostics/alerts')).json().alerts.includes('OPS_RECONCILIATION_REQUIRED'));
   const revoked={...b,maxCostYuan:103};
   const previously=await approvedHeaders(app,headers,review,url,revoked);
+  await db.query(`INSERT INTO account_plugin_entitlements(account_id,plugin_id,unlocked,source)
+    SELECT account_id,'operations',false,'admin' FROM memberships WHERE workspace_id=$1 AND role='admin'
+    ON CONFLICT(account_id,plugin_id) DO UPDATE SET unlocked=false`,[workspaces[0].id]);
+  assert.equal((await post(url,revoked,previously)).statusCode,409);
+  await db.query("UPDATE account_plugin_entitlements SET unlocked=true WHERE plugin_id='operations'");
   await db.query("UPDATE memberships SET role='member' WHERE role='admin' AND workspace_id=$1",[workspaces[0].id]);
   assert.equal((await post(url,revoked,previously)).statusCode,409);
   assert.equal(writes,2);

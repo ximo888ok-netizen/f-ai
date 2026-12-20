@@ -55,12 +55,13 @@ test('knowledge category changes retain authorization, rebuild indexes and suppo
   assert.equal((await api('GET',documents+'?category=Renamed',200,member)).items[0].id,doc.id);
   const search = async (query,category) => (await api('POST','/v1/knowledge/search',200,member,{query,category,baseIds:[base1.id]})).items;
   assert.equal((await search('old_marker','Renamed'))[0].documentId,doc.id);
-  await api('PATCH',documents+'/'+doc.id,200,owner,{category:'Workbook',content:'new_marker'});
+  const current=await api('GET',documents+'/'+doc.id,200,owner);
+  const changed=await api('PATCH',documents+'/'+doc.id,200,owner,{category:'Workbook',content:'new_marker',revision:current.revision});
   assert.deepEqual(await search('old_marker','Workbook'),[]);
   assert.deepEqual(await search('new_marker','Renamed'),[]);
   assert.equal((await search('new_marker','Workbook'))[0].documentId,doc.id);
   await api('DELETE',id,204,owner);
-  await api('PATCH',documents+'/'+doc.id,200,owner,{category:''});
+  await api('PATCH',documents+'/'+doc.id,200,owner,{category:'',revision:changed.revision});
   await api('DELETE',categories+'/'+second.id,204,owner);
   assert.equal((await search('new_marker',''))[0].category,'');
   await api('DELETE',documents+'/'+doc.id,204,owner);
