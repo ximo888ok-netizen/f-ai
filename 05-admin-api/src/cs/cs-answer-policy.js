@@ -25,7 +25,13 @@ export function unsafeAnswer(text, published = false) {
 
 const blocked = code => ({blocked:code});
 const clean = s => String(s ?? '').normalize('NFKC').trim().toLowerCase();
-const specs = value => clean(value).replace(/\s+/g,'').match(/\d+(?:\.\d+)?(?:公斤|千克|克|斤|kg|g|ml|毫升)/gu) ?? [];
+const specs = value => clean(value).replace(/[\s\p{Cf}]+/gu,'').match(
+  /(?:\d{1,12}(?:\.\d{1,8})?|[零〇一二两三四五六七八九十百千万]{1,12})(?:公斤|千克|克|斤|两|毫升|升|毫克|厘米|毫米|kg|mg|ml|mm|cm|g|只|件|盒|片|袋|包|支|瓶|罐|枚|粒|双|套|条|卷)/gu,
+) ?? [];
+function specMismatch(question,evidence) {
+  const available = new Set(specs(evidence));
+  return specs(question).some(spec=>!available.has(spec));
+}
 const skuMentioned = (text, sku) => {
   const key = clean(sku);
   return key.length >= 2 && new RegExp('(?:^|[^a-z0-9_-])' + RegExp.escape(key) + '(?![a-z0-9_-])','u').test(clean(text));
@@ -44,7 +50,8 @@ async function selectProduct(db, workspaceId, scope, turn) {
     product = matching[0];
   } else if (explicit.length) {
     product = explicit[0];
-  } else if (scope.links.length && !/换一|另外|其他|其它|别的|[大小]号|[大小]袋|[大小]包|[大小]份|型号|规格|sku|[a-z]+[-_]\d+|\d+\s*(?:斤|两|克|g|kg|ml|毫升|公斤)/iu.test(content)) {
+  } else if (scope.links.length && !specs(content).length &&
+      !/换一|另外|其他|其它|别的|[大中小][号袋包份瓶盒]|型号|规格|sku|[a-z]+[-_]\d+/iu.test(clean(content))) {
     // Continue only the same conversation after an unambiguous platform reference.
     const card = await row(db, `SELECT goods_ref AS goods,sku_ref AS sku,answer_source AS source FROM cs_messages
       WHERE workspace_id=$1 AND conversation_id=$2 AND customer_uid=$3
@@ -70,12 +77,12 @@ async function enterprise(db, workspaceId, scope, turn) {
   if (!member) return blocked('cs_scope_changed');
   const product = await selectProduct(db,workspaceId,scope,turn);
   if (product.blocked) return product;
-  const original = turn.content.trim().slice(0,256);
+  const original = turn.content.trim();
   const topic = product.sku && skuMentioned(original,product.sku)
     ? original.replace(new RegExp(RegExp.escape(product.sku),'igu'),' ').trim() : '';
   // A trusted SKU has already selected its product. A separate article code in
   // the question must still be looked up literally by the shared retriever.
-  const query = topic || original;
+  const query = (topic || original).slice(0,256);
   const {items,conflict} = await retrieve(db,{workspaceId,accountId:scope.accountId,role:member.role},
     {mode:'customer',baseIds:scope.baseIds,subjectId:product.id,query});
   if (conflict) return blocked('cs_conflict');
@@ -85,7 +92,8 @@ async function enterprise(db, workspaceId, scope, turn) {
   if (!hit) return blocked('cs_no_evidence');
   const [text] = rankedSentences(hit.snippet,query,termsFor(query,true));
   if (!text || text.length>450 || text.startsWith('…')) return blocked('cs_no_evidence');
-  if (specs(query).some(spec=>!specs(hit.snippet).includes(spec))) return blocked('cs_ambiguous');
+  // Search can be truncated, but a contradictory size at the end of the turn still counts.
+  if (specMismatch(topic || original,hit.snippet)) return blocked('cs_ambiguous');
   return {text,source:{type:'enterprise',scopeRevision:scope.revision,productId:product.id??null,
     baseId:hit.baseId,documentId:hit.documentId,revision:hit.revision,ordinal:hit.ordinal}};
 }
@@ -108,12 +116,19 @@ async function local(db,workspaceId,shop,turn) {
     if (hits.length>20 || eligible.length!==1 || (!turn.skuRef && matches.length!==1)) return blocked('cs_ambiguous');
     const product = eligible[0];
     if (!turn.goodsRef && !terms.some(term=>clean(product.title).includes(term))) return blocked('cs_ambiguous');
-    if (specs(query).some(spec=>!specs(product.title+' '+product.content).includes(spec))) return blocked('cs_ambiguous');
+    if (specMismatch(query,product.title+' '+product.content)) return blocked('cs_ambiguous');
+    // Only compare the chosen variant against policies that also apply to this shop.
+    const applicable = hits.filter(hit=>hit===product || (hit.kind==='faq' && !hit.goods && !hit.sku));
+    if (knowledgeConflict(applicable,query)) return blocked('cs_conflict');
     return {text:product.title+'，'+product.content, source:{type:'shop',id:product.id}};
   }
   if (turn.goodsRef || turn.skuRef) return blocked('cs_no_evidence');
   if (hits.length>20 || knowledgeConflict(hits,query)) return blocked('cs_conflict');
-  if (hits.length) return {text:hits[0].content,source:{type:'shop',id:hits[0].id}};
+  if (hits.length) {
+    if (specMismatch(query,hits[0].title+' '+hits[0].content)) return blocked('cs_ambiguous');
+    return {text:hits[0].content,source:{type:'shop',id:hits[0].id}};
+  }
+  if (specs(query).length) return blocked('cs_no_evidence');
   return {...blocked('cs_no_evidence'),allowRules:true};
 }
 

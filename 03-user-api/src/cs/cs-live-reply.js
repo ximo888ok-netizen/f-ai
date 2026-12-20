@@ -5,27 +5,48 @@ import { CUSTOMER_HANDOFF_REPLY } from './cs-handoff-state.js';
 
 const handoffNotice = '这条咨询需要进一步核实，已转交人工客服。';
 const stale = {shouldReply:false,level:'superseded'};
+const heldReasons = {
+  cs_delivery_pending:'上一条回复尚未收到明确回执，请核对平台记录并人工接待。',
+  cs_missing_message_id:'平台消息缺少可靠标识，已暂停自动回复，请人工核对。',
+  cs_handoff_superseded:'买家已要求转人工，后续消息请一并处理。',
+};
 
-async function permitted(db,workspaceId,shop,turn,controlRevision,claim,afterHandoff=false) {
-  const scope = `SELECT s.settings->>'serviceMode' AS mode
+async function permitted(db,workspaceId,shop,turn,controlRevision,{claim,afterHandoff=false,transfer=false,hold=false}) {
+  const newer = 'EXISTS (SELECT 1 FROM cs_messages m WHERE m.conversation_id=c.id AND m.id>$8)';
+  const scope = `SELECT s.settings->>'serviceMode' AS mode, CASE
+      WHEN lower(regexp_replace(coalesce(inbound.msg_id,''),'[[:space:]]','','g')) IN ('','0','null','undefined') THEN 'cs_missing_message_id'
+      WHEN EXISTS (SELECT 1 FROM cs_manual_deliveries d WHERE d.workspace_id=c.workspace_id
+        AND d.conversation_id=c.id AND d.state IN ('sending','unconfirmed')) THEN 'cs_delivery_pending'
+      WHEN EXISTS (SELECT 1 FROM cs_messages m WHERE m.conversation_id=c.id AND m.id<>$8
+        AND m.reply_state IN ('sending','unconfirmed')) THEN 'cs_delivery_pending'
+      WHEN ${newer} THEN 'cs_handoff_superseded'
+    END AS hold
     FROM cs_conversations c JOIN cs_shops s ON s.workspace_id=c.workspace_id AND s.id=c.shop_id
+    JOIN cs_messages inbound ON inbound.conversation_id=c.id AND inbound.id=$8 AND inbound.direction='in'
     WHERE c.workspace_id=$1 AND c.shop_id=$2 AND c.id=$3 AND c.customer_uid=$4
       AND c.handoff_active=$9 AND c.control_revision=$5 AND s.platform=$6 AND s.account_role='cs'
       AND s.status='logged_in' AND s.ai_enabled=$7
-      AND EXISTS (SELECT 1 FROM cs_messages m WHERE m.conversation_id=c.id AND m.id=$8 AND m.direction='in'
-        AND m.reply_state ${afterHandoff ? "='sending'" : 'IS NULL'})
-      AND NOT EXISTS (SELECT 1 FROM cs_messages m WHERE m.conversation_id=c.id AND m.id>$8)
+      AND inbound.reply_state ${afterHandoff ? "='sending'" : 'IS NULL'}
+      AND ($10 OR NOT ${newer})
       AND NOT EXISTS (SELECT 1 FROM plugin_settings p WHERE p.workspace_id=c.workspace_id
         AND p.plugin_id='customer-service' AND (NOT p.enabled OR p.platform_disabled))`;
+  const revision = afterHandoff ? String(BigInt(controlRevision)+1n) : controlRevision;
+  const args = [workspaceId,shop.id,turn.conversationId,turn.customerUid,revision,
+    shop.platform,shop.aiEnabled,turn.id,afterHandoff,transfer && !afterHandoff];
+  if (!claim) return row(db,scope,args);
   // Persist the claim before network I/O. A crash leaves an observable, unresolved
   // delivery for an operator to reconcile, never a background retry to the buyer.
-  const statement = claim ? `WITH eligible AS (${scope} FOR UPDATE OF c)
-    UPDATE cs_messages SET reply_started_at=now(),
-      reply_state=CASE WHEN eligible.mode='assist' THEN 'assisted' ELSE 'sending' END
-    FROM eligible WHERE workspace_id=$1 AND id=$8 AND reply_state IS NULL RETURNING eligible.mode` : scope;
-  const revision = afterHandoff ? String(BigInt(controlRevision)+1n) : controlRevision;
-  return row(db,statement,
-    [workspaceId,shop.id,turn.conversationId,turn.customerUid,revision,shop.platform,shop.aiEnabled,turn.id,afterHandoff]);
+  return db.transaction(async tx=>{
+    await row(tx,'SELECT id FROM workspaces WHERE id=$1 FOR SHARE',[workspaceId]);
+    if (await row(tx,'SELECT 1 FROM workspace_database_routes WHERE workspace_id=$1',[workspaceId])) return null;
+    // Read the latest deliveries in a fresh statement after waiting for any previous claimant.
+    await tx.query('SELECT id FROM cs_conversations WHERE workspace_id=$1 AND shop_id=$2 AND id=$3 FOR UPDATE',args.slice(0,3));
+    return row(tx,`WITH eligible AS (${scope})
+      UPDATE cs_messages SET reply_started_at=now(),
+        reply_state=CASE WHEN $11 OR eligible.hold IS NOT NULL OR eligible.mode='assist' THEN 'assisted' ELSE 'sending' END
+      FROM eligible WHERE workspace_id=$1 AND id=$8 AND reply_state IS NULL
+      RETURNING eligible.mode,eligible.hold`,[...args,hold]);
+  });
 }
 
 export async function runLiveReply({db,workspaceId,shop,record,engine,send,active,handoff,handoffReason,authorized = async()=>true}) {
@@ -39,11 +60,23 @@ export async function runLiveReply({db,workspaceId,shop,record,engine,send,activ
     await handoff(handoffReason);
     return {shouldReply:false,level:'handoff',reason:handoffReason};
   }
+  const check = (options={}) => permitted(db,workspaceId,shop,turn,conversation.controlRevision,
+    {transfer:Boolean(handoffReason),...options});
+  const initial = await authorized() && await check();
+  if (!initial) return stale;
+  const log = (code,reason) => insertRiskLog(db,workspaceId,shop.id,code,reason,JSON.stringify({messageId:turn.id}));
+  const holdForReview = async code => {
+    const reason = heldReasons[code];
+    await handoff(reason);
+    await log(code,reason);
+    return {shouldReply:false,level:'handoff',reason:code};
+  };
+  if (initial.hold) {
+    const state = active() && await authorized() && await check({claim:true,hold:true});
+    return state ? holdForReview(state.hold || initial.hold) : stale;
+  }
   if (!handoffReason && turn.goodsRef && ['goods_spec','goods_inquiry','card'].includes(turn.msgType) &&
       /^(?:商品:|ID:|\[商品卡片)/u.test(turn.content)) return {shouldReply:false,level:'reference'};
-  const check = (claim,afterHandoff) => permitted(db,workspaceId,shop,turn,conversation.controlRevision,claim,afterHandoff);
-  if (!await authorized() || !await check()) return stale;
-  const log = (code,reason) => insertRiskLog(db,workspaceId,shop.id,code,reason,JSON.stringify({messageId:turn.id}));
   const resolve = () => resolveReply(db,workspaceId,shop,turn);
   let decision;
   try {
@@ -65,7 +98,8 @@ export async function runLiveReply({db,workspaceId,shop,record,engine,send,activ
   }
   if (!decision.shouldReply && !decision.blocked) return decision;
   if (!await authorized()) return stale;
-  const state = active() && await check(true);
+  const state = active() && await check({claim:true});
+  if (state?.hold) return holdForReview(state.hold);
   if (!state || !active()) return stale;
   if (handoffReason || decision.blocked) {
     if (decision.blocked) {
@@ -76,8 +110,8 @@ export async function runLiveReply({db,workspaceId,shop,record,engine,send,activ
     if (state.mode!=='assist') {
       // Handoff advances the control revision once. Any intervening operator action,
       // new message, permission loss or mode change must prevent the automatic notice.
-      const fresh = entered && active() && await authorized() && await check(false,true);
-      if (!fresh || fresh.mode==='assist' || !active()) {
+      const fresh = entered && active() && await authorized() && await check({afterHandoff:true});
+      if (!fresh || fresh.hold || fresh.mode==='assist' || !active()) {
         await db.query(`UPDATE cs_messages SET reply_state=$3,reply_started_at=CASE WHEN $3='assisted' THEN reply_started_at END
           WHERE workspace_id=$1 AND id=$2 AND reply_state='sending'`,
         [workspaceId,turn.id,fresh?.mode==='assist'?'assisted':null]);

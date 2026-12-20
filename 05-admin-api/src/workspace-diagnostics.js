@@ -69,8 +69,10 @@ export function registerWorkspaceDiagnostics(app, db, migrations) {
           (state='unknown' OR (state='sending' AND updated_at<=now()-interval '30 minutes'))) OR
          EXISTS(SELECT 1 FROM ops_approvals WHERE workspace_id=$1 AND
           (state='unknown' OR (state='running' AND updated_at<=now()-interval '30 minutes')))) AS reconcile,
-        EXISTS(SELECT 1 FROM cs_messages WHERE workspace_id=$1 AND
-          (reply_state='unconfirmed' OR (reply_state='sending' AND reply_started_at<=now()-interval '5 minutes'))) AS cs_reconcile,
+        (EXISTS(SELECT 1 FROM cs_messages WHERE workspace_id=$1 AND
+          (reply_state='unconfirmed' OR (reply_state='sending' AND reply_started_at<=now()-interval '2 minutes'))) OR
+         EXISTS(SELECT 1 FROM cs_manual_deliveries WHERE workspace_id=$1 AND
+          (state='unconfirmed' OR (state='sending' AND started_at<=now()-interval '2 minutes')))) AS cs_reconcile,
         (EXISTS(SELECT 1 FROM ops_review_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')
           OR EXISTS(SELECT 1 FROM ops_daily_schedules WHERE workspace_id=$1 AND enabled AND next_run_at<=now()-interval '5 minutes')) AS ops_late,
         EXISTS(SELECT 1 FROM ops_schedule_runs WHERE workspace_id=$1 AND status='failed'

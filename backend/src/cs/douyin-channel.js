@@ -66,7 +66,7 @@ export function createDouyinCsChannel({
     return collected;
   }
 
-  async function sendDirect({ conversationId, buyerId, text }) {
+  async function sendDirect({ conversationId, buyerId, text, beforeSend }) {
     const bodyText = String(text ?? '').trim();
     if (!bodyText) throw new DouyinTransportError(DOUYIN_SEND_UNCONFIRMED, '发送内容不能为空');
     const b = await ensureConnected();
@@ -82,6 +82,7 @@ export function createDouyinCsChannel({
     if (prep?.state !== 'ready') {
       throw new DouyinTransportError(DOUYIN_DISCONNECTED, '飞鸽页面 IM SDK 尚未就绪，请检查工作台登录状态');
     }
+    await beforeSend?.();
     const sent = await b.evaluate(buildDouyinSendScript(token, resolvedBuyerId, bodyText));
     if (sent?.state !== 'sent' || !sent?.id) {
       throw new DouyinTransportError(DOUYIN_SEND_UNCONFIRMED, '飞鸽未确认消息已发送');

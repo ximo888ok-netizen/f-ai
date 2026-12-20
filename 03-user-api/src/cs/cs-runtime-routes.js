@@ -2,6 +2,7 @@ import { ApiError, bool, choice, integer, object, route, text, uuid } from '../h
 import { getCsConversation, listCsConversations, listCsMessages, listRiskLogs } from './cs-message-store.js';
 import { CS_PLATFORMS } from './cs-shop-store.js';
 import { registerQualityRoutes } from './cs-quality.js';
+import { registerManualReconciliation, sendManual } from './cs-manual-delivery.js';
 import { rows } from '../db.js';
 
 // A websocket or timer can outlive the HTTP request that started it. Recheck the
@@ -34,6 +35,7 @@ export function registerCsRuntimeRoutes(app, db, { csRuntime, pddRuntime }) {
   const runtime = csRuntime ?? pddRuntime;
   const common = { manager: true, feature: 'customer-service', tags: ['CS runtime'] };
   registerQualityRoutes(app,db,common);
+  registerManualReconciliation(app,db,common);
 
   route(app, 'GET', '/v1/cs/runtime/status', {
     ...common,
@@ -110,12 +112,11 @@ export function registerCsRuntimeRoutes(app, db, { csRuntime, pddRuntime }) {
       kind: choice('text', 'image', 'goods'),
       imageUrl: text(2048, 0),
       goodsId: text(64, 0),
+      requestId: text(128),
     }, ['content']),
   }, async (req, reply) => {
-    const kind = req.body.kind ?? 'text';
-    if (kind === 'text' && !req.body.content.trim()) throw new ApiError(400, 'INVALID_INPUT', '发送内容不能为空');
-    const result = await runtime.sendManualReply(req.context.workspaceId, req.params.id, req.body);
-    reply.code(201);
+    const result = await sendManual(app,db,runtime,req);
+    reply.code(result.replayed ? 200 : 201);
     return result;
   });
 

@@ -91,14 +91,22 @@ export function createQianniuCsRuntime({
     return engine;
   }
 
-  async function processIncoming(worker, conv, msg) {
+  async function processIncoming(worker, conv, incoming) {
     const { workspaceId, shop } = worker;
-    const content = String(msg.content ?? '').trim();
-    if (!content) return;
     const rules = (await listCsRules(db, workspaceId, { shopId: shop.id })).filter(r => r.enabled);
-    const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
-    const handoffReason = handoffHit ? `命中规则：${handoffHit.pattern}`
-      : CUSTOMER_HANDOFF_REGEX.test(content) ? '客户主动要求转人工' : '';
+    // A follow-up question in the same push cannot cancel a request for a human.
+    let msg = incoming.at(-1);
+    let handoffReason = '';
+    for (const candidate of incoming) {
+      const content = String(candidate.content ?? '').trim();
+      const handoffHit = rules.find(r => ['transfer', 'handoff'].includes(r.ruleType) && r.pattern && content.includes(r.pattern));
+      if (handoffHit || CUSTOMER_HANDOFF_REGEX.test(content)) {
+        msg = candidate;
+        handoffReason = handoffHit ? `命中规则：${handoffHit.pattern}` : '客户主动要求转人工';
+        break;
+      }
+    }
+    if (!String(msg.content ?? '').trim()) return;
     if (!handoffReason && await tracker.isHandled(workspaceId, shop.id, conv.peerUid, msg.record.conversation)) return;
     await runLiveReply({
       db,workspaceId,shop,record:msg.record,engine:engineFor(workspaceId),authorized:worker.authorized,handoffReason,
@@ -127,7 +135,7 @@ export function createQianniuCsRuntime({
       await w.client.connect();
       w.client.onPush(frame => {
         const cids = extractQianniuPushCids(frame);
-        if (w.active && cids.length) void syncWorker(w, cids, true).catch(() => {});
+        if (w.active && cids.length) return syncWorker(w, cids, true).catch(() => {});
       });
       w.client.onDisconnect(reason => { w.lastError = reason; if (w.active) w.state = 'reconnecting'; });
     }
@@ -165,7 +173,7 @@ export function createQianniuCsRuntime({
           }
         }
       }
-      if (triggerReply && w.observed && newlyIn.length) await processIncoming(w, conv, newlyIn.at(-1));
+      if (triggerReply && w.observed && newlyIn.length) await processIncoming(w, conv, newlyIn);
     }
     w.observed = true; w.state = 'running'; w.lastError = ''; w.lastSyncSuccessAt = Date.now();
     return { synced, state: w.state };
@@ -209,19 +217,17 @@ export function createQianniuCsRuntime({
     return { shopId, platform: 'qianniu', state: w?.state ?? 'stopped', lastError: w?.lastError ?? '', lastSyncSuccessAt: w?.lastSyncSuccessAt ?? 0, activeHandoffs: activeHandoffs.length, aiGate: aiGate.stats() };
   }
 
-  async function sendManualReply(workspaceId, conversationId, { content }) {
+  async function sendManualReply(workspaceId, conversationId, { content }, beforeSend) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const w = await ensureWorker(workspaceId, conv.shopId);
     tracker.markTouched(conv.shopId, conv.customerUid);
     await tracker.enter(workspaceId, conv.shopId, conv.customerUid, '工作台人工回复');
-    const id = await w.client.sendText(conv.conversationKey, conv.customerUid, content).catch(()=>'');
-    if (!id) {
-      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
-      return {delivered:false,message:null};
-    }
+    const manualDeliveryId = await beforeSend?.();
+    const id = await w.client.sendText(conv.conversationKey, conv.customerUid, content);
+    if (!id) return {delivered:false,message:null};
     const recorded = await recordCsMessage(db, {
       workspaceId, shopId: conv.shopId, platform: 'qianniu', customerUid: conv.customerUid,
-      conversationKey: conv.conversationKey, msgId: id, direction: 'out', msgType: 'text', content, repliedBy: 'manual',
+      conversationKey: conv.conversationKey, msgId: id, direction: 'out', msgType: 'text', content, repliedBy: 'manual', manualDeliveryId,
     });
     const h = tracker.getActive(conv.shopId, conv.customerUid);
     if (h) await distillHumanMemory(db, workspaceId, conv.shopId, conv.customerUid, h.reason, h.at).catch(() => null);

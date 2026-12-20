@@ -28,7 +28,7 @@ const segments = [
   ['copywriting_drafts'], ['product_video_storyboards'], ['product_video_batches'], ['product_video_batch_items'],
   ['agency_partners'], ['agency_rates'], ['agency_receipts'], ['agency_reversals'],
   ['sms_messages'],
-  ['cs_shops'], ['cs_conversations'], ['cs_messages'],
+  ['cs_shops'], ['cs_conversations'], ['cs_messages'], ['cs_manual_deliveries'],
   ['cs_sync_state', related('shop_id', 'cs_shops')], ['cs_sync_gaps', related('shop_id', 'cs_shops')],
   ['cs_rules'], ['cs_risk_logs'], ['cs_tickets'], ['cs_agent_memories'], ['cs_knowledge'],
   ['ops_reviews'], ['ops_invites'], ['ops_optimization_history'],
@@ -126,6 +126,7 @@ export async function cutoverWorkspace(control,target,workspaceId,databaseKey) {
       EXISTS(SELECT 1 FROM product_video_batch_items WHERE workspace_id=$1 AND state='running' AND lease_until>now()) OR
       EXISTS(SELECT 1 FROM ops_approvals WHERE workspace_id=$1 AND state='running' AND updated_at>now()-interval '30 minutes') OR
       EXISTS(SELECT 1 FROM ops_deliveries WHERE workspace_id=$1 AND state='sending' AND updated_at>now()-interval '30 minutes') OR
+      EXISTS(SELECT 1 FROM cs_manual_deliveries WHERE workspace_id=$1 AND state='sending' AND started_at>now()-interval '5 minutes') OR
       EXISTS(SELECT 1 FROM cs_messages WHERE workspace_id=$1 AND reply_state='sending' AND reply_started_at>now()-interval '5 minutes')`,
     [workspaceId]);
     if (busy) throw new Error('Workspace deliveries are still running. Drain active workers before cutover.');

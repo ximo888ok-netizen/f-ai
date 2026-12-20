@@ -199,6 +199,16 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   // 7. Reviews batch report & patrol schedules
   await app.inject({ method: 'POST', url: '/v1/ops/reviews/sync', headers: h, payload: { shopId: pddCs.id } });
   const revList = (await app.inject({ method: 'GET', url: `/v1/ops/reviews?shopId=${pddCs.id}`, headers: h })).json().items;
+  await app.inject({method:'POST',url:'/v1/ops/reviews/sync',headers:h,payload:{shopId:pddOps.id}});
+  const mirror=(await app.inject({method:'GET',url:'/v1/ops/reviews?shopId='+pddOps.id,headers:h})).json().items[0];
+  assert.ok(mirror && mirror.id!==revList[0].id);
+  const double=await app.inject({method:'POST',url:'/v1/ops/reviews/batch-report',headers:h,
+    payload:{ids:[revList[0].id,mirror.id],reportType:'8',describes:'测试重复目标'}});
+  assert.equal(double.statusCode,400);
+  assert.equal(reportedReviews.length,0);
+  const replyTo=id=>app.inject({method:'POST',url:'/v1/ops/reviews/'+id+'/reply',headers:h,payload:{content:'已收到您的反馈'}});
+  assert.equal((await replyTo(revList[0].id)).statusCode,200);
+  assert.equal((await replyTo(mirror.id)).statusCode,409);
   const br = (await postApproved(app,h,reviewerHeaders,'/v1/ops/reviews/batch-report',{ ids: [revList[0].id], reportType: '8', describes: '恶意竞争差评' })).json();
   assert.equal(br.succeeded, 1);
   assert.equal(reportedReviews.length, 1);
@@ -223,10 +233,10 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   const message = '您好，收到茶杯后使用顺手吗？欢迎分享体验';
   const invitePost=(path,payload)=>app.inject({method:'POST',headers:h,url:'/v1/ops/invites/'+path,payload});
   assert.equal((await invitePost(okInv.id+'/send',{content:message})).statusCode,409);
-  const seed=async uid=>{
+  const seed=async (uid,shopId=pddCs.id,order=uid)=>{
     const id=randomUUID();
     await db.query(`INSERT INTO ops_invites(id,workspace_id,shop_id,platform,order_id,buyer_uid)
-      VALUES($1,$2,$3,'pdd',$4,$4)`,[id,h['x-workspace-id'],pddCs.id,uid]);
+      VALUES($1,$2,$3,'pdd',$4,$5)`,[id,h['x-workspace-id'],shopId,order,uid]);
     return id;
   };
   const concurrent=await seed('uid-race');
@@ -256,6 +266,13 @@ test('CS & Ops parity APIs isolate platforms, support roles/QR/notes/deck/enroll
   assert.equal((await reconcile()).statusCode,409);
   assert.equal((await invitePost(lost+'/send',{content:message})).statusCode,409);
   assert.deepEqual(await entries(),[]);
+  assert.equal(sentInvites.length,3);
+  const mirrorInvite=await seed('uid-ok',pddOps.id,'ORD-OK');
+  const mirrorBanned=await seed('uid-ban',pddOps.id,'ORD-BANNED-ALIAS');
+  const mirrorQuota=await seed('uid-new',pddOps.id,'ORD-FRESH');
+  assert.equal((await invitePost(mirrorInvite+'/send',{content:message})).statusCode,409);
+  assert.equal((await invitePost(mirrorBanned+'/send',{content:message})).statusCode,400);
+  assert.equal((await invitePost(mirrorQuota+'/send',{content:message,dailyLimit:3})).statusCode,409);
   assert.equal(sentInvites.length,3);
 
   // 9. Douyin KOL outreach & AI pitch

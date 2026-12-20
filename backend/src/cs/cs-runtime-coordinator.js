@@ -39,13 +39,13 @@ export function createCsRuntimeCoordinator({ db, providers, pdd, douyin, qianniu
     return Promise.all(shops.map(s => pickRuntime(s.platform).getShopStatus(workspaceId, s.id)));
   }
 
-  async function sendManualReply(workspaceId, conversationId, body) {
+  async function sendManualReply(workspaceId, conversationId, body, beforeSend) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const shop = await getCsShop(db,workspaceId,conv.shopId);
     if (shop.accountRole!=='cs' || shop.platform!==conv.platform || shop.status!=='logged_in') {
       throw new ApiError(409,'CS_SHOP_INACTIVE','请先验证当前客服账号的登录状态。');
     }
-    return pickRuntime(conv.platform).sendManualReply(workspaceId, conversationId, body);
+    return pickRuntime(conv.platform).sendManualReply(workspaceId, conversationId, body, beforeSend);
   }
 
   async function toggleHandoff(workspaceId, conversationId, active, reason) {

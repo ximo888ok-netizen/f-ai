@@ -140,7 +140,8 @@ export async function listBlacklistedBuyerUids(db, shopId) {
 }
 
 export async function isBuyerBlacklisted(db, shopId, buyerUid) {
-  const hit = await row(db, 'SELECT id FROM ops_invite_blacklist WHERE shop_id = $1 AND buyer_uid = $2 LIMIT 1', [shopId, String(buyerUid)]);
+  const hit = await row(db, 'SELECT id FROM ops_invite_blacklist WHERE shop_id=ANY($1::uuid[]) AND buyer_uid=$2 LIMIT 1',
+    [Array.isArray(shopId)?shopId:[shopId],String(buyerUid)]);
   return Boolean(hit);
 }
 

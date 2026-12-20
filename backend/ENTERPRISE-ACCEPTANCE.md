@@ -27,6 +27,8 @@
 - 以两个同名商品分别绑定不同规格说明，验证追问、切品、停权、过期、政策冲突、未找到证据与人工接管。缺乏证据、存在风险或商品不明确时交人工。助手草稿也要复核。不能根据命中率声称回答准确率。
 - `GET /v1/cs/quality?shopId=…&days=7` 查看质检汇总。对自动回复调用 `PUT /v1/cs/messages/{id}/quality`，`label` 可选 `correct`、`incorrect`、`unsafe`。保留人工复核样本量，未复核时不要显示百分之百。
 - `GET /v1/cs/quality/reconciliation?shopId=…` 查看待核对发送。人工检查平台记录后 `PUT /v1/cs/messages/{id}/reconciliation`，`outcome` 填 `verified_sent` 或 `verified_absent`。核对本身不会触发补发。
+- 手工发信 `POST /v1/cs/conversations/{id}/send` 可传 `Idempotency-Key` 请求头或请求体 `requestId`。同一次操作始终复用一个键。旧客户端同轮同内容 30 秒内重复提交会复用结果。自动或人工消息回执未明时暂停同一会话的发信。缺失平台消息标识、识别到买家主动要求人工、绑定规格与咨询数量冲突时优先交给人工。
+- `GET /v1/cs/quality/manual-reconciliation?shopId=…` 列出人工发送待核对记录。核验平台后 `PUT /v1/cs/manual-deliveries/{id}/reconciliation`，传 `outcome`（`verified_sent` 或 `verified_absent`）及凭据编号 `reference`。确认未发后若要补发，需人工发起并使用新键。
 
 ### 运营
 
@@ -44,6 +46,7 @@
 2. 管理员用 `GET /v1/ops/approvals` 或 `GET /v1/ops/approvals/{id}` 逐项查验。企业内由另一名有权限的管理员 `POST /v1/ops/approvals/{id}/decision`，`decision` 选 `approve` 或 `reject`，申请人可 `cancel`。个人工作区也必须显式确认。
 3. 由原申请人发送相同请求并附 `x-ops-approval-id`。参数、店铺或授权发生变化时停止。审批号只可认领一次。结果查看审批详情与企业审计。不要自动重试部分成功的批次。
 4. 返回 `OPS_OUTCOME_UNKNOWN` 或发生异常中断，先查平台。结果不明或运行超过 30 分钟后，另一名管理员可 `POST /v1/ops/approvals/{id}/reconcile` 提交 `state`（`succeeded`、`partial` 或 `failed`）与 `reference` 核对依据编号，只记录编号摘要。不会自动重发。
+5. 同一平台店铺的客服号与运营号共用目标校验。不同审批单涉及同一广告、商品活动或评价时，在途或待核对目标返回 `OPS_TARGET_BUSY`。期间其他操作已完成或部分成功，旧审批会返回 `OPS_APPROVAL_STALE`，须取消旧单并重新核对。举报先逐条核对发送明细，再核对整单。若两条中仅一条已发，只能选择 `partial`。
 
 ### 故障恢复和值守
 

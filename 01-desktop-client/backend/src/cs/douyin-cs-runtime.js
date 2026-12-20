@@ -204,7 +204,7 @@ export function createDouyinCsRuntime({
     return { shopId, platform: 'douyin', state: w?.state ?? 'stopped', lastError: w?.lastError ?? '', lastSyncSuccessAt: w?.lastSyncSuccessAt ?? 0, activeHandoffs: activeHandoffs.length, aiGate: aiGate.stats() };
   }
 
-  async function sendManualReply(workspaceId, conversationId, { content }) {
+  async function sendManualReply(workspaceId, conversationId, { content }, beforeSend) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const w = workers.get(conv.shopId) ?? await createWorker(workspaceId, conv.shopId);
     if (!w.transport) {
@@ -213,14 +213,15 @@ export function createDouyinCsRuntime({
     }
     tracker.markTouched(conv.shopId, conv.customerUid);
     await tracker.enter(workspaceId, conv.shopId, conv.customerUid, '工作台人工回复');
-    const sent = await w.transport.send({ conversationId: conv.conversationKey, buyerId: conv.customerUid, text: content }).catch(()=>null);
-    if (!sent?.id) {
-      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
-      return {delivered:false,message:null};
-    }
+    let manualDeliveryId;
+    const prepare = async () => { manualDeliveryId = await beforeSend?.(); };
+    if (transportFactory) await prepare();
+    const sent = await w.transport.send({ conversationId: conv.conversationKey, buyerId: conv.customerUid, text: content,
+      ...(transportFactory ? {} : {beforeSend:prepare}) });
+    if (!sent?.id) return {delivered:false,message:null};
     const recorded = await recordCsMessage(db, {
       workspaceId, shopId: conv.shopId, platform: 'douyin', customerUid: conv.customerUid,
-      conversationKey: conv.conversationKey, msgId: sent?.id || '', direction: 'out', msgType: 'text', content, repliedBy: 'manual',
+      conversationKey: conv.conversationKey, msgId: sent?.id || '', direction: 'out', msgType: 'text', content, repliedBy: 'manual', manualDeliveryId,
     });
     const h = tracker.getActive(conv.shopId, conv.customerUid);
     if (h) await distillHumanMemory(db, workspaceId, conv.shopId, conv.customerUid, h.reason, h.at).catch(() => null);

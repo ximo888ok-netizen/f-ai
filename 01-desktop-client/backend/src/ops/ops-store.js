@@ -185,9 +185,9 @@ export async function markOpsInviteStatus(db, workspaceId, id, { status, error =
 export async function countTodaySentInvites(db, shopId) {
   const res = await row(
     db,
-    `SELECT COUNT(*)::int AS count FROM ops_invites WHERE shop_id=$1 AND (status='sending' OR
+    `SELECT COUNT(*)::int AS count FROM ops_invites WHERE shop_id=ANY($1::uuid[]) AND (status='sending' OR
       (status IN ('sent','reviewed') AND sent_at >= date_trunc('day',now() AT TIME ZONE 'Asia/Shanghai') AT TIME ZONE 'Asia/Shanghai'))`,
-    [shopId],
+    [Array.isArray(shopId)?shopId:[shopId]],
   );
   return Number(res?.count ?? 0);
 }

@@ -230,11 +230,11 @@ export function createPddCsRuntime({
     return { ...base, activeHandoffs: activeHandoffs.length, aiGate: aiGate.stats() };
   }
 
-  async function sendManualReply(workspaceId, conversationId, { content, kind = 'text', imageUrl = '', goodsId = '' }) {
+  async function sendManualReply(workspaceId, conversationId, { content, kind = 'text', imageUrl = '', goodsId = '' }, beforeSend) {
     const conv = await getCsConversation(db, workspaceId, conversationId);
     const shop = await getCsShop(db, workspaceId, conv.shopId);
     if (!conv.handoffActive) await enterHandoff(workspaceId,conv.shopId,conv.customerUid,'工作台人工回复');
-    let delivered = false;
+    let delivered = false, msgId = '', manualDeliveryId;
     if (shop.platform === 'pdd') {
       const entry = activeShops.get(conv.shopId);
       let sender = entry?.sender ?? null;
@@ -243,27 +243,26 @@ export function createPddCsRuntime({
         if (creds.count) sender = buildShopApis(workspaceId, conv.shopId, shop, creds).sender;
       }
       if (sender) {
+        manualDeliveryId = await beforeSend?.();
         const r = kind === 'image' && imageUrl ? await sender.sendImage(conv.customerUid, imageUrl)
           : kind === 'goods' && goodsId ? await sender.sendMallGoodsCard(conv.customerUid, goodsId)
             : await sender.sendText(conv.customerUid, content);
-        delivered = Boolean(r?.success);
+        delivered = r?.success === true;
+        msgId = String(r?.data?.result?.msg_id ?? '');
       }
     }
-    if (!delivered) {
-      await insertRiskLog(db,workspaceId,conv.shopId,'cs_unconfirmed','人工回复未收到平台确认');
-      return {delivered:false,message:null,distilled:null};
-    }
+    if (!delivered) return {delivered:false,message:null,distilled:null};
     const key = sessionKey(conv.shopId, conv.customerUid);
     humanTouchedAt.set(key, Date.now());
     const text = kind === 'goods' ? `[商品卡片:${goodsId}] ${content || ''}`.trim() : content;
     const saved = await recordCsMessage(db, {
       workspaceId, shopId: conv.shopId, platform: conv.platform, customerUid: conv.customerUid,
-      conversationKey: conv.conversationKey, direction: 'out', msgType: kind, content: text, mediaUrl: imageUrl, repliedBy: 'manual',
+      conversationKey: conv.conversationKey, msgId, direction: 'out', msgType: kind, content: text, mediaUrl: imageUrl, repliedBy: 'manual', manualDeliveryId,
     });
     const handoff = handoffs.get(key) ?? (conv.handoffActive ? { reason: conv.handoffReason, at: conv.handoffAt } : null);
     let distilled = null;
     if (handoff?.at) {
-      distilled = await distillHumanMemory(db, workspaceId, conv.shopId, conv.customerUid, handoff.reason || '人工回复示范', new Date(handoff.at).toISOString());
+      distilled = await distillHumanMemory(db, workspaceId, conv.shopId, conv.customerUid, handoff.reason || '人工回复示范', new Date(handoff.at).toISOString()).catch(()=>null);
     }
     return { message: saved.message, delivered, distilled };
   }

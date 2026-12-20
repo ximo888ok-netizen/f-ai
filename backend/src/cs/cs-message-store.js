@@ -76,7 +76,7 @@ export async function backfillCsMsgId(db, id, msgId) {
 export async function recordCsMessage(db, {
   workspaceId, shopId, platform, customerUid, customerName = '', conversationKey = '',
   msgId = '', direction, msgType = 'text', content, rawContent = '', mediaUrl = '', repliedBy = '',
-  goodsRef = '', skuRef = '', answerSource = null, replyTo = null,
+  goodsRef = '', skuRef = '', answerSource = null, replyTo = null, manualDeliveryId = null,
 }) {
   return db.transaction(async tx => {
     const shop = await row(tx, 'SELECT id FROM cs_shops WHERE workspace_id=$1 AND id=$2 AND platform=$3 FOR UPDATE',[workspaceId,shopId,platform]);
@@ -105,6 +105,13 @@ export async function recordCsMessage(db, {
     if (replyTo && direction==='out') {
       await tx.query(`UPDATE cs_messages SET reply_state='confirmed' WHERE workspace_id=$1
         AND conversation_id=$2 AND id=$3 AND reply_state='sending'`,[workspaceId,conv.id,replyTo]);
+    }
+    // Commit the transcript and the terminal manual receipt together.
+    if (manualDeliveryId) {
+      if (!inserted || direction!=='out' || repliedBy!=='manual' ||
+          !await row(tx,`UPDATE cs_manual_deliveries SET state='confirmed',message_id=$5,pending_body=NULL,updated_at=now()
+            WHERE workspace_id=$1 AND shop_id=$2 AND conversation_id=$3 AND id=$4 AND state='sending' RETURNING id`,
+          [workspaceId,shopId,conv.id,manualDeliveryId,inserted.id])) throw notFound('Pending manual delivery');
     }
     return { inserted: Boolean(inserted), message: inserted ?? null, conversation: conv };
   });
@@ -138,6 +145,12 @@ export async function listCsMessages(db, workspaceId, conversationId, limit = 10
     [workspaceId, conversationId, cap],
   );
   return items.reverse();
+}
+
+export async function getManualMessage(db, workspaceId, conversationId, id) {
+  return row(db, `SELECT ${MSG_COLUMNS} FROM cs_messages
+    WHERE workspace_id=$1 AND conversation_id=$2 AND id=$3 AND direction='out' AND replied_by='manual'`,
+  [workspaceId,conversationId,id]);
 }
 
 export async function listRecentCustomerTurns(db, workspaceId, shopId, customerUid, limit = 16) {

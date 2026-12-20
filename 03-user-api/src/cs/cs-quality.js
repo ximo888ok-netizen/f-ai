@@ -142,7 +142,12 @@ export function registerQualityRoutes(app, db, common) {
       FROM cs_messages WHERE ${filter}`,args);
     const events = await rows(db, `SELECT category,count(*)::int AS total FROM cs_risk_logs
       WHERE ${filter} GROUP BY category ORDER BY category`,args);
-    return {days,...result,accuracy:result.reviewed ? result.correct/result.reviewed : null,
+    const manual=await row(db,`SELECT count(*)::int AS pending FROM cs_manual_deliveries
+      WHERE workspace_id=$1 AND ($2::uuid IS NULL OR shop_id=$2)
+      AND started_at>=now()-$3::integer * interval '1 day'
+      AND (state='unconfirmed' OR (state='sending' AND started_at<now()-interval '2 minutes'))`,args);
+    return {days,...result,automaticPending:result.needsReconciliation,manualPending:manual.pending,
+      needsReconciliation:result.needsReconciliation+manual.pending,accuracy:result.reviewed ? result.correct/result.reviewed : null,
       events:Object.fromEntries(events.map(e=>[e.category,e.total]))};
   });
 }

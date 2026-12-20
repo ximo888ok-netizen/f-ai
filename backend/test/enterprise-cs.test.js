@@ -6,6 +6,7 @@ import { buildAuthTestApp, registrationPayload } from '../test-support/identity-
 import { migrate, postgres } from '../src/db.js';
 import { getCsShop, updateCsShopSettings, upsertCsShop } from '../src/cs/cs-shop-store.js';
 import { createPddCsRuntime } from '../src/cs/pdd-cs-runtime.js';
+import { createQianniuCsRuntime } from '../src/cs/qianniu-cs-runtime.js';
 import { PddSendMessage } from '../src/cs/pdd-cs-api.js';
 import { createReplyEngine } from '../src/cs/cs-reply-engine.js';
 import { resolveReply, unsafeAnswer } from '../src/cs/cs-answer-policy.js';
@@ -186,6 +187,58 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
   await api('PUT',reconcile,{outcome:'verified_absent'});
   await api('PUT',reconcile,{outcome:'verified_sent'},404);
   assert.equal((await api('GET','/v1/cs/quality/reconciliation')).items.length,0);
+
+  // A new buyer turn can arrive while the first request is still on the wire.
+  // Releasing the conversation alone must not resolve a missing platform receipt.
+  const waitingBuyer = randomUUID();
+  const askAgain = ()=>make('请问要煮多久',{customerUid:waitingBuyer,goodsRef:'one',skuRef:'250'});
+  const first = await askAgain();
+  let sendCount = 0, during;
+  const auto = item=>runLiveReply({...options,record:item,handoff:enter(item),
+    send:async()=>{sendCount++;return {confirmed:true};}});
+  const timeout = await runLiveReply({...options,record:first,handoff:enter(first),send:async()=>{
+    sendCount++;
+    during = await auto(await askAgain());
+    throw new Error('connection lost');
+  }});
+  assert.equal(timeout.level,'unconfirmed');
+  assert.equal(during.reason,'cs_delivery_pending');
+  const review = await api('GET','/v1/cs/conversations/'+first.conversation.id+'/messages');
+  assert.equal(review.conversation.handoffActive,true);
+  assert.deepEqual(review.items.map(item=>item.replyState),['unconfirmed','assisted']);
+  const release = ()=>setConversationHandoff(db,workspaceId,shop.id,waitingBuyer,{active:false});
+  await release();
+  assert.equal((await auto(await askAgain())).reason,'cs_delivery_pending');
+  assert.equal(sendCount,1);
+  await api('PUT','/v1/cs/messages/'+first.message.id+'/reconciliation',{outcome:'verified_absent'});
+  await release();
+  assert.equal((await auto(await askAgain())).level,'knowledge');
+  assert.equal(sendCount,2);
+
+  const variantBuyer = randomUUID();
+  await make('商品:干面 | ID:one',{customerUid:variantBuyer,goodsRef:'one',skuRef:'500',msgType:'goods_spec'});
+  const variant = await make('50只装的怎么煮？',{customerUid:variantBuyer});
+  assert.equal((await resolveReply(db,workspaceId,shop,variant.message)).blocked,'cs_ambiguous');
+  const long = await make('请问要煮多久'+' '.repeat(260)+'500克装',{goodsRef:'one',skuRef:'250'});
+  assert.ok((await resolveReply(db,workspaceId,shop,long.message)).blocked);
+
+  // Douyin records the whole batch first. A later question makes a transfer
+  // notice stale but does not negate the request for a human.
+  const douyin = shops.find(channel=>channel.platform==='douyin');
+  const dyBuyer = randomUUID();
+  const dyTurn = content=>recordCsMessage(db,{workspaceId,shopId:douyin.id,platform:'douyin',
+    customerUid:dyBuyer,msgId:randomUUID(),content,direction:'in',goodsRef:'one',skuRef:'250'});
+  const transfer = await dyTurn('转人工'), followUp = await dyTurn('请问要煮多久');
+  let notices = 0;
+  const dyLive = {db,workspaceId,shop:douyin,engine,active:()=>true,
+    send:async()=>{notices++;return {confirmed:true};},
+    handoff:reason=>setConversationHandoff(db,workspaceId,douyin.id,dyBuyer,{active:true,reason})};
+  const held = await runLiveReply({...dyLive,record:transfer,handoffReason:'客户主动要求转人工'});
+  assert.equal(held.reason,'cs_handoff_superseded');
+  assert.equal((await runLiveReply({...dyLive,record:followUp})).shouldReply,false);
+  assert.equal(notices,0);
+  assert.equal((await api('GET','/v1/cs/conversations/'+transfer.conversation.id+'/messages')).conversation.handoffActive,true);
+
   for (const channel of shops) {
     for (const outcome of ['confirmed','unconfirmed','revoked','assisted']) {
       const item = await recordCsMessage(db,{workspaceId,shopId:channel.id,platform:channel.platform,
@@ -245,7 +298,58 @@ test('Enterprise CS routes, platform evidence and at-most-once replies with synt
   const history = await listCsMessages(db,workspaceId,visible.items[0].id);
   assert.equal(history.length,1);
   assert.equal(history[0].replyState,'assisted');
+  const shopEntry = body=>api('POST','/v1/cs/knowledge',{shopId:pddShop.id,platform:'pdd',...body});
+  await shopEntry({kind:'faq',title:'营业时间',content:'每日九点开始营业'});
+  await updateCsShopSettings(db,workspaceId,pddShop.id,{settings:{serviceMode:'auto'}});
+  const missing = {fromUid:randomUUID(),content:'营业时间'};
+  const unidentified = await incoming(missing);
+  assert.equal(unidentified.decision.reason,'cs_missing_message_id');
+  await incoming(missing);
+  assert.equal(requests,0);
+  const replay = (await api('GET','/v1/cs/conversations?shopId='+pddShop.id)).items.find(c=>c.customerUid===missing.fromUid);
+  assert.equal(replay.handoffActive,true);
+  assert.ok((await listCsMessages(db,workspaceId,replay.id)).every(item=>item.direction==='in'));
+
+  for (const [skuId,content] of [['10','10只装有货'],['50','50只装缺货']]) {
+    await shopEntry({kind:'product',goodsId:'mask',title:'口罩',metadata:{skuId},content});
+  }
+  const localAnswer = async (content,goodsRef,skuRef='')=>{
+    const turn = await recordCsMessage(db,{workspaceId,platform:'pdd',shopId:pddShop.id,customerUid:randomUUID(),
+      msgId:randomUUID(),content,goodsRef,skuRef,direction:'in'});
+    return resolveReply(db,workspaceId,pddShop,turn.message);
+  };
+  for (const spec of ['50只','５０ 件','五十盒','50片','50 袋']) {
+    assert.equal((await localAnswer('口罩'+spec+'装有货吗','mask','10')).blocked,'cs_ambiguous');
+  }
+  assert.match((await localAnswer('口罩50只装有货吗','mask','50')).text,/50只装缺货/);
+  await shopEntry({kind:'faq',title:'退货',content:'不支持退货'});
+  await shopEntry({kind:'product',goodsId:'policy',title:'退货',content:'支持退货'});
+  assert.equal((await localAnswer('可以退货吗','policy')).blocked,'cs_conflict');
   await runtime.closeAll();
+
+  const qnShop = await upsertCsShop(db,vault,workspaceId,{platform:'qianniu',platformShopId:randomUUID(),
+    cookies:{synthetic:'only'},aiEnabled:true});
+  const cid = '101.1-102.1#test@qa';
+  let push, batch = [], qnSends = 0;
+  const qn = createQianniuCsRuntime({db,vault,pollMs:60000,clientFactory:()=>({
+    myUid:'102',connected:true,connect:async()=>{},close:()=>{},onDisconnect:()=>{},onPush:listener=>{push=listener;},
+    listConversations:async()=>[{cid,peerUid:'101'}],listMessages:async()=>batch,
+    sendText:async()=>{qnSends++;return randomUUID();},
+  })});
+  try {
+    await qn.startShop(workspaceId,qnShop.id,async()=>true);
+    batch = ['转人工','营业时间'].map(content=>({messageId:randomUUID(),senderUid:'101',kind:'text',content}));
+    await push({body:{syncPushPackage:{data:[{data:Buffer.from(cid).toString('base64')}]}}});
+    const qnConversations = (await api('GET','/v1/cs/conversations?shopId='+qnShop.id)).items;
+    assert.equal(qnConversations.length,1);
+    assert.equal(qnConversations[0].handoffActive,true);
+    assert.equal(qnSends,0);
+    const qnHistory = await listCsMessages(db,workspaceId,qnConversations[0].id);
+    assert.deepEqual(qnHistory.map(item=>item.content),['转人工','营业时间']);
+    assert.equal(qnHistory[0].replyState,'assisted');
+  } finally {
+    await qn.closeAll();
+  }
   await db.query("UPDATE memberships SET role='member' WHERE workspace_id=$1 AND account_id=$2",[workspaceId,owner.account.id]);
   assert.equal((await resolveReply(db,workspaceId,shop,next.message)).blocked,'cs_scope_changed');
 });

@@ -6,6 +6,9 @@ import { isBuyerBlacklisted } from './ops-parity-store.js';
 import { countTodaySentInvites, markOpsReviewReplied, markOpsReviewReported } from './ops-store.js';
 
 const conflict = () => new ApiError(409,'OPS_DELIVERY_CONFLICT','内容已变化、已处理或回执待核对，请刷新记录。');
+const hash=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+export const recipientKey=(platform,shop,id)=>hash([platform,shop,id]);
+export const reviewVersion=(shop,operator,id,score,content)=>hash([shop,operator,id,score,content]);
 const pending = "(state='unknown' OR (state='sending' AND updated_at<=now()-interval '30 minutes'))";
 const changed = async (tx,req,id,kind,targetId,state,proof={}) => audit(tx,req,'workspace','ops.delivery.'+state,
   id,{kind,targetId,...proof});
@@ -17,16 +20,22 @@ async function reserve(db,req,shop,target,kind,dailyLimit) {
   return db.transaction(async tx=>{
     await row(tx,'SELECT id FROM workspaces WHERE id=$1 FOR SHARE',[workspaceId]);
     if (await row(tx,'SELECT 1 FROM workspace_database_routes WHERE workspace_id=$1',[workspaceId])) throw conflict();
-    const valid = await row(tx,`SELECT 1 FROM cs_shops WHERE workspace_id=$1 AND id=$2 AND platform=$3
-      AND platform_shop_id=$4 AND platform_user_id IS NOT DISTINCT FROM $5 FOR UPDATE`,
-    [workspaceId,shop.id,shop.platform,shop.platformShopId,shop.platformUserId]);
-    if (!valid || shop.platform!==target.platform || target.shopId!==shop.id) throw conflict();
+    const shops=await rows(tx,`SELECT id,platform_user_id FROM cs_shops WHERE workspace_id=$1 AND platform=$2
+      AND platform_shop_id=$3 ORDER BY id FOR UPDATE`,[workspaceId,shop.platform,shop.platformShopId]);
+    const shopIds=shops.map(s=>s.id);
+    if (!shop.platformShopId || !shops.some(s=>s.id===shop.id && s.platform_user_id===shop.platformUserId) ||
+        shop.platform!==target.platform || target.shopId!==shop.id) throw conflict();
+    const externalId=kind==='invite'?target.orderId:target.reviewId;
+    if (!externalId?.trim()) throw conflict();
+    const recipient=recipientKey(shop.platform,shop.platformShopId,externalId);
     const key=[workspaceId,shop.id,target.id];
     if (kind==='invite') {
       const buyers = new Set([target.buyerUid,target.buyerEncodeId].filter(Boolean));
       if (!buyers.size) throw invalid('缺少买家标识。');
-      for (const uid of buyers) if (await isBuyerBlacklisted(tx,shop.id,uid)) throw invalid('该买家已在邀评黑名单中。');
-      if (await countTodaySentInvites(tx,shop.id)>=dailyLimit) throw conflict();
+      for (const uid of buyers) if (await isBuyerBlacklisted(tx,shopIds,uid)) throw invalid('该买家已在邀评黑名单中。');
+      if (await countTodaySentInvites(tx,shopIds)>=dailyLimit) throw conflict();
+      if (await row(tx,`SELECT 1 FROM ops_invites WHERE workspace_id=$1 AND shop_id=ANY($2::uuid[])
+        AND order_id=$3 AND (status IN ('reviewed','skipped','sending','sent') OR sent_at IS NOT NULL)`,[workspaceId,shopIds,externalId])) throw conflict();
       const claimed=await row(tx,`UPDATE ops_invites SET status='sending',updated_at=now()
         WHERE workspace_id=$1 AND shop_id=$2 AND id=$3 AND buyer_uid=$4 AND buyer_encode_id=$5
         AND status='pending' AND sent_at IS NULL RETURNING id`,[...key,target.buyerUid,target.buyerEncodeId]);
@@ -36,11 +45,19 @@ async function reserve(db,req,shop,target,kind,dailyLimit) {
         AND shop_id=$2 AND id=$3 AND review_id=$4 FOR UPDATE`,[...key,target.reviewId]);
       if (!review || review.content!==target.content || review.score!==target.score ||
         (kind==='report' ? review.is_reported : review.reply_status!==0)) throw conflict();
+      if (await row(tx,`SELECT 1 FROM ops_reviews WHERE workspace_id=$1 AND shop_id=ANY($2::uuid[])
+        AND review_id=$3 AND (CASE WHEN $4 THEN is_reported ELSE reply_status<>0 END)`,[workspaceId,shopIds,externalId,kind==='report'])) throw conflict();
+      if (kind==='report') {
+        const approval=await row(tx,`SELECT payload FROM ops_approvals WHERE workspace_id=$1 AND id=$2
+          AND requested_by=$3 AND state='running' FOR SHARE`,[workspaceId,req.headers['x-ops-approval-id'],accountId]);
+        if (approval?.payload?.versions?.[target.id]!==reviewVersion(shop.platformShopId,shop.platformUserId,
+          target.reviewId,review.score,review.content)) throw conflict();
+      }
     }
     const id=randomUUID();
-    const claimed=await row(tx,`INSERT INTO ops_deliveries(id,workspace_id,shop_id,actor_id,kind,target_id,approval_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id`,
-    [id,workspaceId,shop.id,accountId,kind,target.id,kind==='report' ? req.headers['x-ops-approval-id'] : null]);
+    const claimed=await row(tx,`INSERT INTO ops_deliveries(id,workspace_id,shop_id,actor_id,kind,target_id,approval_id,recipient_hash)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
+    [id,workspaceId,shop.id,accountId,kind,target.id,kind==='report' ? req.headers['x-ops-approval-id'] : null,recipient]);
     if (!claimed) throw conflict();
     await changed(tx,req,id,kind,target.id,'sending');
     return id;

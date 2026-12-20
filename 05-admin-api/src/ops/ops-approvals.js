@@ -4,6 +4,7 @@ import { ApiError, choice, integer, invalid, notFound, object, route, text, uuid
 import { audit } from '../merchant-audit.js';
 import { lockPlugin } from '../plugin-policy.js';
 import { isExactAdValue, isValidPddTarget } from './ops-pdd-ads.js';
+import { recipientKey, reviewVersion } from './ops-delivery.js';
 
 const common = { manager: true, feature: 'operations', tags: ['Operations approvals'] };
 const columns = `id,action,requested_by AS "requestedBy",reviewed_by AS "reviewedBy",payload,
@@ -26,12 +27,18 @@ async function proposal(db, request, action) {
   const b = request.body;
   if (action.startsWith('reviews/')) {
     const ids = checkIds((b.ids ?? [request.params.id]).map(id => id.toLowerCase())).sort();
-    const current = await rows(db, `SELECT r.id,r.shop_id,s.platform_shop_id,r.review_id,r.score,r.content,r.is_reported
+    const current = await rows(db, `SELECT r.id,r.shop_id,s.platform_shop_id,s.platform_user_id,r.review_id,r.score,r.content,r.is_reported
       FROM ops_reviews r JOIN cs_shops s ON s.id=r.shop_id AND s.workspace_id=r.workspace_id
       WHERE r.workspace_id=$1 AND r.id=ANY($2::uuid[]) AND s.platform='pdd' ORDER BY r.id`, [workspaceId,ids]);
     if (current.length !== ids.length) throw notFound('Review');
     if (current.some(x => x.is_reported)) throw conflict();
-    return { ids, reportType:b.reportType, describes:b.describes, evidence:digest(current) };
+    const targets=current.map(x=>recipientKey('pdd',x.platform_shop_id,x.review_id));
+    if (new Set(targets).size!==ids.length) throw invalid('同一条平台评价不能重复举报。');
+    if (await row(db,`SELECT 1 FROM ops_deliveries WHERE workspace_id=$1 AND kind='report'
+      AND state='sent' AND recipient_hash=ANY($2::text[]) LIMIT 1`,[workspaceId,targets])) throw conflict();
+    const versions=Object.fromEntries(current.map(x=>[x.id,reviewVersion(x.platform_shop_id,x.platform_user_id,
+      x.review_id,x.score,x.content)]));
+    return { ids, reportType:b.reportType, describes:b.describes, evidence:digest(current),targets,versions };
   }
   const shop = await row(db, `SELECT platform_shop_id,platform_user_id FROM cs_shops
     WHERE workspace_id=$1 AND id=$2 AND platform='pdd'`,[workspaceId,b.shopId]);
@@ -59,6 +66,33 @@ async function proposal(db, request, action) {
     }
   } else checkIds([b.adId ?? b.goodsId]);
   return sorted({...body, platformShopId:shop.platform_shop_id, platformUserId:shop.platform_user_id});
+}
+
+// A different request fingerprint can still touch the same external resource.
+// Serialize only the short claim transaction, not platform calls or unrelated workspaces.
+function externalTargets(action,payload) {
+  if (action.startsWith('reviews/')) return [
+    ...payload.ids.map(id=>'review:'+id),...(payload.targets??[]).map(id=>'platform-review:'+id),
+  ];
+  const shop=payload.platformShopId || payload.shopId;
+  if (action==='enroll/execute') return payload.goodsIds.map(id=>digest(['enroll',shop,payload.activityId,id]));
+  if (action==='ads/create') return [digest(['create',shop,payload.goodsId])];
+  return (payload.adIds ?? payload.items?.map(item=>item.adId) ?? [payload.adId]).map(id=>digest(['ad',shop,id]));
+}
+
+async function checkTargets(tx,workspaceId,approvalId,createdAt,action,payload) {
+  const own=new Set(externalTargets(action,payload));
+  const others=await rows(tx,`SELECT action,payload-'describes'::text AS payload,state FROM ops_approvals
+    WHERE workspace_id=$1 AND id<>$2 AND (state IN ('running','unknown') OR
+      (state IN ('succeeded','partial') AND updated_at>=$3))
+    ORDER BY (state IN ('running','unknown')) DESC`,[workspaceId,approvalId,createdAt]);
+  for (const previous of others) {
+    if (!externalTargets(previous.action,previous.payload).some(key=>own.has(key))) continue;
+    if (previous.state==='running' || previous.state==='unknown') {
+      throw new ApiError(409,'OPS_TARGET_BUSY','目标已有执行中或回执待核对的操作，请先查看审批记录。');
+    }
+    throw conflict();
+  }
 }
 
 const record = (tx,req,id,state,action,detail={}) =>
@@ -116,10 +150,13 @@ export function approvedRoute(app,db,method,url,options,execute) {
     if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)) throw invalid('审批编号无效。');
     // Claim durably before the outbound call. Hold neither DB locks nor a pooled connection during network I/O.
     await app.workspaceDatabaseRouter.withMemberEligibility(async (tx,eligible)=>{
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1),734101)',[workspaceId]);
       const claim = await row(tx,`UPDATE ops_approvals SET state='running',updated_at=now()
         WHERE workspace_id=$1 AND id=$2 AND requested_by=$3 AND state='approved'
-          AND expires_at>now() AND fingerprint=$4 RETURNING reviewed_by`,[workspaceId,id,accountId,fingerprint]);
+          AND expires_at>clock_timestamp() AND fingerprint=$4 RETURNING reviewed_by,created_at::text AS created_at`,[workspaceId,id,accountId,fingerprint]);
       if (!claim || (kind==='enterprise' && claim.reviewed_by===accountId)) throw conflict();
+      await checkTargets(tx,workspaceId,id,claim.created_at,action,payload);
+      if (digest([action,await proposal(tx,req,action)])!==fingerprint) throw conflict();
       for (const actor of new Set([accountId,claim.reviewed_by])) {
         if (!(await eligible(workspaceId,[actor],'owner','operations')) && !(await eligible(workspaceId,[actor],'admin','operations'))) throw conflict();
       }
@@ -127,7 +164,7 @@ export function approvedRoute(app,db,method,url,options,execute) {
       await record(tx,req,id,'running',action);
     });
     const finish = ({state,counts}) => db.transaction(async tx=>{
-      const updated = await row(tx,`UPDATE ops_approvals SET state=$3,outcome=$4::jsonb,updated_at=now()
+      const updated = await row(tx,`UPDATE ops_approvals SET state=$3,outcome=$4::jsonb,updated_at=clock_timestamp()
         WHERE workspace_id=$1 AND id=$2 AND state='running' RETURNING id`,[workspaceId,id,state,JSON.stringify(counts)]);
       if (!updated) throw conflict();
       await record(tx,req,id,state,action,counts);
@@ -177,6 +214,18 @@ export function registerOpsApprovals(app,db) {
     body:object({state:choice('failed','succeeded','partial'),reference:text(128)})},async req=>db.transaction(async tx=>{
     const {workspaceId,accountId,kind}=req.context;
     if (!req.body.reference.trim()) throw invalid('须提供核验凭据编号。');
+    const current=await row(tx,`SELECT action,payload FROM ops_approvals WHERE workspace_id=$1 AND id=$2
+      AND (state='unknown' OR (state='running' AND updated_at<now()-interval '30 minutes')) FOR UPDATE`,
+    [workspaceId,req.params.id]);
+    if (!current) throw conflict();
+    if (current.action.startsWith('reviews/')) {
+      const receipts=await rows(tx,`SELECT target_id,state FROM ops_deliveries WHERE workspace_id=$1
+        AND approval_id=$2 AND kind='report' FOR SHARE`,[workspaceId,req.params.id]);
+      if (receipts.some(r=>!['sent','absent'].includes(r.state))) throw conflict();
+      const count=receipts.filter(r=>r.state==='sent').length;
+      const expected=count===current.payload.ids.length?'succeeded':count?'partial':'failed';
+      if (req.body.state!==expected) throw conflict();
+    }
     const evidence = {reconciledBy:accountId,referenceHash:digest(req.body.reference)};
     const item=await row(tx,`UPDATE ops_approvals SET state=$4,outcome=$5::jsonb,updated_at=now()
       WHERE workspace_id=$1 AND id=$2 AND (NOT $6::boolean OR requested_by<>$3) AND
