@@ -80,6 +80,8 @@ test('authorized discovery follows published source rows, image hashes, topic li
   assert.equal(citation.citations[0].ordinal,source.ordinal);
   assert.equal(citation.citations[0].source.row,3);
   assert.equal(citation.citations[0].source.cells,undefined);
+  assert.match(citation.answer,/500克/);
+  assert.equal((await api('POST','ask',{query:'A02 250克',documentIds:[sheet.id]})).status,'empty');
 
   const canvas=createCanvas(80,80);
   const ctx=canvas.getContext('2d');

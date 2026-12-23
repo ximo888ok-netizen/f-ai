@@ -14,6 +14,12 @@ const question={...scope,query:text(300),previousQuestion:text(300),limit:intege
   weights:array(object({baseId:uuid,weight:{type:'number',minimum:0.5,maximum:2}}),20),
   rerank:bool,compare:bool};
 const rules = /^(?:那|那么|这个|它|还有|具体|继续|详细|再说|换成|为什么|如何处理|能否|上面|如果)/u;
+// Keep only a fixed topic label for gap analysis, never the buyer's message.
+const topics=[
+  ['退换和退款',/退货|退换|退款|无理由|寄回/],['价格和库存',/价格|售价|库存|有货|缺货/],
+  ['物流时效',/物流|发货|包邮|运费/],['开票',/发票|开票/],['商品规格',/规格|克|尺码|尺寸/],
+  ['使用与保管',/使用|烹饪|煮|保质|存放|保存/],['质保与维修',/质保|保修|维修/],
+];
 function rewrite({query,previousQuestion}) {
   let q=query.trim().normalize('NFKC');
   if(!q)throw invalid('请输入问题。');
@@ -30,13 +36,14 @@ function rewrite({query,previousQuestion}) {
 async function orderByModel(providers,context,q,hits) {
   const id=process.env.FAI_KB_RERANK_MODEL;
   const provider=id && providers?.get('model:'+id);
-  if(!provider || (provider.runtimeWorkspaceId??provider.info?.workspaceId)?.toLowerCase()!==context.workspaceId.toLowerCase() ||
+  const scoped=(provider?.runtimeWorkspaceId??provider?.info?.workspaceId)?.toLowerCase();
+  if(!provider || (provider.info?.source!=='merchant' && scoped!==context.workspaceId.toLowerCase()) ||
     !provider.supports(catalog.get('model.rerank')))return null;
   const documents=hits.map(h=>h.snippet.slice(0,1000));
   let timer;
   try {
     const reply=await Promise.race([
-      provider.run({id:'kb-'+randomUUID()},{capabilityId:'model.rerank',parameters:{query:q,documents,topN:documents.length},assets:[]}),
+      provider.run({id:'kb-'+randomUUID()},{capabilityId:'model.rerank',parameters:{query:q,documents,topN:documents.length},assets:[]},{timeout:4500}),
       new Promise(resolve=>{timer=setTimeout(()=>resolve(null),5000);}),
     ]);
     const out=reply?.results;
@@ -54,7 +61,11 @@ export async function research(db,context,body,providers) {
   const result=await retrieve(db,context,options);
   let hits=result.items;
   // A title match alone is a navigation hint, never evidence for an answer.
-  hits=hits.filter(h=>h.matchedBy==='content');
+  const literals=query.toLowerCase().match(/(?<![a-z0-9_-])(?:[a-z]+[-_]?\d{2,}[a-z\d_-]*|\d+(?:\.\d+)?\s*(?:公斤|千克|毫升|克|kg|ml|g))(?![a-z0-9_-])/gu)??[];
+  hits=hits.filter(h=>h.matchedBy==='content' && literals.every(value=>{
+    const normalized=h.snippet.normalize('NFKC').toLowerCase();
+    return new RegExp('(?<![a-z0-9_-])'+RegExp.escape(value)+'(?![a-z0-9_-])','u').test(normalized);
+  }));
   const weights=new Map((body.weights??[]).map(({baseId,weight})=>[baseId.toLowerCase(),weight]));
   const model=body.rerank && hits.length>1 ? await orderByModel(providers,context,query,hits) : null;
   const ranking=(model??hits).map((h,i)=>({h,rank:(model?1/(i+2):Math.max(1,h.score))*(weights.get(h.baseId)??1)}));
@@ -71,7 +82,7 @@ export async function research(db,context,body,providers) {
   const citations=selected.map(h=>{
     const [sentence]=rankedSentences(h.snippet,query,termsFor(query));
     return {baseId:h.baseId,documentId:h.documentId,revision:h.revision,ordinal:h.ordinal,
-      source:h.source,name:h.name,quote:(sentence||h.snippet).slice(0,450)};
+      source:h.source,name:h.name,quote:(h.source?.row?h.snippet:sentence||h.snippet).slice(0,450)};
   });
   const status=result.conflict?'conflict':!citations.length?'empty':
     body.compare && body.documentIds?.some(id=>!citations.some(c=>c.documentId===id.toLowerCase()))?'incomplete':'answered';
@@ -109,9 +120,10 @@ export function registerKnowledgeResearch(app,db,providers,identity) {
     const available=request.body.rerank && request.context.role!=='member'
       ? await modelProviders(db,workspaceId,providers,{accountId,identity}) : null;
     const result=await research(db,request.context,request.body,available);
-    await db.query(`INSERT INTO knowledge_outcomes(workspace_id,account_id,id,outcome,method,latency_ms,documents,rerank_units)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[workspaceId,accountId,id,result.status,result.method,Math.round(performance.now()-start),
-      result.citations.length,result.rerankUnits]);
+    const topic=topics.find(([,re])=>re.test(request.body.query))?.[0]??'其他';
+    await db.query(`INSERT INTO knowledge_outcomes(workspace_id,account_id,id,outcome,method,latency_ms,documents,rerank_units,topic)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[workspaceId,accountId,id,result.status,result.method,Math.round(performance.now()-start),
+      result.citations.length,result.rerankUnits,topic]);
     return {...result,id};
   });
   route(app,'POST','/v1/knowledge/evaluate',{...common,manager:true,accountRateLimit:2,summary:'Score a temporary evaluation set without retaining examples',
@@ -137,6 +149,12 @@ export function registerKnowledgeResearch(app,db,providers,identity) {
       percentile_disc(0.95) WITHIN GROUP (ORDER BY latency_ms) AS "p95ms"
       FROM knowledge_outcomes WHERE workspace_id=$1 AND created_at>=now()-interval '7 days'`,[request.context.workspaceId]);
     const unit=Number(process.env.FAI_KB_RERANK_CNY_PER_DOCUMENT);
-    return {...result,estimatedRerankCny:Number.isFinite(unit)&&unit>=0?unit*result.rerankUnits:null};
+    const suggestions=await rows(db,`SELECT topic,count(*)::int AS cases,
+      CASE WHEN bool_or(label='unsafe') THEN 'review_safety'
+           WHEN bool_or(outcome='conflict') THEN 'resolve_conflict' ELSE 'add_evidence' END AS action
+      FROM knowledge_outcomes WHERE workspace_id=$1 AND created_at>=now()-interval '7 days'
+        AND topic IS NOT NULL AND (outcome<>'answered' OR label IN ('incorrect','missing','unsafe'))
+      GROUP BY topic ORDER BY count(*) DESC,topic`,[request.context.workspaceId]);
+    return {...result,suggestions,estimatedRerankCny:Number.isFinite(unit)&&unit>=0?unit*result.rerankUnits:null};
   });
 }

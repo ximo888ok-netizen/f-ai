@@ -41,7 +41,7 @@ const db = postgres(settings.databaseUrl);
 await assertControlDatabase(db);
 const dedicatedDatabases = new Map([...settings.dedicatedDatabases].map(([key,url])=>[key,postgres(url)]));
 const providers = installModels(createProviders(settings.gateway), settings.models);
-const dependencies = { db, providers, videoDelivery:createVideoDelivery(), shops: settings.shops, feishu, wechat:createWechatBindings(), sms:createSmsBindings(), realtimeVoice:createRealtimeBindings(),
+const dependencies = { db, providers, videoDelivery:createVideoDelivery(), shops: settings.shops, feishu, cloudAssets, wechat:createWechatBindings(), sms:createSmsBindings(), realtimeVoice:createRealtimeBindings(),
   videoArchive: createVideoArchive(settings.videoArchiveOrigins) };
 const app = await buildApp({ ...dependencies, integrations: loadIntegrations(), dedicatedDatabases, cloudAssets, packagedStudio,
   serviceRole: settings.serviceRole, serveStudio: settings.serveStudio,

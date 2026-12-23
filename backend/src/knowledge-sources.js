@@ -14,7 +14,7 @@ const root='/v1/knowledge/sources';
 const tags=['Knowledge sources'];
 const meta={manager:true,tags};
 const mismatch=()=>new ApiError(409,'SOURCE_STALE','同步游标或来源版本已变化，请读取最新状态。');
-const fields='id,base_id AS "baseId",name,kind,cursor::text AS cursor,updated_at AS "updatedAt"';
+const fields='id,base_id AS "baseId",name,kind,cursor::text AS cursor,updated_at AS "updatedAt",watch,poll_at AS "pollAt",sync_error AS "syncError"';
 const item=object({key:text(160),version:integer(1,Number.MAX_SAFE_INTEGER),name:text(200),content:text(200000),
   deleted:bool,url:text(1024),connector:text(40),assetId:uuid,
   principals:array(text(100),128)},['key','version']);
@@ -90,6 +90,7 @@ async function applyChange(tx,request,source,change) {
 }
 
 export function registerKnowledgeSources(app,db,bindings) {
+  registerWatch(app,db,bindings);
   route(app,'GET',root,{...meta,summary:'List the current manager’s source cursors'},async request=>({items:await rows(db,
     `SELECT ${fields} FROM knowledge_sources WHERE workspace_id=$1 AND created_by=$2 ORDER BY updated_at DESC LIMIT 100`,
     [request.context.workspaceId,request.context.accountId])}));
@@ -117,6 +118,7 @@ export function registerKnowledgeSources(app,db,bindings) {
     const find=`SELECT ${fields} FROM knowledge_sources WHERE workspace_id=$1 AND created_by=$2 AND id=$3`;
     const source=await row(db,find,ids);
     if(!source)throw notFound('Source');
+    if(source.watch)throw invalid('订阅来源不可手工改写，请另建来源。');
     if(source.cursor!==cursor)throw mismatch();
     if(new Set(changes.map(change=>change.key)).size!==changes.length)throw invalid('同一批次包含重复来源。');
     const prefs=await row(db,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',ids.slice(0,2));
@@ -134,4 +136,115 @@ export function registerKnowledgeSources(app,db,bindings) {
       return {...updated,items};
     });
   });
+}
+
+function registerWatch(app,db,bindings){
+  route(app,'PUT',root+'/:id/watch',{...meta,params:object({id:uuid}),summary:'Opt in one verified chat or one named cloud backup to draft-only synchronization',
+    body:object({enabled:bool,connector:text(40),peer:text(128),fileName:text(160)},['enabled'])},async request=>{
+    const {workspaceId,accountId}=request.context;
+    const params=[workspaceId,accountId,request.params.id];
+    const {enabled,connector,peer,fileName}=request.body;
+    return db.transaction(async tx=>{
+      const source=await row(tx,'SELECT kind,watch FROM knowledge_sources WHERE workspace_id=$1 AND created_by=$2 AND id=$3 FOR UPDATE',params);
+      if(!source)throw notFound('Source');
+      let target=source.watch;
+      if(enabled){
+        if(source.kind==='feishu'){
+          const binding=bindings.feishu.get(connector);
+          if(!peer?.trim()||binding?.workspaceId!==workspaceId.toLowerCase())throw invalid('请选择已连接的飞书会话。');
+          await requireConnection(tx,workspaceId,'feishu',binding.id);
+          target={connector,peer};
+        }else if(source.kind==='webdav'){
+          if(!fileName?.trim()||!bindings.cloudAssets.has(workspaceId.toLowerCase()))throw invalid('请选择已连接的云端文件。');
+          await requireConnection(tx,workspaceId,'webdav','workspace');
+          target={fileName};
+        }else throw invalid('该来源使用增量推送。');
+        // A subscription owns its source namespace, never retire manually imported material.
+        if(source.watch&&Object.entries(target).some(([k,v])=>source.watch[k]!==v))
+          throw invalid('订阅目标不可更换，请另建来源。');
+        if(!source.watch && await row(tx,'SELECT 1 FROM knowledge_source_items WHERE workspace_id=$1 AND source_id=$2 LIMIT 1',
+          [workspaceId,request.params.id]))throw invalid('自动订阅需要独立的新来源。');
+      }
+      const saved=await row(tx,`UPDATE knowledge_sources SET watch=$4::jsonb,poll_at=CASE WHEN $5 THEN now() ELSE NULL END,
+        sync_error=NULL,cursor=cursor+1,updated_at=now() WHERE workspace_id=$1 AND created_by=$2 AND id=$3 RETURNING ${fields}`,
+        [...params,target?JSON.stringify(target):null,enabled]);
+      await auditWorkspaceResource(tx,request,'knowledge-source.watch',request.params.id,{enabled});
+      return saved;
+    });
+  });
+}
+
+// Watch only first-party, already connected records. A transient connection
+// error is never interpreted as deletion. A changed record becomes a new draft.
+async function observedChanges(db,source,bindings) {
+  const {workspace_id:w,created_by:actor,watch,id}=source;
+  if(source.kind==='feishu'){
+    const binding=bindings.feishu?.get(watch.connector);
+    if(binding?.workspaceId!==w)throw notFound('Feishu connector');
+    await requireConnection(db,w,'feishu',binding.id);
+    const args=[w,id,binding.id,binding.fingerprint,watch.peer];
+    const missing=await rows(db,`SELECT s.external_id AS key FROM knowledge_source_items s
+      WHERE s.workspace_id=$1 AND s.source_id=$2 AND s.document_id IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM feishu_messages f WHERE f.workspace_id=$1 AND f.connector_id=$3 AND f.binding_hash=$4
+          AND f.chat_id=$5 AND f.event_id=s.external_id) ORDER BY s.external_id LIMIT 10`,args);
+    const newEvents=await rows(db,`SELECT f.event_id AS key FROM feishu_messages f
+      WHERE f.workspace_id=$1 AND f.connector_id=$3 AND f.binding_hash=$4 AND f.chat_id=$5
+        AND NOT EXISTS(SELECT 1 FROM knowledge_source_items s WHERE s.workspace_id=$1 AND s.source_id=$2 AND s.external_id=f.event_id)
+      ORDER BY f.created_at,f.event_id LIMIT 10`,args);
+    return [...missing.map(m=>({...m,deleted:true})),...newEvents.map(m=>({...m,connector:binding.id}))];
+  }
+  const binding=bindings.cloudAssets?.get(w);
+  if(!binding)throw notFound('WebDAV');
+  await requireConnection(db,w,'webdav','workspace');
+  const latest=await row(db,`SELECT asset_id::text AS key FROM asset_cloud_copies
+    WHERE workspace_id=$1 AND account_id=$2 AND binding_hash=$3 AND name=$4 AND state='ready'
+    ORDER BY created_at DESC,asset_id DESC LIMIT 1`,[w,actor,binding.fingerprint,watch.fileName]);
+  const previous=await rows(db,'SELECT external_id AS key FROM knowledge_source_items WHERE workspace_id=$1 AND source_id=$2 AND document_id IS NOT NULL',[w,id]);
+  const changes=previous.filter(p=>p.key!==latest?.key).map(p=>({...p,deleted:true}));
+  if(latest&&!previous.some(p=>p.key===latest.key))changes.push({key:latest.key,assetId:latest.key});
+  return changes;
+}
+
+export async function pollKnowledgeSource(db,bindings){
+  const shared=!bindings.resolveDatabase;
+  const scope=shared?'NOT EXISTS(SELECT 1 FROM workspace_database_routes r WHERE r.workspace_id=s.workspace_id)':
+    'EXISTS(SELECT 1 FROM dedicated_database_identity i WHERE i.singleton AND i.workspace_id=s.workspace_id)';
+  const source=await row(db,`UPDATE knowledge_sources q SET poll_at=now()+interval '3 minutes'
+    WHERE (q.workspace_id,q.id)=(SELECT s.workspace_id,s.id FROM knowledge_sources s WHERE s.watch IS NOT NULL
+      AND s.poll_at<=now() AND ${scope} ORDER BY s.poll_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+    RETURNING *,base_id AS "baseId"`);
+  if(!source)return false;
+  const {workspace_id:w,created_by:actor,id,cursor}=source;
+  const keys=[w,id,cursor];
+  const member=`SELECT m.role,w.kind FROM memberships m JOIN workspaces w ON w.id=m.workspace_id
+    WHERE m.workspace_id=$1 AND m.account_id=$2 AND m.role IN ('owner','admin') AND m.state='active'`;
+  const identity=shared?db:bindings.identityDb;
+  try{
+    const manager=await row(identity,member,[w,actor]);
+    if(!manager)throw notFound('Member');
+    const request={id:randomUUID(),context:{workspaceId:w,accountId:actor,...manager}};
+    const changes=await observedChanges(db,source,bindings);
+    const prepared=[];
+    const prefs=await row(db,'SELECT preferences FROM account_settings WHERE workspace_id=$1 AND account_id=$2',[w,actor]);
+    for(const change of changes){
+      prepared.push(await prepare(db,request,source,{...change,version:Number(cursor)+1},bindings,prefs?.preferences));
+    }
+    async function commit(tx,control){
+      if(!await row(control,member+' FOR SHARE',[w,actor]))throw notFound('Member');
+      const route=await row(control,'SELECT binding_id,state FROM workspace_database_routes WHERE workspace_id=$1 FOR SHARE',[w]);
+      if(shared ? route : route?.state!=='active'||!await row(tx,
+        'SELECT 1 FROM dedicated_database_identity WHERE workspace_id=$1 AND binding_id=$2 AND singleton',[w,route.binding_id]))return;
+      await lockKnowledgeBase(tx,w,source.baseId);
+      if(!await row(tx,'SELECT 1 FROM knowledge_sources WHERE workspace_id=$1 AND id=$2 AND cursor=$3 AND watch IS NOT NULL FOR UPDATE',keys))return;
+      for(const change of prepared)await applyChange(tx,request,source,change);
+      await tx.query(`UPDATE knowledge_sources SET cursor=cursor+$4,updated_at=now(),sync_error=NULL,
+        poll_at=now()+interval '60 seconds' WHERE workspace_id=$1 AND id=$2 AND cursor=$3`,[...keys,Number(prepared.length>0)]);
+    }
+    if(shared)await db.transaction(tx=>commit(tx,tx));
+    else await identity.transaction(control=>db.transaction(tx=>commit(tx,control)));
+    return true;
+  }catch{
+    await db.query(`UPDATE knowledge_sources s SET sync_error='SYNC_UNAVAILABLE' WHERE workspace_id=$1 AND id=$2 AND cursor=$3 AND ${scope}`,keys);
+    return false;
+  }
 }

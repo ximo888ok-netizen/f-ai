@@ -19,6 +19,7 @@ import { accessibleProject } from './merchant-projects.js';
 import { logTask } from './task-events.js';
 import { dispatchFeishuReply } from './feishu-channel.js';
 import { processKnowledgeIngest } from './knowledge-ingest.js';
+import { pollKnowledgeSource } from './knowledge-sources.js';
 import { dispatchSms } from './sms-channel.js';
 import { maintainRealtimeVoice } from './realtime-voice.js';
 import { appendTaskText } from './task-stream.js';
@@ -379,12 +380,18 @@ export function startWorker(dependencies, logger) {
     ? pollDatabase(dependencies, logger, db => dispatchSms({...dependencies,db}), 1000)
     : undefined;
   const stopTraceRetention = !dependencies.tasksOnly
-    ? pollDatabase(dependencies, logger, db => db.query("DELETE FROM generation_knowledge_traces WHERE created_at < now() - interval '180 days'"), 86400000)
+    ? pollDatabase(dependencies, logger, async db => {
+        await db.query("DELETE FROM generation_knowledge_traces WHERE created_at < now() - interval '180 days'");
+        await db.query("DELETE FROM knowledge_outcomes WHERE created_at < now() - interval '90 days'");
+      }, 86400000)
     : undefined;
   const stopIngest = !dependencies.tasksOnly
     ? pollDatabase(dependencies, logger, db => processKnowledgeIngest(db, {
         shared: !dependencies.resolveDatabase, identityDb: dependencies.identityDb,
       }), 2000)
     : undefined;
-  return async () => { await Promise.all([stopTasks(),stopVoice?.(),stopSms?.(),stopTraceRetention?.(),stopIngest?.()]); };
+  const stopSources = !dependencies.tasksOnly && (dependencies.feishu?.size || dependencies.cloudAssets?.size)
+    ? pollDatabase(dependencies, logger, db => pollKnowledgeSource(db,dependencies), 15000)
+    : undefined;
+  return async () => { await Promise.all([stopTasks(),stopVoice?.(),stopSms?.(),stopTraceRetention?.(),stopIngest?.(),stopSources?.()]); };
 }

@@ -6,6 +6,7 @@ import { migrate,postgres } from '../src/db.js';
 import { registrationPayload,buildAuthTestApp } from '../test-support/identity-fixture.js';
 import { research } from '../src/knowledge-research.js';
 import { chunkDocument } from '../src/knowledge-chunks.js';
+import { pollKnowledgeSource } from '../src/knowledge-sources.js';
 
 test('chunk boundaries respect headings, Unicode and sheet rows',()=>{
   const a='莓'.repeat(700)+'\n## 下一款\n'+'🍎'.repeat(820);
@@ -23,7 +24,8 @@ test('versioned source changes, scoped rerank and 60 synthetic answer checks',as
   let app;
   t.after(async()=>{await app?.close();await db.close();});
   await migrate(db);
-  app=await buildAuthTestApp({db,serveStudio:'none'});
+  const feishu=new Map(),cloudAssets=new Map();
+  app=await buildAuthTestApp({db,serveStudio:'none',feishu,cloudAssets});
   const payload=await registrationPayload(app,{email:'kb-insights@example.test',password:randomUUID()+'Ab1',
     displayName:'Knowledge editor',type:'enterprise',workspaceName:'Test shop'});
   const owner=(await app.inject({method:'POST',url:'/v1/auth/register',payload})).json();
@@ -54,6 +56,7 @@ test('versioned source changes, scoped rerank and 60 synthetic answer checks',as
   const stats=await api('GET','insights');
   assert.equal(stats.correct,1);
   assert.equal(stats.missing,1);
+  assert.equal(stats.suggestions[0].topic,'退换和退款');
   await sync('0',clip,409);
   assert.equal((await sync('1',clip)).items[0].state,'unchanged');
   await sync('2',{...clip,content:'改动'},409);
@@ -104,4 +107,40 @@ test('versioned source changes, scoped rerank and 60 synthetic answer checks',as
   assert.equal(result.correctAbstention,1);
   assert.equal(result.accuracy,1);
   assert.equal(result.recallAt5,1);
+  const bindings={feishu,cloudAssets};
+  const connector='test-inbox';
+  const configured={id:connector,workspaceId,fingerprint:'fixture'};
+  feishu.set(connector,configured);
+  const feed=await api('POST','sources',{kind:'feishu',name:'联络记录',baseId:base.id},201);
+  const watch=(body,status)=>api('PUT','sources/'+feed.id+'/watch',body,status);
+  const watchOptions={enabled:true,connector,peer:'selected'};
+  await watch(watchOptions);
+  await db.query(`INSERT INTO feishu_messages(workspace_id,connector_id,event_id,binding_hash,chat_id,remote_message_id,content)
+    VALUES ($1,$2,'one','fixture','selected','1','拣货流程更新'),($1,$2,'two','fixture','elsewhere','2','其他会话')`,[workspaceId,connector]);
+  assert.equal(await pollKnowledgeSource(db,bindings),true);
+  const imported=async sourceId=>(await db.query(`SELECT d.content,d.publication,d.source_principals FROM knowledge_source_items i
+    JOIN documents d ON i.document_id=d.id WHERE source_id=$1`,[sourceId])).rows;
+  assert.deepEqual(await imported(feed.id),[{content:'拣货流程更新',publication:'draft',source_principals:['user:'+owner.account.id]}]);
+  await watch({enabled:false});
+  assert.equal(await pollKnowledgeSource(db,bindings),false);
+  await watch(watchOptions);
+  feishu.delete(connector);
+  assert.equal(await pollKnowledgeSource(db,bindings),false);
+  assert.equal((await imported(feed.id)).length,1);
+  await db.query("DELETE FROM feishu_messages WHERE workspace_id=$1 AND event_id='one'",[workspaceId]);
+  feishu.set(connector,configured);
+  await watch(watchOptions);
+  assert.equal(await pollKnowledgeSource(db,bindings),true);
+  assert.deepEqual(await imported(feed.id),[]);
+  await watch({enabled:false});
+  const fileName='sample.txt',file=Buffer.from('仓库上架流程');
+  cloudAssets.set(workspaceId,{fingerprint:'fixture',read:async()=>file});
+  const assetId=randomUUID();
+  await db.query(`INSERT INTO asset_cloud_copies(workspace_id,account_id,asset_id,binding_hash,name,media_type,source,purpose,sha256,size_bytes,state)
+    VALUES ($1,$2,$3,'fixture',$4,'text/plain','test','test',$5,$6,'ready')`,
+    [workspaceId,owner.account.id,assetId,fileName,'a'.repeat(64),file.length]);
+  const drive=await api('POST','sources',{kind:'webdav',name:'自动文件',baseId:base.id},201);
+  await api('PUT','sources/'+drive.id+'/watch',{enabled:true,fileName});
+  assert.equal(await pollKnowledgeSource(db,bindings),true);
+  assert.equal((await imported(drive.id))[0].content,'仓库上架流程');
 });

@@ -42,7 +42,10 @@ export function registerAcceptance(app,db){
   route(app,'DELETE',path+'/:caseId',{...meta,summary:'Remove one test question',params:object({id:uuid,caseId:uuid})},async (request,reply)=>{
     await db.transaction(async tx=>{
       const {id,caseId}=request.params;
-      if(!await row(tx,'DELETE FROM knowledge_acceptance_cases WHERE workspace_id=$1 AND base_id=$2 AND id=$3 RETURNING id',[request.context.workspaceId,id,caseId]))throw notFound('Case');
+      if(!await row(tx,`DELETE FROM knowledge_acceptance_cases a WHERE a.workspace_id=$1 AND a.base_id=$2 AND a.id=$3
+        AND (document_id IS NULL OR NOT EXISTS(SELECT 1 FROM documents d WHERE d.id=a.document_id)
+        OR EXISTS(SELECT 1 FROM documents d WHERE d.id=a.document_id AND d.workspace_id=a.workspace_id
+          AND ${documentVisible('d','$4')})) RETURNING id`,[request.context.workspaceId,id,caseId,request.context.accountId]))throw notFound('Case');
       await auditWorkspaceResource(tx,request,'knowledge-test.deleted',caseId,{baseId:id});
     });
     reply.code(204).send();
