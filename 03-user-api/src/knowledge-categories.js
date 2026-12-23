@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { ApiError, array, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
+import { documentVisible } from './knowledge-access-policy.js';
 
 const root = '/v1/knowledge/bases/:id/categories';
 const options = { tags: ['Knowledge'], params:object({id:uuid}) };
@@ -26,8 +27,11 @@ export function registerKnowledgeCategories(app, db, accessibleBase) {
     const {workspaceId}=request.context;
     const {id}=request.params;
     await accessibleBase(db,request.context,id);
-    return {items:await rows(db,`SELECT id,name FROM knowledge_categories WHERE workspace_id=$1 AND base_id=$2
-      ORDER BY name,id LIMIT $3 OFFSET $4`,[workspaceId,id,...paginate(request.query)])};
+    return {items:await rows(db,`SELECT id,name FROM knowledge_categories k WHERE workspace_id=$1 AND base_id=$2
+      AND (NOT EXISTS (SELECT 1 FROM documents d WHERE d.workspace_id=$1 AND d.base_id=$2 AND d.category=k.name)
+        OR EXISTS (SELECT 1 FROM documents d WHERE d.workspace_id=$1 AND d.base_id=$2 AND d.category=k.name
+          AND ($6 OR (d.publication='published' AND (d.expires_at IS NULL OR d.expires_at>now()))) AND ${documentVisible('d','$5')}))
+      ORDER BY name,id LIMIT $3 OFFSET $4`,[workspaceId,id,...paginate(request.query),request.context.accountId,request.context.role!=='member'])};
   });
 
   route(app,'POST',root,{...options,manager:true,summary:'Create or look up a named category in a knowledge base',
@@ -55,6 +59,8 @@ export function registerKnowledgeCategories(app, db, accessibleBase) {
         const current=await row(tx,'SELECT id,name FROM knowledge_categories WHERE workspace_id=$1 AND base_id=$2 AND id=$3',key);
         if (!current) throw notFound('Category');
         const categoryKey=[workspaceId,id,current.name];
+        if (await row(tx,`SELECT 1 FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND category=$3
+          AND NOT ${documentVisible('d','$4')} LIMIT 1`,[...categoryKey,request.context.accountId])) throw notFound('Category');
         if (!patch) {
           if (await row(tx,'SELECT id FROM documents WHERE workspace_id=$1 AND base_id=$2 AND category=$3 LIMIT 1',categoryKey)) {
             throw conflict('Move the category documents before deleting this category');

@@ -6,7 +6,7 @@ const REVIEW_COLS = [
   'id', 'workspace_id AS "workspaceId"', 'shop_id AS "shopId"', 'platform', 'review_id AS "reviewId"',
   'order_sn AS "orderSn"', 'goods_id AS "goodsId"', 'goods_name AS "goodsName"', 'score', 'content', 'images',
   'reply_text AS "replyText"', 'reply_status AS "replyStatus"', 'is_reported AS "isReported"',
-  'report_type AS "reportType"', 'report_reason AS "reportReason"', 'ai_draft AS "aiDraft"',
+  'report_type AS "reportType"', 'report_reason AS "reportReason"', 'ai_draft AS "aiDraft"', 'knowledge_sources AS "knowledgeSources"',
   'ai_report_analysis AS "aiReportAnalysis"', 'review_time AS "reviewTime"',
   'created_at AS "createdAt"', 'updated_at AS "updatedAt"',
 ].join(', ');
@@ -74,11 +74,11 @@ export async function getOpsReview(db, workspaceId, id) {
   return item;
 }
 
-export async function saveOpsReviewDraft(db, workspaceId, id, aiDraft) {
+export async function saveOpsReviewDraft(db, workspaceId, id, aiDraft, sources=[]) {
   const item = await row(
     db,
-    `UPDATE ops_reviews SET ai_draft = $3, updated_at = now() WHERE workspace_id = $1 AND id = $2 RETURNING ${REVIEW_COLS}`,
-    [workspaceId, id, String(aiDraft ?? '').slice(0, 1000)],
+    `UPDATE ops_reviews SET ai_draft = $3, knowledge_sources=$4::jsonb, updated_at = now() WHERE workspace_id = $1 AND id = $2 RETURNING ${REVIEW_COLS}`,
+    [workspaceId, id, String(aiDraft ?? '').slice(0, 1000),JSON.stringify(sources)],
   );
   if (!item) throw notFound('Ops review');
   return item;

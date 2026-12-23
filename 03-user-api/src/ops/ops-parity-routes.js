@@ -14,6 +14,7 @@ import {
 import { PddSaturnApi } from './ops-pdd-review.js';
 import { generateOpsReviewReply } from './ops-review-ai.js';
 import { getOpsInvite, getOpsReview, markOpsInviteStatus, saveOpsReviewDraft } from './ops-store.js';
+import { grounded, knowledgeFields } from './ops-knowledge.js';
 import { PddHttpClient } from '../cs/pdd-http.js';
 import { submitDouyinReviewReply } from './ops-douyin-review.js';
 import { audit } from '../merchant-audit.js';
@@ -110,16 +111,18 @@ export function registerOpsParityRoutes(app, db, {
   });
 
   route(app, 'POST', '/v1/ops/reviews/batch-draft', {
-    ...common, body: object({ ids: array(uuid, 30) }),
+    ...common, body: object({ ids: array(uuid, 30), knowledgeBaseIds:knowledgeFields.knowledgeBaseIds },['ids']),
   }, async req => {
     const results = [];
     for (const id of req.body.ids) {
       try {
         const review = await getOpsReview(db, req.context.workspaceId, id);
         const shop = await getCsShop(db, req.context.workspaceId, review.shopId);
-        const res = await generateOpsReviewReply(providers, { workspaceId: req.context.workspaceId, modelId: shop.settings?.modelId, review, shopName: shop.shopName });
-        await saveOpsReviewDraft(db, req.context.workspaceId, id, res.text);
-        results.push({ id, ok: true, text: res.text });
+        const res = await grounded(db,req,evidence=>generateOpsReviewReply(providers, {
+          workspaceId:req.context.workspaceId,modelId:shop.settings?.modelId,review,shopName:shop.shopName,evidence,
+        }),review);
+        await saveOpsReviewDraft(db, req.context.workspaceId, id, res.text,res.sources);
+        results.push({id,ok:true,text:res.text,sources:res.sources});
       } catch (err) { results.push({ id, ok: false, message: err instanceof Error ? err.message : '失败' }); }
     }
     return { results };

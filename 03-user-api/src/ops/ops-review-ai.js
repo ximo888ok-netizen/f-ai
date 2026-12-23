@@ -1,4 +1,5 @@
 import { invokeCsChat, sanitizeModelReply } from '../cs/cs-llm-bridge.js';
+import { knowledgeMessages } from './ops-knowledge.js';
 import { isPlaceholderReview } from './ops-pdd-review.js';
 
 export function cleanReviewReply(raw) {
@@ -10,7 +11,7 @@ export function cleanReviewReply(raw) {
   return s.split(/\n+/).map(line => line.trim()).filter(Boolean).join('').slice(0, 400);
 }
 
-export async function generateOpsReviewReply(providers, { workspaceId, modelId, review, shopName = '' }) {
+export async function generateOpsReviewReply(providers, { workspaceId, modelId, review, shopName = '', evidence }) {
   const placeholder = isPlaceholderReview(review.content);
   const lowScore = Number(review.score ?? 5) <= 3;
   const system = lowScore
@@ -25,7 +26,7 @@ export async function generateOpsReviewReply(providers, { workspaceId, modelId, 
 
   const resp = await invokeCsChat(providers, {
     workspaceId, modelId,
-    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    messages: knowledgeMessages(system,user,evidence),
   });
   const text = cleanReviewReply(resp.text);
   if (!text) throw new Error('AI 未返回可用评价回复文案');

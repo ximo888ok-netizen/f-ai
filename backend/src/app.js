@@ -1,5 +1,9 @@
 import { registerIndustryPacks } from './industry-packs.js';
 import { registerKnowledgeProfiles } from './knowledge-profiles.js';
+import { registerKnowledgeAccess } from './knowledge-access.js';
+import { registerKnowledgeIngest } from './knowledge-ingest.js';
+import { registerKnowledgeResearch } from './knowledge-research.js';
+import { registerKnowledgeSources } from './knowledge-sources.js';
 import { registerGeneration } from './generation.js';
 import metadata from '../package.json' with { type: 'json' };
 import { catalog } from './catalog.js';
@@ -228,6 +232,7 @@ export async function buildApp({
   const trialEnabled = desktopTrial && loopbackOnly && Boolean(stateDir);
   registerAuth(app, db, authVerification, trialEnabled, platformOperatorIds);
   registerWorkspace(app, workspaceDb);
+  registerKnowledgeAccess(app, workspaceDb, db);
   registerIndustryPacks(app, workspaceDb);
   registerWallet(app, workspaceDb, trialEnabled ? desktopTrialAccountId : null);
   await registerCloudBeta(app, { db, workspaceDb, providers, platformOperatorIds, stateDir });
@@ -275,6 +280,9 @@ export async function buildApp({
   if (isUserApi) {
     registerHarnessPlugins(app, loopbackOnly && stateDir ? harnessPlugins : null);
     registerKnowledgeProfiles(app, workspaceDb);
+    registerKnowledgeIngest(app, workspaceDb);
+    registerKnowledgeResearch(app, workspaceDb, providers, db);
+    registerKnowledgeSources(app, workspaceDb, {feishu,cloudAssets});
     registerGeneration(app, workspaceDb);
     registerStudioProducts(app, workspaceDb);
     registerStudioPsd(app, workspaceDb, videoDelivery);

@@ -4,7 +4,7 @@ import sax from 'sax';
 const maxXml=4*1024*1024;
 const maxEntries=1800;
 
-function zipDirectory(data) {
+function zipDirectory(data,xmlBudget=maxXml) {
   let footer=-1;
   for (let index=data.length-22;index>=Math.max(0,data.length-65557);index--) {
     if (data.readUInt32LE(index)===0x06054b50 && index+22+data.readUInt16LE(index+20)===data.length) {
@@ -31,7 +31,7 @@ function zipDirectory(data) {
     cursor=next;
   }
   if(cursor!==footer)throw new Error('invalid archive directory length');
-  let remaining=maxXml;
+  let remaining=xmlBudget;
   return {names:[...files.keys()],get(name){
     const file=files.get(name);
     if(!file)return null;
@@ -58,12 +58,25 @@ function xml(source,{enter=()=>{},leave=()=>{},text=()=>{}}) {
   parser.write(source).close();
 }
 
-function wordText(source) {
+function wordText(source,onParagraph) {
   const segments=[];
-  let capture=false;
+  let capture=false,start=0,paragraph=0,level=0;
   xml(source,{
-    enter(name){if(name==='t')capture=true;else if(name==='tab')segments.push('\t');else if(name==='br')segments.push('\n');},
-    leave(name){if(name==='t')capture=false;else if(name==='p')segments.push('\n');},
+    enter(name,attrs){
+      if(name==='t')capture=true;
+      else if(name==='pStyle')level=Number(/^(?:heading|标题)\s*([1-9])$/iu.exec(attrs['w:val']??'')?.[1]??0);
+      else if(name==='tab')segments.push('\t');
+      else if(name==='br')segments.push('\n');
+    },
+    leave(name){
+      if(name==='t')capture=false;
+      else if(name==='p'){
+        if(onParagraph)onParagraph(segments.slice(start).join(''),++paragraph,level);
+        segments.push('\n');
+        start=segments.length;
+        level=0;
+      }
+    },
     text(chunk){if(capture)segments.push(chunk);},
   });
   return {text:segments.join(''),truncated:false};
@@ -97,28 +110,46 @@ function workbookNames(archive) {
   return sheets;
 }
 
-function sheetText(source,strings) {
+function sheetText(source,strings,onRow) {
   const lines=[];
-  let value='',kind='',capture=false,cells=[],size=0;
+  let value='',kind='',capture=false,cells=[],size=0,rowNumber=0,previousRow=0,formula=false,explicitRow=false;
   xml(source,{
     enter(name,attrs){
-      if(name==='row') cells=[];
+      if(name==='row'){
+        cells=[];
+        previousRow=rowNumber;
+        explicitRow=attrs.r!==undefined;
+        rowNumber=Number(attrs.r??rowNumber+1);
+        if(onRow && (!Number.isSafeInteger(rowNumber)||rowNumber<=previousRow||rowNumber>1048576))throw new Error('invalid row');
+      }
       if(name==='c'){
-        const column=/^([A-Z]{1,3})[1-9]\d*$/.exec(attrs.r ?? '')?.[1];
+        const coordinate=/^([A-Z]{1,3})([1-9]\d*)$/.exec(attrs.r ?? '');
+        const column=coordinate?.[1];
         if(column){
+          if(onRow){
+            const actual=Number(coordinate[2]);
+            if(actual<=previousRow||actual>1048576||((explicitRow||cells.length)&&actual!==rowNumber))throw new Error('invalid row coordinate');
+            rowNumber=actual;
+          }
           let position=0;
           for(const letter of column)position=position*26+letter.charCodeAt(0)-64;
           if(position>16384 || position<=cells.length)throw new Error('invalid cell position');
           cells.length=position-1;
         }
-        kind=attrs.t ?? '';value='';
+        kind=attrs.t ?? '';value='';formula=false;
       }
+      if(name==='f')formula=true;
       if(name==='v' || (name==='t' && kind==='inlineStr'))capture=true;
     },
     leave(name){
       if(name==='v' || name==='t')capture=false;
-      if(name==='c')cells.push(kind==='s'?strings[Number(value)] ?? '':value);
-      if(name==='row' && size<64000 && cells.some(Boolean)){
+      if(name==='c'){
+        // Do not treat a potentially stale formula cache as an authoritative price.
+        cells.push(formula && onRow ? '[公式]' : kind==='s'?strings[Number(value)] ?? '':value);
+      }
+      if(name==='row' && onRow && cells.some(Boolean)){
+        onRow(cells,rowNumber);
+      }else if(name==='row' && size<64000 && cells.some(Boolean)){
         const line=cells.join('\t');
         size+=line.length+1;
         if(size<=64000)lines.push(line);
@@ -130,12 +161,14 @@ function sheetText(source,strings) {
   return lines.join('\n');
 }
 
-export function readOffice(data,extension) {
-  const archive=zipDirectory(data);
+export function readOffice(data,extension,{onRow,onParagraph}={}) {
+  // Background imports run in a bounded worker and receive complete rows/paragraphs.
+  // The interactive attachment reader retains its original, lower XML budget.
+  const archive=zipDirectory(data,onRow||onParagraph?20*1024*1024:maxXml);
   if(extension==='docx'){
     const document=archive.get('word/document.xml');
     if(!document)throw new Error('missing Word document');
-    return wordText(document);
+    return wordText(document,onParagraph);
   }
   const titles=workbookNames(archive);
   let sheets=[...titles.keys()];
@@ -143,10 +176,11 @@ export function readOffice(data,extension) {
     .sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
   if(!sheets.length)throw new Error('missing worksheets');
   const strings=sharedStrings(archive.get('xl/sharedStrings.xml'));
-  const selected=sheets.slice(0,12);
+  const selected=sheets.slice(0,onRow?40:12);
   return {text:selected.map((sheet,index)=>{
     const contents=archive.get(sheet);
     if(!contents)throw new Error('missing worksheet');
-    return '工作表 '+(titles.get(sheet) ?? (index+1))+'\n'+sheetText(contents,strings);
+    const label=titles.get(sheet)??String(index+1);
+    return '工作表 '+label+'\n'+sheetText(contents,strings,onRow?(cells,row)=>onRow(label,cells,row):undefined);
   }).join('\n\n'),truncated:selected.length<sheets.length};
 }

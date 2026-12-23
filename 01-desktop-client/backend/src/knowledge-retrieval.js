@@ -1,4 +1,5 @@
 import {queryVector,engine,configured,supportsVectors,vectorLive} from './knowledge-vector.js';
+import { documentVisible } from './knowledge-access-policy.js';
 import { rows } from './db.js';
 import { searchTerms } from './customer-answer.js';
 
@@ -61,7 +62,7 @@ export async function meter(db,w,miss,conflict) {
 }
 
 // Scope and authorization are applied in SQL before ranking, including on fallback.
-export async function retrieve(db,context,{query,mode='search',baseIds=null,category=null,subjectId=null,limit=3,offset=0,lexicalOnly=false}) {
+export async function retrieve(db,context,{query,mode='search',baseIds=null,category=null,subjectId=null,limit=3,offset=0,lexicalOnly=false,shopId=null,goodsId='',skuId='',documentIds=null,externalOnly=false}) {
   if(!query?.trim()||!limit)return {items:[],conflict:false,method:'keyword'};
   const service=mode==='customer',creation=mode==='creation';
   // A complete alphanumeric product reference can be the only meaningful word in
@@ -87,16 +88,24 @@ export async function retrieve(db,context,{query,mode='search',baseIds=null,cate
     WHERE p.workspace_id=$1 AND p.engine=$12 GROUP BY p.document_id,p.ordinal
   )`:'';
   if(vector)args.push(JSON.stringify(vector),engine);
+  let scope = '';
+  if (service || creation) {
+    const sid = args.push(shopId), gid = args.push(goodsId), sku = args.push(skuId);
+    scope = `AND (d.bridge_shop_id IS NULL OR (d.bridge_shop_id=$${sid} AND
+      (d.bridge_goods_id='' OR (d.bridge_goods_id=$${gid} AND d.bridge_sku_id=$${sku}))))`;
+  }
+  if(documentIds)scope += ` AND d.id=ANY($${args.push(documentIds)}::uuid[])`;
   const result=await rows(db,`WITH permitted AS MATERIALIZED (
     SELECT d.id,d.base_id,b.name AS "baseName",d.name,d.category,d.customer_scope,d.revision,d.updated_at,${title} AS title_score
     FROM documents d JOIN knowledge_bases b ON b.workspace_id=d.workspace_id AND b.id=d.base_id
     WHERE d.workspace_id=$1 AND ($4::uuid[] IS NULL OR d.base_id=ANY($4))
       AND ($8::text IS NULL OR d.category=$8) AND ${bounds} AND ${currentDocument}
+      AND ${documentVisible('d','$2',service || creation || externalOnly)} ${scope}
       AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id=d.workspace_id AND m.account_id=$2 AND m.state='active' AND
          (($3 AND m.role<>'member') OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=d.workspace_id AND g.base_id=d.base_id AND g.account_id=m.account_id)))
   ) ${semantic}, candidates AS MATERIALIZED (
     SELECT k.base_id AS "baseId",k."baseName",k.id AS "documentId",k.name,k.category,k.customer_scope AS "customerScope",k.revision,
-      c.ordinal,c.content AS snippet,k.updated_at,k.title_score,
+      c.ordinal,c.content AS snippet,c.source - 'cells' - 'imageHash' AS source,k.updated_at,k.title_score,
       ${vector?'coalesce(n.similarity,0)':'0::real'} AS similarity,
       (CASE WHEN strpos(lower(c.content),lower($5))>0 THEN 12 ELSE 0 END)+
       (SELECT count(*)::int FROM unnest($6::text[]) t WHERE strpos(lower(c.content),t)>0) AS body_score

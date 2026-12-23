@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { currentOpsSources } from './ops-knowledge.js';
 import { row, rows } from '../db.js';
 import { ApiError, choice, integer, invalid, object, route, text, uuid } from '../http.js';
 import { audit } from '../merchant-audit.js';
@@ -87,6 +88,9 @@ export async function deliverOnce({db,req,shop,target,kind,dailyLimit,send,commi
 export async function deliverReview({db,req,shop,review,kind,send,content}) {
   if (kind==='reply' && !['pdd','douyin'].includes(shop.platform)) throw invalid('暂不支持该平台提交回评。');
   if (kind==='reply' && !content?.trim()) throw invalid('回复内容不能为空。');
+  if(kind==='reply' && review.aiDraft && review.aiDraft.trim()===content.trim() &&
+     !await currentOpsSources(db,req.context,review.knowledgeSources))
+    throw new ApiError(409,'OPS_KNOWLEDGE_CHANGED','原回复依据已失效，请重新生成。');
   return deliverOnce({db,req,shop,target:review,kind,send,commit:tx=>kind==='reply'
     ? markOpsReviewReplied(tx,req.context.workspaceId,review.id,content.trim())
     : markOpsReviewReported(tx,req.context.workspaceId,review.id,req.body)});

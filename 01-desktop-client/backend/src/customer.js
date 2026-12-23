@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { retrieve, meter, currentDocument, rankedSentences, termsFor } from './knowledge-retrieval.js';
 import { requireServiceShop } from './desk-shops.js';
 import { unsafeAnswer } from './cs/cs-answer-policy.js';
+import { documentVisible } from './knowledge-access-policy.js';
 import { row, rows } from './db.js';
 import { ApiError, array, choice, invalid, notFound, object, page, paginate, route, text, uuid } from './http.js';
 
@@ -46,6 +47,7 @@ async function message(db,workspaceId,conversationId,sender,content,{sources=[],
 }
 
 const sourceScope=`${currentDocument} AND d.workspace_id=$1 AND d.base_id=ANY($3::uuid[]) AND b.purpose IN ('customer','general')
+  AND ${documentVisible('d','$2',true)}
   AND (d.customer_scope='{"general":true}'::jsonb OR d.customer_scope->>'productId'=$4::text)
   AND EXISTS (SELECT 1 FROM memberships m WHERE m.workspace_id=d.workspace_id AND m.account_id=$2 AND m.state='active'
     AND (m.role<>'member' OR EXISTS (SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=d.workspace_id AND g.base_id=d.base_id AND g.account_id=m.account_id)))`;

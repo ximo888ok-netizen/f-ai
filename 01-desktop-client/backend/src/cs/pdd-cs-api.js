@@ -265,7 +265,7 @@ export class PddOrderAndProductApi {
       goodsId: Number(g.goodsId ?? 0),
       goodsName: String(g.goodsName ?? ''),
       price: g.minOnSaleGroupPrice ? centToYuan(g.minOnSaleGroupPrice) : null,
-      quantity: Number(g.quantity ?? 0),
+      quantity: g.quantity==null ? null : Number(g.quantity),
     }));
     return { success: true, products, total: Number(body.result?.total ?? products.length) };
   }

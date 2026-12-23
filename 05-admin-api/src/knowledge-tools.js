@@ -6,6 +6,7 @@ import { row, rows } from './db.js';
 import { ApiError, invalid, object, route, text, uuid, page, paginate, integer, notFound } from './http.js';
 import { checkAgentFile, checkAgentText } from './agent-file-policy.js';
 import { currentDocument } from './knowledge-retrieval.js';
+import { documentVisible } from './knowledge-access-policy.js';
 
 let busy=false;
 export async function recognize(bytes){
@@ -40,6 +41,7 @@ export function registerKnowledgeTools(app,db) {
       (count(d.id) FILTER(WHERE $3 AND d.publication='pending'))::int AS pending,
       (count(d.id) FILTER(WHERE $3 AND d.expires_at<=now()))::int AS expired
       FROM knowledge_bases b LEFT JOIN documents d ON d.base_id=b.id AND d.workspace_id=b.workspace_id
+        AND ${documentVisible('d','$2')}
       WHERE b.workspace_id=$1 AND ($3 OR EXISTS(SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=b.workspace_id AND g.base_id=b.id AND g.account_id=$2))`,
       [workspaceId,accountId,role!=='member']);
     if(role!=='member')counts.week=await row(db,'SELECT coalesce(sum(queries),0)::int AS queries,coalesce(sum(misses),0)::int AS misses,coalesce(sum(conflicts),0)::int AS conflicts FROM knowledge_statistics WHERE workspace_id=$1 AND day>=CURRENT_DATE-6',[workspaceId]);
@@ -50,7 +52,8 @@ export function registerKnowledgeTools(app,db) {
       JOIN document_chunks c ON c.document_id=d.id
       LEFT JOIN knowledge_passages v ON v.document_id=c.document_id AND v.ordinal=c.ordinal AND v.workspace_id=d.workspace_id
         AND v.part=0 AND v.engine=$4 AND v.revision=d.revision
-      WHERE d.workspace_id=$1 AND ${currentDocument} AND ($3 OR EXISTS(SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=b.workspace_id AND g.base_id=b.id AND g.account_id=$2))`,
+      WHERE d.workspace_id=$1 AND ${currentDocument} AND ${documentVisible('d','$2')}
+        AND ($3 OR EXISTS(SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=b.workspace_id AND g.base_id=b.id AND g.account_id=$2))`,
       [workspaceId,accountId,role!=='member',engine]);
     return {...counts,indexed:report.indexed,chunks:report.total};
   });
@@ -59,10 +62,12 @@ export function registerKnowledgeTools(app,db) {
   },async request=>{
     const {id,documentId}=request.params;
     const keys=[request.context.workspaceId,id,documentId];
-    if(!await row(db,'SELECT id FROM documents WHERE workspace_id=$1 AND base_id=$2 AND id=$3',keys))throw notFound('Document');
+    if(!await row(db,`SELECT id FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3
+      AND ${documentVisible('d','$4')}`,[...keys,request.context.accountId]))throw notFound('Document');
     const items=await rows(db,`SELECT revision,snapshot->>'name' AS name,snapshot->>'updated_at' AS "updatedAt",snapshot->>'publication' AS publication,
       CASE WHEN $3::integer IS NOT NULL THEN snapshot->>'content' END AS content FROM knowledge_versions WHERE workspace_id=$1 AND document_id=$2 AND ($3 IS NULL OR revision=$3)
-      ORDER BY revision DESC LIMIT $4 OFFSET $5`,[keys[0],documentId,request.query.revision??null,...paginate(request.query)]);
+        AND EXISTS(SELECT 1 FROM documents d WHERE d.workspace_id=$1 AND d.id=$2 AND ${documentVisible('d','$6')})
+      ORDER BY revision DESC LIMIT $4 OFFSET $5`,[keys[0],documentId,request.query.revision??null,...paginate(request.query),request.context.accountId]);
     return {items};
   });
   route(app,'POST','/v1/knowledge/recognize',{tags,manager:true,accountRateLimit:6,summary:'Preview OCR on an image, without saving the source',body:object({name:text(255),dataBase64:text(960000)})},async request=>{

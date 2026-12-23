@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
 import { ApiError, choice, invalid, notFound, object, route, text, uuid } from './http.js';
+import { documentVisible } from './knowledge-access-policy.js';
 import { retrieve } from './knowledge-retrieval.js';
 import { auditWorkspaceResource } from './merchant-audit.js';
 import { lockKnowledgeBase } from './knowledge-categories.js';
@@ -12,7 +13,9 @@ async function cases(db,request){
   const args=[request.context.workspaceId,request.params.id];
   if(!await row(db,'SELECT 1 FROM knowledge_bases WHERE workspace_id=$1 AND id=$2',args))throw notFound('Knowledge base');
   return rows(db,`SELECT id,question,expectation,document_id AS "documentId",product_id AS "productId"
-    FROM knowledge_acceptance_cases WHERE workspace_id=$1 AND base_id=$2 ORDER BY created_at,id LIMIT 30`,args);
+    FROM knowledge_acceptance_cases a WHERE workspace_id=$1 AND base_id=$2
+    AND (document_id IS NULL OR EXISTS (SELECT 1 FROM documents d WHERE d.id=a.document_id AND d.workspace_id=a.workspace_id
+      AND ${documentVisible('d','$3')})) ORDER BY created_at,id LIMIT 200`,[...args,request.context.accountId]);
 }
 export function registerAcceptance(app,db){
   route(app,'GET',path,{...meta,summary:'Read administrator curated retrieval checks'},async request=>({items:await cases(db,request)}));
@@ -26,9 +29,9 @@ export function registerAcceptance(app,db){
     const id=randomUUID(),base=request.params.id;
     await db.transaction(async tx=>{
       await lockKnowledgeBase(tx,workspaceId,base);
-      if(documentId&&!await row(tx,'SELECT 1 FROM documents WHERE workspace_id=$1 AND base_id=$2 AND id=$3',[workspaceId,base,documentId]))throw notFound('Document');
+      if(documentId&&!await row(tx,`SELECT 1 FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3 AND ${documentVisible('d','$4')}`,[workspaceId,base,documentId,accountId]))throw notFound('Document');
       if(productId&&!await row(tx,'SELECT 1 FROM studio_products WHERE workspace_id=$1 AND id=$2',[workspaceId,productId]))throw notFound('Product');
-      if((await row(tx,'SELECT count(*)::int AS n FROM knowledge_acceptance_cases WHERE workspace_id=$1 AND base_id=$2',[workspaceId,base])).n>=30)throw invalid('每库最多 30 个验收问题。');
+      if((await row(tx,'SELECT count(*)::int AS n FROM knowledge_acceptance_cases WHERE workspace_id=$1 AND base_id=$2',[workspaceId,base])).n>=200)throw invalid('每库最多 200 个验收问题。');
       const result=await row(tx,`INSERT INTO knowledge_acceptance_cases(id,workspace_id,base_id,question,expectation,document_id,product_id,created_by)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,[id,workspaceId,base,question,expectation,documentId??null,productId??null,accountId]);
       if(!result)throw new ApiError(409,'DUPLICATE_CASE','已保存该商品下的同一问题。');

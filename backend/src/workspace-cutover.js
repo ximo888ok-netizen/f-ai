@@ -12,6 +12,8 @@ const segments = [
   ['projects'], ['project_members'],
   ['knowledge_bases'], ['workspace_knowledge_bookmarks'], ['knowledge_grants'], ['knowledge_categories'], ['documents'], ['knowledge_versions'], ['knowledge_statistics'], ['document_chunks',related('document_id','documents')],
   ['knowledge_passages'],['knowledge_acceptance_cases'],['kb_profiles'], ['generation_knowledge_traces'],
+  ['knowledge_identities'], ['knowledge_submissions'], ['knowledge_ingest_jobs'], ['knowledge_ingest_parts'],
+  ['knowledge_sources'], ['knowledge_source_items'], ['knowledge_outcomes'],
   ['assets'], ['plugin_settings'], ['tasks'], ['task_events',related('task_id','tasks')], ['task_text_chunks',related('task_id','tasks')],
   ['notifications'], ['account_settings'], ['memory_items'], ['memory_changes',related('item_id','memory_items')], ['wechat_messages'], ['shop_previews'],
   ['agent_memory_requests'], ['agent_conversations'], ['agent_messages',related('conversation_id','agent_conversations')],

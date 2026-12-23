@@ -1,7 +1,8 @@
 import { deliverReview, registerDeliveries } from './ops-delivery.js';
 import { approvedRoute } from './ops-approvals.js';
 import { ApiError, array, bool, choice, integer, object, route, text, uuid } from '../http.js';
-import { createCsKnowledge } from '../cs/cs-ops-store.js';
+import { destinationFields, intake } from '../knowledge-bridge.js';
+import { currentOpsSources, grounded, knowledgeFields, listingFields, safeReview } from './ops-knowledge.js';
 import { CS_PLATFORMS, getCsShop, readCsShopCredentials } from '../cs/cs-shop-store.js';
 import { PddHttpClient } from '../cs/pdd-http.js';
 import { fetchDouyinReviews, submitDouyinReviewReply } from './ops-douyin-review.js';
@@ -43,7 +44,11 @@ export function registerOpsRoutes(app, db, {
   route(app, 'GET', '/v1/ops/reviews', {
     ...common,
     querystring: object({ shopId: uuid, platform: choice(...CS_PLATFORMS), minScore: integer(1, 5), maxScore: integer(1, 5), unrepliedOnly: bool, repliedOnly: bool, limit: integer(1, 300) }, []),
-  }, async req => ({ items: await listOpsReviews(db, req.context.workspaceId, req.query) }));
+  }, async req => {
+    const items=await listOpsReviews(db,req.context.workspaceId,req.query);
+    for (const [i,value] of items.entries()) items[i]=await safeReview(db,req.context,value);
+    return {items};
+  });
 
   route(app, 'POST', '/v1/ops/reviews/sync', {
     ...common,
@@ -64,26 +69,29 @@ export function registerOpsRoutes(app, db, {
   });
 
   route(app, 'POST', '/v1/ops/reviews/:id/draft-reply', {
-    ...common, params: object({ id: uuid }), body: object({ modelId: text(120, 0) }, []),
+    ...common, params: object({ id: uuid }), body: object({ ...knowledgeFields,modelId: text(120, 0) }, []),
   }, async req => {
     const review = await getOpsReview(db, req.context.workspaceId, req.params.id);
     const shop = await getCsShop(db, req.context.workspaceId, review.shopId);
-    const res = await generateOpsReviewReply(providers, {
+    const res = await grounded(db,req,evidence=>generateOpsReviewReply(providers, {evidence,
       workspaceId: req.context.workspaceId, modelId: req.body?.modelId || shop.settings?.modelId, review, shopName: shop.shopName,
-    });
-    const saved = await saveOpsReviewDraft(db, req.context.workspaceId, review.id, res.text);
-    return { text: res.text, model: res.model, review: saved };
+    }),review);
+    const saved = await saveOpsReviewDraft(db, req.context.workspaceId, review.id, res.text,res.sources);
+    return { ...res, review: saved };
   });
 
   route(app, 'POST', '/v1/ops/reviews/:id/reply', {
     ...common, params: object({ id: uuid }), body: object({ content: text(500, 1) }),
   }, async req => {
     const review = await getOpsReview(db, req.context.workspaceId, req.params.id);
+    if(review.aiDraft && review.aiDraft.trim()===req.body.content.trim() &&
+       !await currentOpsSources(db,req.context,review.knowledgeSources))
+      throw new ApiError(409,'OPS_KNOWLEDGE_CHANGED','原回复依据已失效，请重新生成。');
     const { shop, creds } = await requireCreds(req.context.workspaceId, review.shopId);
     const updated=await deliverReview({db,req,shop,review,kind:'reply',content:req.body.content,
       send:()=>shop.platform==='pdd' ? saturnFor(shop,creds).submitReviewReply({reviewId:review.reviewId,content:req.body.content,goodsId:review.goodsId})
         : (douyinReviewApi ?? {submit:submitDouyinReviewReply}).submit(creds.cookieHeader,{commentIds:[review.reviewId],reply:req.body.content,fetchImpl})});
-    return { ok: true, review: updated };
+    return { ok: true, review: await safeReview(db,req.context,updated) };
   });
 
   route(app, 'POST', '/v1/ops/reviews/:id/analyze-report', {
@@ -95,7 +103,7 @@ export function registerOpsRoutes(app, db, {
       workspaceId: req.context.workspaceId, modelId: req.body?.modelId || shop.settings?.modelId, review,
     });
     const updated = await saveOpsReviewReportAnalysis(db, req.context.workspaceId, review.id, analysis);
-    return { analysis, review: updated };
+    return { analysis, review: await safeReview(db,req.context,updated) };
   });
 
   approvedRoute(app, db, 'POST', '/v1/ops/reviews/:id/report', {
@@ -105,7 +113,7 @@ export function registerOpsRoutes(app, db, {
     const { shop, creds } = await requireCreds(req.context.workspaceId, review.shopId, 'pdd');
     const updated=await deliverReview({db,req,shop,review,kind:'report',send:()=>saturnFor(shop,creds).reportReview({
       reviewId:review.reviewId, reportType:req.body.reportType, describes:req.body.describes })});
-    return { ok: true, review: updated };
+    return { ok: true, review: await safeReview(db,req.context,updated) };
   });
 
   // ── 2. PDD Promotion Ads Monitor & Controls ──
@@ -230,39 +238,51 @@ export function registerOpsRoutes(app, db, {
 
   // ── 4. AI Listing Optimizer + Sync to CS Knowledge ──
   route(app, 'POST', '/v1/ops/listing/optimize-title', {
-    ...common, body: object({ shopId: uuid, productName: text(120, 1), currentTitle: text(200, 0), sellingPoints: text(2000, 0), category: text(120, 0), modelId: text(120, 0) }, ['productName']),
+    ...common, body: object({ ...listingFields, currentTitle: text(200, 0), sellingPoints: text(2000, 0), category: text(120, 0), modelId: text(120, 0) }, ['productName']),
   }, async req => {
-    const res = await optimizeTitleWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body });
+    const res = await grounded(db,req,evidence=>optimizeTitleWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body,evidence }));
     await recordOpsHistory(db, req.context.workspaceId, { shopId: req.body.shopId ?? null, kind: 'title', inputData: { productName: req.body.productName, currentTitle: req.body.currentTitle }, outputData: res });
     return res;
   });
 
   route(app, 'POST', '/v1/ops/listing/optimize-skus', {
-    ...common, body: object({ shopId: uuid, productName: text(120, 1), basePrice: { type: 'number', minimum: 1.5, maximum: 500000 }, splitCount: integer(1, 20), sellingPoints: text(2000, 0), modelId: text(120, 0) }, ['productName']),
+    ...common, body: object({ ...listingFields, basePrice: { type: 'number', minimum: 1.5, maximum: 500000 }, splitCount: integer(1, 20), sellingPoints: text(2000, 0), modelId: text(120, 0) }, ['productName']),
   }, async req => {
-    const res = await optimizeSkusWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body });
+    const res = await grounded(db,req,evidence=>optimizeSkusWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body,evidence }));
     await recordOpsHistory(db, req.context.workspaceId, { shopId: req.body.shopId ?? null, kind: 'sku', inputData: { productName: req.body.productName }, outputData: res });
     return res;
   });
 
   route(app, 'POST', '/v1/ops/listing/selling-points', {
-    ...common, body: object({ shopId: uuid, productName: text(120, 1), materialSpecs: text(3000, 0), usageSteps: text(2000, 0), scenarios: text(2000, 0), modelId: text(120, 0) }, ['productName']),
+    ...common, body: object({ ...listingFields, materialSpecs: text(3000, 0), usageSteps: text(2000, 0), scenarios: text(2000, 0), modelId: text(120, 0) }, ['productName']),
   }, async req => {
-    const res = await extractSellingPointsWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body });
+    const res = await grounded(db,req,evidence=>extractSellingPointsWithAi(providers, { workspaceId: req.context.workspaceId, ...req.body,evidence }));
     await recordOpsHistory(db, req.context.workspaceId, { shopId: req.body.shopId ?? null, kind: 'selling-points', inputData: { productName: req.body.productName }, outputData: res });
     return res;
   });
 
   route(app, 'POST', '/v1/ops/listing/sync-kb', {
-    ...common, body: object({ shopId: uuid, platform: choice(...CS_PLATFORMS), goodsId: text(64, 0), title: text(200, 1), content: text(8000, 1) }, ['platform', 'title', 'content']),
+    ...common, body: object({ ...destinationFields, platform: choice(...CS_PLATFORMS), title: text(200, 1), content: text(8000, 1) }, ['platform', 'title', 'content']),
   }, async (req, reply) => {
-    const entry = await createCsKnowledge(db, req.context.workspaceId, { ...req.body, kind: 'product' });
-    await recordOpsHistory(db, req.context.workspaceId, { shopId: req.body.shopId ?? null, platform: req.body.platform, kind: 'sync-kb', outputData: { knowledgeId: entry.id }, syncedToKb: true });
+    const result=await db.transaction(async tx=>{
+      const saved=await intake(tx,req,'listing',req.body);
+      await recordOpsHistory(tx,req.context.workspaceId,{shopId:req.body.shopId??null,
+        platform:req.body.platform,kind:'sync-kb',syncedToKb:saved.active,
+        outputData:{knowledgeId:saved.entry.id,documentId:saved.documentId,status:saved.status}});
+      return saved;
+    });
     reply.code(201);
-    return { entry };
+    return result;
   });
 
   route(app, 'GET', '/v1/ops/history', {
     ...common, querystring: object({ kind: text(40, 0), limit: integer(1, 200) }, []),
-  }, async req => ({ items: await listOpsHistory(db, req.context.workspaceId, req.query) }));
+  }, async req => {
+    const items=await listOpsHistory(db,req.context.workspaceId,req.query);
+    for (const item of items) {
+      if (!await currentOpsSources(db,req.context,item.outputData?.sources))
+        item.outputData={knowledgeExpired:true};
+    }
+    return {items};
+  });
 }

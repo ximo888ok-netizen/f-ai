@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { retrieve, currentDocument } from './knowledge-retrieval.js';
+import { documentVisible } from './knowledge-access-policy.js';
 import { row, rows } from './db.js';
 import { ApiError, array, bool, choice, integer, notFound, object, route, text, uuid } from './http.js';
 import { resolveIndustryPack } from './industry-packs.js';
@@ -111,6 +112,7 @@ async function ensureTraceVisible(db,context,trace,refs) {
   if(!refs.length)return;
   const visible=await rows(db,`SELECT d.id,d.revision FROM documents d JOIN knowledge_bases b ON b.id=d.base_id AND b.workspace_id=d.workspace_id
     WHERE d.workspace_id=$1 AND d.id=ANY($2::uuid[]) AND ${currentDocument} AND b.purpose IN ('creation','general')
+    AND ${documentVisible('d','$4',true)}
     AND ($3 OR EXISTS(SELECT 1 FROM knowledge_grants g WHERE g.workspace_id=b.workspace_id AND g.base_id=b.id AND g.account_id=$4))`,
     [context.workspaceId,refs.map(r=>r.documentId),context.role!=='member',context.accountId]);
   if(refs.some(r=>!visible.some(v=>v.id===r.documentId && (r.revision??1)===v.revision)))throw notFound('Generation trace');

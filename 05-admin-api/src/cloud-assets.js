@@ -31,6 +31,16 @@ async function copyFor(db,key,store) {
   return record;
 }
 
+export async function readKnowledgeCopy(db,bindings,key) {
+  const store=await bindingFor(db,bindings,key[0]);
+  const copy=await copyFor(db,key,store);
+  if(copy.state!=='ready')throw notFound('Cloud copy');
+  const bytes=await store.read(remoteName(key),copy.size_bytes,copy.sha256);
+  const fresh=await copyFor(db,key,store);
+  if(fresh.sha256!==copy.sha256)throw notFound('Cloud copy');
+  return {name:copy.name,bytes};
+}
+
 async function markReady(db,key) {
   return row(db,`UPDATE asset_cloud_copies SET state='ready' WHERE workspace_id=$1 AND account_id=$2 AND asset_id=$3 RETURNING ${fields}`,key);
 }

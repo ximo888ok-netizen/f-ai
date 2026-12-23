@@ -1,6 +1,7 @@
 import { row, rows } from '../db.js';
 import { retrieve, rankedSentences, termsFor, knowledgeConflict } from '../knowledge-retrieval.js';
 import { searchTerms } from '../customer-answer.js';
+import { catalogAnswer } from '../knowledge-bridge-catalog.js';
 
 const dispute = /投诉|赔偿|赔付|退差价|转人工|人工客服|仅退款|要求退款|马上退钱|申请补偿|起诉|12315/;
 const sensitive = /(?:退款|退全款|退钱|退费|退差价|赔付|赔偿|补偿|返现|补发|补寄|免单|报销|打款|转账)/;
@@ -67,7 +68,7 @@ async function selectProduct(db, workspaceId, scope, turn) {
   if (!product) return {productId:null};
   const current = await row(db,'SELECT id,sku FROM studio_products WHERE workspace_id=$1 AND id=$2',[workspaceId,product.productId]);
   if (!current || current.sku !== product.sku) return blocked('cs_scope_changed');
-  return current;
+  return {...current,goodsId:product.goodsId,skuId:product.skuId};
 }
 
 async function enterprise(db, workspaceId, scope, turn) {
@@ -83,8 +84,15 @@ async function enterprise(db, workspaceId, scope, turn) {
   // A trusted SKU has already selected its product. A separate article code in
   // the question must still be looked up literally by the shared retriever.
   const query = (topic || original).slice(0,256);
+  const direct=await catalogAnswer(db,workspaceId,turn.shopId,product.goodsId,product.skuId,original);
+  if (direct?.blocked) return direct;
+  if (direct) {
+    if (specMismatch(topic || original,direct.title)) return blocked('cs_ambiguous');
+    return {text:direct.text,source:{...direct.source,scopeRevision:scope.revision,productId:product.id}};
+  }
   const {items,conflict} = await retrieve(db,{workspaceId,accountId:scope.accountId,role:member.role},
-    {mode:'customer',baseIds:scope.baseIds,subjectId:product.id,query});
+    {mode:'customer',baseIds:scope.baseIds,subjectId:product.id,query,shopId:turn.shopId,
+      goodsId:product.goodsId,skuId:product.skuId});
   if (conflict) return blocked('cs_conflict');
   // Automatic answers use published, explicitly customer-scoped sentences only.
   // Semantic-only matches need an operator. Never send a whole document or private prompts.
@@ -100,6 +108,12 @@ async function enterprise(db, workspaceId, scope, turn) {
 
 async function local(db,workspaceId,shop,turn) {
   const query = turn.content.trim();
+  const direct=await catalogAnswer(db,workspaceId,shop.id,turn.goodsRef,turn.skuRef??'',query,true);
+  if (direct?.blocked) return direct;
+  if (direct) {
+    if (specMismatch(query,direct.title)) return blocked('cs_ambiguous');
+    return {text:direct.text,source:direct.source};
+  }
   const terms = searchTerms(query).filter(term=>!['请问','多少','多久','时间','有货','店铺'].includes(term));
   // The shop FAQ is only used for shops which have never delegated an enterprise base.
   // Apply the cap before any auto-answer and fail closed on an ambiguous product.

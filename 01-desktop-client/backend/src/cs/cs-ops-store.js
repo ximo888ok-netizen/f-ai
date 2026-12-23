@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { searchTerms } from '../customer-answer.js';
 import { row, rows } from '../db.js';
 import { notFound } from '../http.js';
+import { documentVisible } from '../knowledge-access-policy.js';
 
 const RULE_COLS = [
   'id', 'workspace_id AS "workspaceId"', 'shop_id AS "shopId"', 'rule_type AS "ruleType"',
@@ -12,6 +13,7 @@ const RULE_COLS = [
 const KB_COLS = [
   'id', 'workspace_id AS "workspaceId"', 'shop_id AS "shopId"', 'platform', 'kind',
   'goods_id AS "goodsId"', 'title', 'content', 'metadata', 'enabled',
+  'bridge_source AS "bridgeSource"', 'bridge_document_id AS "documentId"',
   'created_at AS "createdAt"', 'updated_at AS "updatedAt"',
 ].join(', ');
 
@@ -196,9 +198,11 @@ export async function deleteAgentMemory(db, workspaceId, id) {
   return deleted;
 }
 
-export async function listCsKnowledge(db, workspaceId, { platform = null, shopId = null, kind = null } = {}) {
-  const cond = ['workspace_id = $1'];
-  const params = [workspaceId];
+export async function listCsKnowledge(db, workspaceId, { platform = null, shopId = null, kind = null } = {}, accountId=null) {
+  const cond = ['workspace_id = $1',`(bridge_document_id IS NULL OR EXISTS(
+    SELECT 1 FROM documents d WHERE d.workspace_id=$1 AND d.id=cs_knowledge.bridge_document_id
+      AND ${documentVisible('d','$2')}))`];
+  const params = [workspaceId,accountId];
   if (platform) { params.push(platform); cond.push(`platform = $${params.length}`); }
   if (shopId) { params.push(shopId); cond.push(`(shop_id = $${params.length} OR shop_id IS NULL)`); }
   if (kind) { params.push(kind); cond.push(`kind = $${params.length}`); }
@@ -241,7 +245,7 @@ export async function updateCsKnowledge(db, workspaceId, id, patch) {
   const updated = await row(
     db,
     `UPDATE cs_knowledge SET title = COALESCE($3, title), content = COALESCE($4, content), goods_id = COALESCE($5, goods_id), metadata = COALESCE($6::jsonb, metadata), enabled = COALESCE($7, enabled), updated_at = now()
-     WHERE workspace_id = $1 AND id = $2 RETURNING ${KB_COLS}`,
+     WHERE workspace_id = $1 AND id = $2 AND bridge_source IS NULL RETURNING ${KB_COLS}`,
     [workspaceId, id, patch.title ?? null, patch.content ?? null, patch.goodsId ?? null, patch.metadata ? JSON.stringify(patch.metadata) : null, patch.enabled ?? null],
   );
   if (!updated) throw notFound('CS knowledge');
@@ -249,7 +253,8 @@ export async function updateCsKnowledge(db, workspaceId, id, patch) {
 }
 
 export async function deleteCsKnowledge(db, workspaceId, id) {
-  const deleted = await row(db, 'DELETE FROM cs_knowledge WHERE workspace_id = $1 AND id = $2 RETURNING id', [workspaceId, id]);
+  const deleted = await row(db, `DELETE FROM cs_knowledge WHERE workspace_id = $1 AND id = $2
+    AND bridge_document_id IS NULL AND bridge_source IS DISTINCT FROM 'catalog' RETURNING id`, [workspaceId, id]);
   if (!deleted) throw notFound('CS knowledge');
   return deleted;
 }

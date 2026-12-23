@@ -168,7 +168,7 @@ export const contracts = new Map([
   ['/v1/knowledge/bases/:id/grants/:memberId', { PUT: { 204: none }, DELETE: { 204: none } }],
   ['/v1/knowledge/bases/:id/documents', { GET: { 200: collection(document) }, POST: { 201: document } }],
   ['/v1/knowledge/bases/:id/documents/:documentId', { GET: { 200: shape({ ...document.properties, content: string }) }, PATCH: { 200: document }, DELETE: { 204: none } }],
-  ['/v1/knowledge/search', { POST: { 200: shape({items:items(shape({baseId:uuid,baseName:string,documentId:uuid,name:string,category:string,ordinal:count,snippet:string,score:count,revision:count,matchedBy:string})),conflict:bool,method:string}) } }],
+  ['/v1/knowledge/search', { POST: { 200: shape({items:items(shape({baseId:uuid,baseName:string,documentId:uuid,name:string,category:string,ordinal:count,snippet:string,source:anyObject,score:count,revision:count,matchedBy:string})),conflict:bool,method:string}) } }],
   ['/v1/assets', { GET: { 200: collection(asset) }, POST: { 201: asset } }],
   ['/v1/assets/generated', { GET: { 200: collection(shape({assetId:nullable(uuid),taskId:nullable(uuid),
     kind:enumOf(['image','video']),name:nullable(string),title:string,source:string,createdAt:date,url:nullable(string)})) } }],

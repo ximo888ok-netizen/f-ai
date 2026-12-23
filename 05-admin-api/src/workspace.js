@@ -1,6 +1,8 @@
 import { currentDocument, retrieve, meter } from './knowledge-retrieval.js';
 import { ApiError, integer, bool } from './http.js';
 import { registerKnowledgeTools } from './knowledge-tools.js';
+import { documentVisible, validateDocumentAccess } from './knowledge-access-policy.js';
+import { indexDocument } from './knowledge-chunks.js';
 
 import { randomUUID } from 'node:crypto';
 import { row, rows } from './db.js';
@@ -44,23 +46,45 @@ export async function accessibleBase(db, context, baseId) {
   return result;
 }
 
-function splitDocument(value) {
-  const points = Array.from(value);
-  const chunks = [];
-  for (let i = 0; i < points.length; i += 900) {
-    chunks.push(points.slice(i, i + 1000).join(''));
-    if (i + 1000 >= points.length) break;
-  }
-  return chunks;
-}
-
-async function indexDocument(db, id, content) {
-  const chunks = splitDocument(content);
-  await db.query(`INSERT INTO document_chunks (document_id, ordinal, content)
-    SELECT $1, (ordinal - 1)::integer, content FROM unnest($2::text[]) WITH ORDINALITY AS chunks(content, ordinal)`, [id,chunks]);
+// All ingest paths share the publication policy and write their own metadata in
+// the same transaction. Only internal callers may provide parsed segments or source ACLs.
+export async function createKnowledgeDocument(tx, request, baseId, body) {
+  const { workspaceId, accountId } = request.context;
+  const content = requiredText(body.content);
+  const name = requiredText(body.name);
+  const policy = await lockKnowledgeBase(tx, workspaceId, baseId);
+  const status = body.publication ?? 'published';
+  if (policy.review_required && status === 'published')
+    throw new ApiError(409,'KNOWLEDGE_REVIEW','该库要求双人审核，请先提交审核。');
+  if (status === 'published' && body.expiresAt && Date.parse(body.expiresAt) <= Date.now())
+    throw invalid('到期时间已过，请延长有效期。');
+  const category = body.category?.trim() ?? '';
+  await ensureKnowledgeCategory(tx, workspaceId, baseId, category);
+  const scope = await documentScope(tx,workspaceId,body.customerScope);
+  const {classification,local,source} = await validateDocumentAccess(tx,workspaceId,body);
+  const document = await row(tx,`INSERT INTO documents (id,workspace_id,base_id,name,category,content,customer_scope,publication,
+    expires_at,updated_by,last_author,classification,access_principals,source_principals,personal_submission)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12::text[],$13::text[],$14) RETURNING ${documentFields}`,
+    [randomUUID(),workspaceId,baseId,name,category,content,scope,status,body.expiresAt??null,accountId,
+      classification,local,source,body.personalSubmission === true]);
+  await indexDocument(tx,document.id,content,body.segments);
+  await auditWorkspaceResource(tx,request,'knowledge-document.created',document.id,{baseId});
+  return document;
 }
 
 export function registerWorkspace(app, db) {
+  // Legacy forms do not echo a revision. A short-lived one-use receipt only
+  // covers a version this authenticated session read in full or just created.
+  const reads = new Map();
+  const receiptKey = (request,id) =>
+    [request.context.workspaceId,request.context.accountId,request.sessionHash,id.toLowerCase()].join(':');
+  function remember(request,doc) {
+    if (!request.sessionHash || !manager(request.context)) return;
+    const key=receiptKey(request,doc.id);
+    reads.delete(key);
+    if (reads.size>=4096) reads.delete(reads.keys().next().value);
+    reads.set(key,{revision:doc.revision,until:Date.now()+15*60*1000});
+  }
   registerKnowledgeCategories(app, db, accessibleBase);
   registerKnowledgeTools(app,db);
   route(app, 'GET', '/v1/knowledge/bases', {
@@ -111,6 +135,11 @@ export function registerWorkspace(app, db) {
     manager: true, tags: knowledgeTags, summary: 'Delete a knowledge base and its index', params: idParams,
   }, async (request, reply) => {
     await db.transaction(async tx => {
+      await lockKnowledgeBase(tx,request.context.workspaceId,request.params.id);
+      if(await row(tx,`SELECT 1 FROM documents d WHERE d.workspace_id=$1 AND d.base_id=$2
+        AND NOT ${documentVisible('d','$3')} LIMIT 1`,
+        [request.context.workspaceId,request.params.id,request.context.accountId]))
+        throw new ApiError(403,'FORBIDDEN','本库包含当前账户无权管理的文档。');
       const deleted = await row(tx, 'DELETE FROM knowledge_bases WHERE workspace_id = $1 AND id = $2 RETURNING id', [request.context.workspaceId, request.params.id]);
       if (!deleted) throw notFound('Knowledge base');
       await auditWorkspaceResource(tx, request, 'knowledge-base.deleted', deleted.id);
@@ -154,32 +183,20 @@ export function registerWorkspace(app, db) {
     const { id } = request.params;
     await accessibleBase(db, request.context, id);
     return { items: await rows(db,`SELECT ${documentFields} FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND ($6 OR (${currentDocument}))
-      AND ($3::text IS NULL OR category=$3) ORDER BY created_at DESC,id LIMIT $4 OFFSET $5`,
-      [request.context.workspaceId,id,request.query.category?.trim() ?? null,...paginate(request.query),manager(request.context)]) };
+      AND ${documentVisible('d','$7')} AND ($3::text IS NULL OR category=$3) ORDER BY created_at DESC,id LIMIT $4 OFFSET $5`,
+      [request.context.workspaceId,id,request.query.category?.trim() ?? null,...paginate(request.query),manager(request.context),request.context.accountId]) };
   });
 
   route(app, 'POST', '/v1/knowledge/bases/:id/documents', {
     manager: true, tags: knowledgeTags, summary: 'Ingest and index a UTF-8 text document', params: idParams,
-    body: object({ name: text(200), category: text(100), content: text(200000), customerScope,...lifecycle }, ['name', 'content']),
+    body: object({ name: text(200), category: text(100), content: text(200000), customerScope,...lifecycle,
+      classification:choice('public','internal','confidential'),principals:array(text(90),128) }, ['name', 'content']),
   }, async (request, reply) => {
     const { id } = request.params;
-    const { workspaceId } = request.context;
-    const content = requiredText(request.body.content);
-    const name = requiredText(request.body.name);
-    const inserted = await db.transaction(async connection => {
-      const policy=await lockKnowledgeBase(connection,workspaceId,id);
-      const status=request.body.publication??'published';
-      if(policy.review_required && status==='published')throw new ApiError(409,'KNOWLEDGE_REVIEW','该库要求双人审核，请先提交审核。');
-      if(status==='published' && request.body.expiresAt && Date.parse(request.body.expiresAt)<=Date.now())throw invalid('到期时间已过，请延长有效期。');
-      const category = request.body.category?.trim() ?? '';
-      await ensureKnowledgeCategory(connection,workspaceId,id,category);
-      const scope=await documentScope(connection,workspaceId,request.body.customerScope);
-      const document = await row(connection, `INSERT INTO documents (id,workspace_id,base_id,name,category,content,customer_scope,publication,expires_at,updated_by,last_author)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING ${documentFields}`,[randomUUID(),workspaceId,id,name,category,content,scope,request.body.publication??'published',request.body.expiresAt??null,request.context.accountId]);
-      await indexDocument(connection,document.id,content);
-      await auditWorkspaceResource(connection, request, 'knowledge-document.created', document.id, {baseId:id});
-      return document;
-    });
+    if (request.body.principals && (request.context.role!=='owner'||request.context.kind!=='enterprise'))
+      throw new ApiError(403,'FORBIDDEN','仅企业所有者可以指定文档授权对象。');
+    const inserted = await db.transaction(tx=>createKnowledgeDocument(tx,request,id,request.body));
+    remember(request,inserted);
     reply.code(201);
     return inserted;
   });
@@ -189,8 +206,11 @@ export function registerWorkspace(app, db) {
   }, async request => {
     const { id, documentId } = request.params;
     await accessibleBase(db, request.context, id);
-    const document = await row(db, `SELECT ${documentFields},content FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3 AND ($4 OR (${currentDocument}))`, [request.context.workspaceId, id, documentId, manager(request.context)]);
+    const document = await row(db, `SELECT ${documentFields},content FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3
+      AND ($4 OR (${currentDocument})) AND ${documentVisible('d','$5')}`,
+      [request.context.workspaceId, id, documentId, manager(request.context),request.context.accountId]);
     if (!document) throw notFound('Document');
+    remember(request,document);
     return document;
   });
 
@@ -203,10 +223,15 @@ export function registerWorkspace(app, db) {
     const {accountId,kind}=request.context;
     const policy=await lockKnowledgeBase(tx,workspaceId,id);
     const ids=[workspaceId,id,documentId];
-    const before=await row(tx,'SELECT * FROM documents WHERE workspace_id=$1 AND base_id=$2 AND id=$3 FOR UPDATE',ids);
+    const before=await row(tx,`SELECT * FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3
+      AND ${documentVisible('d','$4')} FOR UPDATE`,[...ids,accountId]);
     if (!before) throw notFound('Document');
     const {revision,restoreRevision,...patch}=request.body;
-    if ((revision??1)!==before.revision) throw new ApiError(409,'KNOWLEDGE_STALE','文档已更新，请先保留本次内容并刷新后再编辑。');
+    const key=receiptKey(request,documentId);
+    const seen=reads.get(key);
+    const legacy=seen?.until>Date.now() && !restoreRevision && !patch.publication && patch.expiresAt===undefined;
+    if ((revision??(legacy?seen.revision:null))!==before.revision)
+      throw new ApiError(409,'KNOWLEDGE_STALE','文档已更新，请先保留本次内容并刷新后再编辑。');
     if (restoreRevision) {
       if(Object.keys(patch).length)throw invalid('恢复版本时请勿同时修改内容。');
       const prior=await row(tx,'SELECT snapshot FROM knowledge_versions WHERE workspace_id=$1 AND document_id=$2 AND revision=$3',[workspaceId,documentId,restoreRevision]);
@@ -218,7 +243,7 @@ export function registerWorkspace(app, db) {
     const changed=Object.keys(patch).some(k=>k!=='publication');
     const publication=patch.publication ?? (before.reviewed_by || before.publication==='pending'?'draft':before.publication);
     const review=before.publication==='pending' && publication==='published';
-    if(policy.review_required && publication==='published' && !review)
+    if((policy.review_required || before.bridge_shop_id || before.personal_submission) && publication==='published' && !review)
       throw new ApiError(409,'KNOWLEDGE_REVIEW','该库开启双人审核，直接发布已停用。');
     if(review && (changed || (kind==='enterprise' && before.last_author===accountId)))throw new ApiError(409,'KNOWLEDGE_REVIEW','请另一位管理员审核原稿，修改内容需重新送审。');
     if(publication==='published' && (patch.expiresAt===undefined?before.expires_at:patch.expiresAt) && Date.parse(patch.expiresAt===undefined?before.expires_at:patch.expiresAt)<=Date.now())throw invalid('有效期已过，请延期后再发布。');
@@ -226,7 +251,19 @@ export function registerWorkspace(app, db) {
     const category=patch.category?.trim()??null;
     const content=patch.content===undefined?null:requiredText(patch.content);
     const scope=await documentScope(tx,workspaceId,patch.customerScope);
-    await tx.query('INSERT INTO knowledge_versions(workspace_id,document_id,revision,snapshot) SELECT workspace_id,id,revision,to_jsonb(d) FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3',ids);
+    if(before.bridge_shop_id && patch.customerScope!==undefined &&
+      (scope?.productId!==before.customer_scope?.productId || scope?.general!==before.customer_scope?.general))
+      throw new ApiError(409,'KNOWLEDGE_SCOPE','店铺关联文档不可更改适用商品，请从店铺重新提交。');
+    const replaceText=content!==null && content!==before.content;
+    // Save structured source coordinates once, when a text replacement would
+    // discard them. Metadata-only revisions keep using the existing chunks.
+    await tx.query(`INSERT INTO knowledge_versions(workspace_id,document_id,revision,snapshot)
+      SELECT workspace_id,id,revision,to_jsonb(d) ||
+        CASE WHEN $4 AND EXISTS(SELECT 1 FROM document_chunks c WHERE c.document_id=d.id
+          AND c.source - 'segment' - 'start' - 'end' <> '{}'::jsonb)
+        THEN jsonb_build_object('archivedChunks',(SELECT jsonb_agg(jsonb_build_object('ordinal',c.ordinal,
+          'content',c.content,'source',c.source) ORDER BY c.ordinal) FROM document_chunks c WHERE c.document_id=d.id))
+        ELSE '{}'::jsonb END FROM documents d WHERE workspace_id=$1 AND base_id=$2 AND id=$3`,[...ids,replaceText]);
     const updated=await row(tx,`UPDATE documents SET name=COALESCE($4,name),category=COALESCE($5,category),content=COALESCE($6,content),
       customer_scope=CASE WHEN $7 THEN $8::jsonb ELSE customer_scope END,revision=revision+1,publication=$9,
       expires_at=CASE WHEN $10 THEN $11::timestamptz ELSE expires_at END,updated_by=$12,updated_at=now(),
@@ -236,11 +273,19 @@ export function registerWorkspace(app, db) {
     if (!updated) throw notFound('Document');
     await tx.query('DELETE FROM knowledge_passages WHERE workspace_id=$1 AND document_id=$2',[workspaceId,documentId]);
     await ensureKnowledgeCategory(tx,workspaceId,id,updated.category);
-    if (content !== null) {
+    // The original form also echoes the full content on a metadata-only edit.
+    // Retain the parser's cell, page, time or image coordinates in this case.
+    if (replaceText) {
       await tx.query('DELETE FROM document_chunks WHERE document_id=$1',[documentId]);
-      await indexDocument(tx,documentId,content);
+      const restored=restoreRevision && await tx.query(`INSERT INTO document_chunks(document_id,ordinal,content,source)
+        SELECT $2,c.ordinal,c.content,c.source FROM jsonb_to_recordset((
+          SELECT snapshot->'archivedChunks' FROM knowledge_versions WHERE workspace_id=$1 AND document_id=$2
+          AND revision>=$3 AND snapshot->>'content'=$4 AND snapshot ? 'archivedChunks' ORDER BY revision LIMIT 1
+        )) AS c(ordinal integer,content text,source jsonb) RETURNING ordinal`,[workspaceId,documentId,restoreRevision,content]);
+      if (!restored?.rows.length) await indexDocument(tx,documentId,content);
     }
     await auditWorkspaceResource(tx, request, 'knowledge-document.updated', updated.id, {baseId:id,revision:updated.revision,publication:updated.publication,review,restoredFrom:restoreRevision??null});
+    reads.delete(key);
     return updated;
   }));
 
@@ -250,7 +295,8 @@ export function registerWorkspace(app, db) {
     const { id, documentId } = request.params;
     await db.transaction(async tx => {
       await lockKnowledgeBase(tx, request.context.workspaceId, id);
-      const deleted = await row(tx, 'DELETE FROM documents WHERE workspace_id = $1 AND base_id = $2 AND id = $3 RETURNING id', [request.context.workspaceId, id, documentId]);
+      const deleted = await row(tx, `DELETE FROM documents d WHERE workspace_id = $1 AND base_id = $2 AND id = $3
+        AND ${documentVisible('d','$4')} RETURNING id`, [request.context.workspaceId, id, documentId, request.context.accountId]);
       if (!deleted) throw notFound('Document');
       await auditWorkspaceResource(tx, request, 'knowledge-document.deleted', deleted.id, {baseId:id});
     });

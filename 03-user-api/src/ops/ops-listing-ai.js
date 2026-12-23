@@ -1,4 +1,5 @@
 import { invokeCsChat, sanitizeModelReply } from '../cs/cs-llm-bridge.js';
+import { knowledgeMessages } from './ops-knowledge.js';
 import {
   TITLE_LIMITS,
   checkPddSkus,
@@ -15,7 +16,7 @@ function parseJsonBlock(raw, errMsg) {
 }
 
 export async function optimizeTitleWithAi(providers, {
-  workspaceId, modelId, productName, currentTitle = '', sellingPoints = '', category = '',
+  workspaceId, modelId, productName, currentTitle = '', sellingPoints = '', category = '', evidence,
 }) {
   const system = [
     '你是拼多多搜索流量与爆款标题优化专家。',
@@ -31,7 +32,7 @@ export async function optimizeTitleWithAi(providers, {
 
   const resp = await invokeCsChat(providers, {
     workspaceId, modelId,
-    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    messages: knowledgeMessages(system,user,evidence),
   });
   const parsed = parseJsonBlock(resp.text, 'AI 未返回可解析的标题优化 JSON');
   const rawTitle = String(parsed.title ?? '').trim();
@@ -43,7 +44,7 @@ export async function optimizeTitleWithAi(providers, {
 }
 
 export async function optimizeSkusWithAi(providers, {
-  workspaceId, modelId, productName, basePrice = 19.9, splitCount = 4, currentSkus = [], sellingPoints = '',
+  workspaceId, modelId, productName, basePrice = 19.9, splitCount = 4, currentSkus = [], sellingPoints = '', evidence,
 }) {
   const system = [
     '你是拼多多爆款定价与 SKU 规格矩阵专家。',
@@ -59,7 +60,7 @@ export async function optimizeSkusWithAi(providers, {
 
   const resp = await invokeCsChat(providers, {
     workspaceId, modelId,
-    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    messages: knowledgeMessages(system,user,evidence),
   });
   const parsed = parseJsonBlock(resp.text, 'AI 未返回可解析的 SKU 矩阵 JSON');
   const skus = (Array.isArray(parsed.skus) ? parsed.skus : []).map(s => {
@@ -84,7 +85,7 @@ export async function optimizeSkusWithAi(providers, {
 }
 
 export async function extractSellingPointsWithAi(providers, {
-  workspaceId, modelId, productName, materialSpecs = '', usageSteps = '', scenarios = '',
+  workspaceId, modelId, productName, materialSpecs = '', usageSteps = '', scenarios = '', evidence,
 }) {
   const system = [
     '你是资深电商营销运营。从商品真实资料中提炼 L1-L4 四维核心短卖点：',
@@ -95,7 +96,7 @@ export async function extractSellingPointsWithAi(providers, {
   const basisText = [productName, materialSpecs, usageSteps, scenarios].filter(Boolean).join('\n');
   const resp = await invokeCsChat(providers, {
     workspaceId, modelId,
-    messages: [{ role: 'system', content: system }, { role: 'user', content: basisText }],
+    messages: knowledgeMessages(system,basisText,evidence),
   });
   const parsed = parseJsonBlock(resp.text, 'AI 未返回可解析的 L1-L4 卖点 JSON');
   const points = (Array.isArray(parsed.points) ? parsed.points : []).map(p => ({
